@@ -253,11 +253,11 @@ function createApp() {
   app.use('/api/admin', authenticate, strictLimiter, adminRoutes);
   app.use('/api/import', authenticate, strictLimiter, importRoutes);
 
-  // Admin: cache stats & flush (authenticated admin routes)
-  app.get('/api/admin/cache-stats', authenticate, strictLimiter, (_req, res) => {
+  // Admin: cache stats & flush (authenticated + admin key required)
+  app.get('/api/admin/cache-stats', authenticate, strictLimiter, adminRoutes.requireAdminKey, (_req, res) => {
     res.json({ success: true, data: getCacheStats() });
   });
-  app.post('/api/admin/cache-flush', authenticate, strictLimiter, (_req, res) => {
+  app.post('/api/admin/cache-flush', authenticate, strictLimiter, adminRoutes.requireAdminKey, (_req, res) => {
     flushCache();
     res.json({ success: true, message: 'Cache flushed' });
   });
