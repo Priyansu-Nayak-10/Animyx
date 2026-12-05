@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/env.js", "destination": "https://animyx.onrender.com/env.js" },
+    { "source": "/api/(.*)", "destination": "https://animyx.onrender.com/api/$1" },
     { "source": "/", "destination": "/index.html" }
   ]
 }

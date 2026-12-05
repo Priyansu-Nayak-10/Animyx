@@ -4,15 +4,24 @@ const metaEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import
 
 const API_BASE = String(env.API_BASE || '/api').trim();
 const normalizedBackendUrl = API_BASE.endsWith('/') && API_BASE.length > 1 ? API_BASE.slice(0, -1) : API_BASE;
+const isLocalHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const SOCKET_ORIGIN = String(
+  env.SOCKET_ORIGIN
+  || metaEnv.VITE_SOCKET_ORIGIN
+  || (!isLocalHost && normalizedBackendUrl.startsWith('/') ? 'https://animyx.onrender.com' : '')
+).trim();
 
 export const CONFIG = Object.freeze({
   backendUrl: normalizedBackendUrl,
+  socketOrigin: SOCKET_ORIGIN,
   supabaseUrl: String(env.SUPABASE_URL || metaEnv.VITE_SUPABASE_URL || ''),
   supabaseAnonKey: String(env.SUPABASE_ANON_KEY || metaEnv.VITE_SUPABASE_ANON_KEY || '')
 });
 
 export const BACKEND_URL = CONFIG.backendUrl;
-export const BACKEND_ORIGIN = new URL(BACKEND_URL, window.location.origin).origin;
+export const BACKEND_ORIGIN = CONFIG.socketOrigin
+  ? new URL(CONFIG.socketOrigin, window.location.origin).origin
+  : new URL(BACKEND_URL, window.location.origin).origin;
 export const SUPABASE_URL = CONFIG.supabaseUrl;
 export const SUPABASE_ANON_KEY = CONFIG.supabaseAnonKey;
 
