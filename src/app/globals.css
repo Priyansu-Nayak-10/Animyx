@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0B0B10;
+  --surface: #14141C;
+  --elevated: #1C1C27;
+  --border: #2A2A38;
+  --text: #F2F2F7;
+  --muted: #9A9AB0;
+  --accent-from: #7C3AED;
+  --accent-to: #C026D3;
+  --accent-text: #A78BFA;
+  --accent-text-pink: #E879F9;
+
+  --status-watching: #60A5FA;
+  --status-completed: #4ADE80;
+  --status-plan: #FBBF24;
+  --status-dropped: #F87171;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-heading {
+    font-family: var(--font-sora), var(--font-inter), sans-serif;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #A78BFA;
+    outline-offset: 2px;
+  }
+}
+
+.accent-gradient {
+  background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2A2A38;
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
