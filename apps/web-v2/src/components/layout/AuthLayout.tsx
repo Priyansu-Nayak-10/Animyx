@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { Card } from '../ui';
 
 interface AuthLayoutProps {
@@ -34,6 +35,17 @@ export function AuthLayout({ eyebrow, title, subtitle, children }: AuthLayoutPro
             <h1 className="mt-1 text-2xl font-bold text-[var(--text-primary)]">{title}</h1>
             <p className="mt-1.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>
           </header>
+          {!isSupabaseConfigured && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+            >
+              Supabase is not configured. Set <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
+              <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in{' '}
+              <code className="font-mono">apps/web-v2/.env.local</code> (local) or Vercel Environment Variables and
+              redeploy.
+            </div>
+          )}
           {children}
         </Card>
       </motion.main>
