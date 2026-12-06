@@ -10,6 +10,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
   loading?: boolean;
   leftIcon?: ReactNode;
+  rightIcon?: ReactNode;
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -30,7 +31,7 @@ const sizeClasses: Record<ButtonSize, string> = {
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', size = 'md', loading = false, disabled, leftIcon, children, ...props }, ref) => {
+  ({ className, variant = 'primary', size = 'md', loading = false, disabled, leftIcon, rightIcon, children, ...props }, ref) => {
     return (
       <button
         ref={ref}
@@ -45,6 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : leftIcon}
         <span>{children}</span>
+        {!loading && rightIcon}
       </button>
     );
   },

@@ -17,10 +17,12 @@
     "typecheck:api": "tsc --noEmit -p api/tsconfig.json"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1"
+    "@supabase/supabase-js": "^2.49.1",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
+    "@types/web-push": "^3.6.4",
     "@vercel/node": "^5.1.12",
     "turbo": "^2.8.16",
     "typescript": "^5.7.3"
