@@ -24,9 +24,11 @@ coverage/
 .next/
 .cache/
 .turbo/
+.vercel/
 out/
 tmp/
 temp/
+*.tsbuildinfo
 
 # Editor & tooling cruft
 .vscode/

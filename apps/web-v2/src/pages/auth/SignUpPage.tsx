@@ -53,18 +53,14 @@ export function SignUpPage() {
     setUsernameStatus('checking');
     const timer = window.setTimeout(async () => {
       try {
-        const { data, error } = await supabase
-          .from('user_profiles')
-          .select('name')
-          .ilike('name', trimmed)
-          .maybeSingle();
+        const { data, error } = await supabase.rpc('is_username_available', { name: trimmed });
 
         if (cancelled) return;
         if (error) {
           setUsernameStatus('available');
           return;
         }
-        setUsernameStatus(data ? 'taken' : 'available');
+        setUsernameStatus(data ? 'available' : 'taken');
       } catch {
         if (!cancelled) setUsernameStatus('available');
       }
@@ -117,15 +113,6 @@ export function SignUpPage() {
       if (error) throw error;
 
       if (data.session) {
-        // Sync initial profile name when immediate session is returned
-        await fetch('/api/users/me/profile', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${data.session.access_token}`,
-          },
-          body: JSON.stringify({ name: cleanName }),
-        }).catch(() => {});
         showToast('Account created! Welcome to Animyx.', 'success');
         navigate('/dashboard', { replace: true });
       } else {
