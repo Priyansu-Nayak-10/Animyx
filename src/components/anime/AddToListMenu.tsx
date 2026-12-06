@@ -7,14 +7,14 @@ import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadg
 import { cn } from '@/lib/utils';
 
 interface AddToListMenuProps {
-  malId: number;
+  anilistId: number;
   variant?: 'primary' | 'secondary';
 }
 
-export function AddToListMenu({ malId, variant = 'primary' }: AddToListMenuProps) {
+export function AddToListMenu({ anilistId, variant = 'primary' }: AddToListMenuProps) {
   const { entries, saveLibraryStatus, removeLibraryEntry } = useLibrary();
   const [open, setOpen] = useState(false);
-  const current = entries.get(malId);
+  const current = entries.get(anilistId);
 
   const currentLabel = LIBRARY_STATUSES.find((s) => s.value === current?.status)?.label;
 
@@ -55,7 +55,7 @@ export function AddToListMenu({ malId, variant = 'primary' }: AddToListMenuProps
                   aria-selected={selected}
                   onClick={() => {
                     setOpen(false);
-                    void saveLibraryStatus(malId, item.value as LibraryStatus);
+                    void saveLibraryStatus(anilistId, item.value as LibraryStatus);
                   }}
                   className={cn(
                     'flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left text-sm transition-colors cursor-pointer',
@@ -72,7 +72,7 @@ export function AddToListMenu({ malId, variant = 'primary' }: AddToListMenuProps
                 type="button"
                 onClick={() => {
                   setOpen(false);
-                  void removeLibraryEntry(malId);
+                  void removeLibraryEntry(anilistId);
                 }}
                 className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl border-t border-[#2A2A38] px-3 pt-1 text-left text-sm text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
               >

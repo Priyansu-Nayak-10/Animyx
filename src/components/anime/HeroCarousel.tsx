@@ -5,12 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Flame, Info, Star } from 'lucide-react';
-import type { JikanAnime } from '@/lib/jikan/types';
+import type { Anime } from '@/lib/anilist/types';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 import { AddToListMenu } from './AddToListMenu';
 
 interface HeroCarouselProps {
-  items: JikanAnime[];
+  items: Anime[];
 }
 
 export function HeroCarousel({ items }: HeroCarouselProps) {
@@ -28,21 +28,18 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
 
   const current = items[active] ?? items[0];
   const title = getAnimeTitle(current);
-  const banner =
-    current.trailer?.images?.maximum_image_url ||
-    current.trailer?.images?.large_image_url ||
-    getPosterUrl(current);
+  const banner = current.banner || getPosterUrl(current);
   const poster = getPosterUrl(current);
 
   return (
     <section
       aria-label="Most hyped anime"
-      className="relative overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]"
+      className="relative overflow-hidden rounded-2xl border border-border bg-surface"
     >
       <div className="relative min-h-[380px] md:min-h-[420px]">
         <AnimatePresence mode="wait">
           <motion.div
-            key={current.mal_id}
+            key={current.id}
             initial={{ opacity: 0, x: 16 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -16 }}
@@ -60,8 +57,8 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
                   sizes="100vw"
                   className="object-cover opacity-30 blur-[2px]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0B0B10] via-[#0B0B10]/85 to-[#0B0B10]/50" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B10] via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/50" />
+                <div className="absolute inset-0 bg-gradient-to-t from-bg via-transparent to-transparent" />
               </div>
             )}
 
@@ -73,26 +70,26 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
                   #{active + 1} Most hyped
                 </span>
                 {typeof current.score === 'number' && current.score > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#2A2A38] bg-[#1C1C27]/90 px-2.5 py-1 text-xs font-semibold text-[#F2F2F7] tabular-nums">
-                    <Star className="h-3 w-3 fill-[#FBBF24] text-[#FBBF24]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated/90 px-2.5 py-1 text-xs font-semibold text-text tabular-nums">
+                    <Star className="h-3 w-3 fill-status-plan text-status-plan" aria-hidden="true" />
                     {current.score.toFixed(1)}
                   </span>
                 )}
               </div>
 
-              <h1 className="font-heading max-w-2xl text-2xl font-bold leading-tight text-[#F2F2F7] sm:text-3xl md:text-4xl">
+              <h1 className="font-heading max-w-2xl text-2xl font-bold leading-tight text-text sm:text-3xl md:text-4xl">
                 {title}
               </h1>
 
-              <p className="line-clamp-3 max-w-xl text-sm leading-relaxed text-[#9A9AB0]">
+              <p className="line-clamp-3 max-w-xl text-sm leading-relaxed text-muted">
                 {current.synopsis || 'Upcoming and trending anime release on Animyx.'}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <AddToListMenu malId={current.mal_id} variant="primary" />
+                <AddToListMenu anilistId={current.id} variant="primary" />
                 <Link
-                  href={`/anime/${current.mal_id}`}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#2A2A38] bg-[#1C1C27]/90 px-4 text-sm font-medium text-[#F2F2F7] transition-colors hover:border-[#A78BFA]/50"
+                  href={`/anime/${current.id}`}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-elevated/90 px-4 text-sm font-medium text-text transition-colors hover:border-accent/50"
                 >
                   <Info className="h-4 w-4" aria-hidden="true" />
                   Details
@@ -101,7 +98,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
             </div>
 
             {/* Right Poster */}
-            <div className="relative z-10 hidden aspect-[2/3] w-full overflow-hidden rounded-2xl border border-[#2A2A38] shadow-2xl md:block">
+            <div className="relative z-10 hidden aspect-[2/3] w-full overflow-hidden rounded-2xl border border-border shadow-2xl md:block">
               {poster && (
                 <Image
                   src={poster}
@@ -117,13 +114,13 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
       </div>
 
       {/* Thumbnail strip as carousel indicator */}
-      <div className="relative z-10 flex items-center gap-2.5 overflow-x-auto border-t border-[#2A2A38] bg-[#0B0B10]/80 px-4 py-3 backdrop-blur-md md:px-10">
+      <div className="relative z-10 flex items-center gap-2.5 overflow-x-auto border-t border-border bg-bg/80 px-4 py-3 backdrop-blur-md md:px-10">
         {items.map((item, idx) => {
           const thumb = getPosterUrl(item);
           const isActive = idx === active;
           return (
             <button
-              key={item.mal_id}
+              key={item.id}
               type="button"
               aria-label={`Show slide ${idx + 1}: ${getAnimeTitle(item)}`}
               aria-current={isActive ? 'true' : undefined}
@@ -131,14 +128,14 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
               className={cn(
                 'relative flex min-h-11 shrink-0 items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left transition-all cursor-pointer',
                 isActive
-                  ? 'border-[#A78BFA] bg-[#1C1C27] shadow-md'
-                  : 'border-[#2A2A38] bg-[#14141C]/70 opacity-70 hover:opacity-100',
+                  ? 'border-accent bg-elevated shadow-md'
+                  : 'border-border bg-surface/70 opacity-70 hover:opacity-100',
               )}
             >
-              <div className="relative h-9 w-6 shrink-0 overflow-hidden rounded-md bg-[#1C1C27]">
+              <div className="relative h-9 w-6 shrink-0 overflow-hidden rounded-md bg-elevated">
                 {thumb && <Image src={thumb} alt="" fill sizes="24px" className="object-cover" />}
               </div>
-              <span className="hidden max-w-[120px] truncate text-xs font-medium text-[#F2F2F7] sm:inline">
+              <span className="hidden max-w-[120px] truncate text-xs font-medium text-text sm:inline">
                 {getAnimeTitle(item)}
               </span>
             </button>

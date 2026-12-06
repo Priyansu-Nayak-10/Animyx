@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 interface AlertRow {
   id: number;
   type: 'new_release' | 'next_season' | 'finished_airing';
-  mal_id: number;
+  anilist_id: number;
   title: string | null;
   image_url: string | null;
   message: string;
@@ -133,7 +133,7 @@ export default function AlertsPage() {
       setUnreadAlertsCount((c) => Math.max(0, c - 1));
       void markAlertReadAction(alert.id);
     }
-    router.push(`/anime/${alert.mal_id}`);
+    router.push(`/anime/${alert.anilist_id}`);
   };
 
   const handleMarkAllRead = async () => {

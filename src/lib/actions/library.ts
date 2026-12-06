@@ -1,11 +1,15 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { fetchAnimeSnapshot, type AnimeSnapshot } from './snapshot';
+import {
+  fetchAnimeSnapshot,
+  fetchAnimeSnapshotsBatch,
+  type AnimeSnapshot,
+} from './snapshot';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 
 export async function upsertLibraryEntryAction(input: {
-  mal_id: number;
+  anilist_id: number;
   status: LibraryStatus;
   progress?: number;
   rating?: number | null;
@@ -21,13 +25,15 @@ export async function upsertLibraryEntryAction(input: {
 
   const { data: existing } = await supabase
     .from('library_entries')
-    .select('progress, rating, tags, notes, started_at, completed_at, title, image_url, type, episodes_total, score, airing_status')
+    .select(
+      'mal_id, progress, rating, tags, notes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status',
+    )
     .eq('user_id', user.id)
-    .eq('mal_id', input.mal_id)
+    .eq('anilist_id', input.anilist_id)
     .maybeSingle();
 
   const needsSnapshot = !existing?.title && !input.snapshot?.title;
-  const resolved = needsSnapshot ? await fetchAnimeSnapshot(input.mal_id) : null;
+  const resolved = needsSnapshot ? await fetchAnimeSnapshot(input.anilist_id) : null;
 
   const now = new Date().toISOString();
   const nextProgress = input.progress ?? existing?.progress ?? 0;
@@ -38,7 +44,8 @@ export async function upsertLibraryEntryAction(input: {
 
   const payload = {
     user_id: user.id,
-    mal_id: input.mal_id,
+    anilist_id: input.anilist_id,
+    mal_id: input.snapshot?.mal_id ?? existing?.mal_id ?? resolved?.mal_id ?? null,
     status: input.status,
     progress: Math.max(0, nextProgress),
     rating: input.rating !== undefined ? input.rating : (existing?.rating ?? null),
@@ -48,16 +55,28 @@ export async function upsertLibraryEntryAction(input: {
     completed_at: nextCompletedAt,
     title: input.snapshot?.title ?? existing?.title ?? resolved?.title ?? null,
     image_url: input.snapshot?.image_url ?? existing?.image_url ?? resolved?.image_url ?? null,
-    type: input.snapshot?.type ?? existing?.type ?? resolved?.type ?? null,
-    episodes_total: input.snapshot?.episodes_total ?? existing?.episodes_total ?? resolved?.episodes_total ?? null,
+    format: input.snapshot?.format ?? existing?.format ?? resolved?.format ?? null,
+    episodes_total:
+      input.snapshot?.episodes_total ?? existing?.episodes_total ?? resolved?.episodes_total ?? null,
     score: input.snapshot?.score ?? existing?.score ?? resolved?.score ?? null,
-    airing_status: input.snapshot?.airing_status ?? existing?.airing_status ?? resolved?.airing_status ?? null,
+    airing_status:
+      input.snapshot?.airing_status ?? existing?.airing_status ?? resolved?.airing_status ?? null,
+    ...(input.snapshot?.genres
+      ? { genres: input.snapshot.genres }
+      : resolved?.genres
+        ? { genres: resolved.genres }
+        : {}),
+    ...(input.snapshot?.duration_minutes !== undefined
+      ? { duration_minutes: input.snapshot.duration_minutes }
+      : resolved?.duration_minutes !== undefined
+        ? { duration_minutes: resolved.duration_minutes }
+        : {}),
     updated_at: now,
   };
 
   const { data, error } = await supabase
     .from('library_entries')
-    .upsert(payload, { onConflict: 'user_id,mal_id' })
+    .upsert(payload, { onConflict: 'user_id,anilist_id' })
     .select()
     .single();
 
@@ -65,7 +84,7 @@ export async function upsertLibraryEntryAction(input: {
   return { data };
 }
 
-export async function removeLibraryEntryAction(malId: number) {
+export async function removeLibraryEntryAction(anilistId: number) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -76,31 +95,49 @@ export async function removeLibraryEntryAction(malId: number) {
     .from('library_entries')
     .delete()
     .eq('user_id', user.id)
-    .eq('mal_id', malId);
+    .eq('anilist_id', anilistId);
 
   if (error) return { error: error.message };
   return { ok: true };
 }
 
-export async function backfillMissingSnapshotsAction(malIds: number[]) {
+export async function backfillMissingSnapshotsAction(anilistIds: number[]) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || malIds.length === 0) return { updated: [] as Array<{ mal_id: number } & AnimeSnapshot> };
+  if (!user || anilistIds.length === 0) {
+    return { updated: [] as Array<{ anilist_id: number } & AnimeSnapshot> };
+  }
 
-  const uniqueIds = [...new Set(malIds)].slice(0, 6);
-  const updated: Array<{ mal_id: number } & AnimeSnapshot> = [];
+  const uniqueIds = [...new Set(anilistIds)].slice(0, 20);
+  const snapMap = await fetchAnimeSnapshotsBatch(uniqueIds);
+  const updated: Array<{ anilist_id: number } & AnimeSnapshot> = [];
 
-  for (const malId of uniqueIds) {
-    const snap = await fetchAnimeSnapshot(malId);
-    if (!snap.title) continue;
+  for (const anilistId of uniqueIds) {
+    const snap = snapMap.get(anilistId);
+    if (!snap?.title) continue;
     await Promise.all([
-      supabase.from('library_entries').update(snap).eq('user_id', user.id).eq('mal_id', malId).is('title', null),
-      supabase.from('wishlist').update(snap).eq('user_id', user.id).eq('mal_id', malId).is('title', null),
-      supabase.from('list_items').update(snap).eq('user_id', user.id).eq('mal_id', malId).is('title', null),
+      supabase
+        .from('library_entries')
+        .update(snap)
+        .eq('user_id', user.id)
+        .eq('anilist_id', anilistId)
+        .is('title', null),
+      supabase
+        .from('wishlist')
+        .update(snap)
+        .eq('user_id', user.id)
+        .eq('anilist_id', anilistId)
+        .is('title', null),
+      supabase
+        .from('list_items')
+        .update(snap)
+        .eq('user_id', user.id)
+        .eq('anilist_id', anilistId)
+        .is('title', null),
     ]);
-    updated.push({ mal_id: malId, ...snap });
+    updated.push({ anilist_id: anilistId, ...snap });
   }
 
   return { updated };

@@ -5,7 +5,10 @@ import { fetchAnimeSnapshot, type AnimeSnapshot } from './snapshot';
 import { upsertLibraryEntryAction } from './library';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 
-export async function toggleWishlistAction(malId: number, snapshot?: Partial<AnimeSnapshot>) {
+export async function toggleWishlistAction(
+  anilistId: number,
+  snapshot?: Partial<AnimeSnapshot>,
+) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -16,7 +19,7 @@ export async function toggleWishlistAction(malId: number, snapshot?: Partial<Ani
     .from('wishlist')
     .select('id')
     .eq('user_id', user.id)
-    .eq('mal_id', malId)
+    .eq('anilist_id', anilistId)
     .maybeSingle();
 
   if (existing) {
@@ -24,30 +27,33 @@ export async function toggleWishlistAction(malId: number, snapshot?: Partial<Ani
       .from('wishlist')
       .delete()
       .eq('user_id', user.id)
-      .eq('mal_id', malId);
+      .eq('anilist_id', anilistId);
     if (error) return { error: error.message };
     return { removed: true };
   }
 
-  const snap = snapshot?.title ? snapshot : await fetchAnimeSnapshot(malId);
+  const snap = snapshot?.title ? snapshot : await fetchAnimeSnapshot(anilistId);
   const { data, error } = await supabase
     .from('wishlist')
     .upsert(
       {
         user_id: user.id,
-        mal_id: malId,
+        anilist_id: anilistId,
+        mal_id: snap.mal_id ?? null,
         alert_new_release: true,
         alert_next_season: true,
         alert_finished: true,
         title: snap.title ?? null,
         image_url: snap.image_url ?? null,
-        type: snap.type ?? null,
+        format: snap.format ?? null,
         episodes_total: snap.episodes_total ?? null,
+        duration_minutes: snap.duration_minutes ?? null,
         score: snap.score ?? null,
+        genres: snap.genres ?? [],
         airing_status: snap.airing_status ?? null,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: 'user_id,mal_id' },
+      { onConflict: 'user_id,anilist_id' },
     )
     .select()
     .single();
@@ -57,7 +63,7 @@ export async function toggleWishlistAction(malId: number, snapshot?: Partial<Ani
 }
 
 export async function updateWishlistAlertsAction(
-  malId: number,
+  anilistId: number,
   patch: { alert_new_release?: boolean; alert_next_season?: boolean; alert_finished?: boolean },
 ) {
   const supabase = await createClient();
@@ -70,22 +76,22 @@ export async function updateWishlistAlertsAction(
     .from('wishlist')
     .select('title')
     .eq('user_id', user.id)
-    .eq('mal_id', malId)
+    .eq('anilist_id', anilistId)
     .maybeSingle();
 
-  const snap = existing?.title ? null : await fetchAnimeSnapshot(malId);
+  const snap = existing?.title ? null : await fetchAnimeSnapshot(anilistId);
 
   const { data, error } = await supabase
     .from('wishlist')
     .upsert(
       {
         user_id: user.id,
-        mal_id: malId,
+        anilist_id: anilistId,
         ...patch,
         ...(snap ?? {}),
         updated_at: new Date().toISOString(),
       },
-      { onConflict: 'user_id,mal_id' },
+      { onConflict: 'user_id,anilist_id' },
     )
     .select()
     .single();
@@ -95,11 +101,11 @@ export async function updateWishlistAlertsAction(
 }
 
 export async function moveWishlistToLibraryAction(
-  malId: number,
+  anilistId: number,
   status: LibraryStatus,
   snapshot?: Partial<AnimeSnapshot>,
 ) {
-  const libRes = await upsertLibraryEntryAction({ mal_id: malId, status, snapshot });
+  const libRes = await upsertLibraryEntryAction({ anilist_id: anilistId, status, snapshot });
   if ('error' in libRes && libRes.error) return { error: libRes.error };
 
   const supabase = await createClient();
@@ -112,7 +118,7 @@ export async function moveWishlistToLibraryAction(
     .from('wishlist')
     .delete()
     .eq('user_id', user.id)
-    .eq('mal_id', malId);
+    .eq('anilist_id', anilistId);
 
   if (error) return { error: error.message };
   return { data: libRes.data };

@@ -3,16 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Compass } from 'lucide-react';
-import type { JikanAnime, JikanGenre, JikanPagination } from '@/lib/jikan/types';
+import type { AniListPageInfo, Anime } from '@/lib/anilist/types';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { SearchBar } from './SearchBar';
 
 interface DiscoverClientProps {
-  initialItems: JikanAnime[];
-  initialPagination: JikanPagination;
-  genres: JikanGenre[];
+  initialItems: Anime[];
+  initialPagination: AniListPageInfo;
+  genres: string[];
   initialValues: DiscoverFilterValues;
 }
 
@@ -25,8 +25,8 @@ export function DiscoverClient({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [items, setItems] = useState<JikanAnime[]>(initialItems);
-  const [pagination, setPagination] = useState<JikanPagination>(initialPagination);
+  const [items, setItems] = useState<Anime[]>(initialItems);
+  const [pagination, setPagination] = useState<AniListPageInfo>(initialPagination);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +48,13 @@ export function DiscoverClient({
     setError(null);
 
     try {
-      const res = await fetch(`/api/jikan/search?${qsString}`);
+      const res = await fetch(`/api/anilist/search?${qsString}`);
       if (!res.ok) throw new Error('Failed to load results');
-      const json = (await res.json()) as { data: JikanAnime[]; pagination: JikanPagination };
+      const json = (await res.json()) as { data: Anime[]; pagination: AniListPageInfo };
       setItems((prev) => (append ? [...prev, ...(json.data ?? [])] : (json.data ?? [])));
-      setPagination(json.pagination ?? { last_visible_page: 1, has_next_page: false, current_page: 1 });
+      setPagination(
+        json.pagination ?? { total: 0, lastPage: 1, hasNextPage: false, currentPage: 1, perPage: 24 },
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not fetch anime');
     } finally {
@@ -61,7 +63,7 @@ export function DiscoverClient({
     }
   }, []);
 
-  // Re-fetch via /api/jikan/search when URL query string changes after mount
+  // Re-fetch via /api/anilist/search when URL query string changes after mount
   const qsString = searchParams.toString();
   useEffect(() => {
     void fetchFiltered(qsString || 'order_by=members', false);
@@ -79,7 +81,7 @@ export function DiscoverClient({
   };
 
   const handleLoadMore = () => {
-    const nextPage = (pagination.current_page || 1) + 1;
+    const nextPage = (pagination.currentPage || 1) + 1;
     const next = new URLSearchParams(searchParams.toString());
     next.set('page', String(nextPage));
     void fetchFiltered(next.toString(), true);
@@ -133,11 +135,11 @@ export function DiscoverClient({
         <>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {items.map((anime, idx) => (
-              <AnimeCard key={`${anime.mal_id}-${idx}`} anime={anime} index={idx} />
+              <AnimeCard key={`${anime.id}-${idx}`} anime={anime} index={idx} />
             ))}
           </div>
 
-          {pagination.has_next_page && (
+          {pagination.hasNextPage && (
             <div className="flex justify-center pt-4">
               <button
                 type="button"

@@ -188,9 +188,9 @@ export async function simulateSampleAlertDevAction() {
     .insert({
       user_id: user.id,
       type: 'new_release',
-      mal_id: 52991,
-      title: 'Frieren: Beyond Journey\'s End',
-      image_url: 'https://cdn.myanimelist.net/images/anime/1015/138006l.jpg',
+      anilist_id: 154587,
+      title: "Frieren: Beyond Journey's End",
+      image_url: null,
       message: 'Sample alert: Frieren is now airing!',
       dedupe_key: `dev-${Date.now()}`,
       read: false,

@@ -65,7 +65,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
     next.splice(target, 0, moved);
     void reorderListItems(
       list.id,
-      next.map((i) => i.mal_id),
+      next.map((i) => i.anilist_id),
     );
   };
 
@@ -118,8 +118,13 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
         ) : (
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-2">
-              <h1 className="font-heading text-2xl font-bold text-[#F2F2F7]">{list.name}</h1>
-              {list.description && <p className="text-sm text-[#9A9AB0]">{list.description}</p>}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-heading text-2xl font-bold text-text">{list.name}</h1>
+                <span className="rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs text-muted tabular-nums">
+                  {items.length} {items.length === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+              {list.description && <p className="text-sm text-muted">{list.description}</p>}
               {list.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {list.tags.map((t) => (
@@ -164,16 +169,16 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {items.map((item, idx) => {
-            const title = item.title || `Anime #${item.mal_id}`;
+            const title = item.title || `Anime #${item.anilist_id}`;
             return (
-              <div key={item.mal_id} className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]">
-                <Link href={`/anime/${item.mal_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
+              <div key={item.anilist_id} className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]">
+                <Link href={`/anime/${item.anilist_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
                   {item.image_url && (
                     <Image src={item.image_url} alt={title} fill sizes="200px" className="object-cover" />
                   )}
                 </Link>
                 <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-                  <Link href={`/anime/${item.mal_id}`} className="line-clamp-2 text-xs font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+                  <Link href={`/anime/${item.anilist_id}`} className="line-clamp-2 text-xs font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
                     {title}
                   </Link>
                   <div className="flex items-center justify-between gap-1">
@@ -200,7 +205,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                     <button
                       type="button"
                       aria-label={`Remove ${title} from list`}
-                      onClick={() => void toggleListItem(list.id, item.mal_id)}
+                      onClick={() => void toggleListItem(list.id, item.anilist_id)}
                       className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

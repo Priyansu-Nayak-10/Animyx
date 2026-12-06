@@ -22,7 +22,7 @@ export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalPro
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    await onSave(entry.mal_id, { notes: notes.trim() || null, tags });
+    await onSave(entry.anilist_id, { notes: notes.trim() || null, tags });
     setSaving(false);
     onClose();
   };
@@ -38,7 +38,7 @@ export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalPro
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">Edit Entry</h2>
-            <p className="text-xs text-[#9A9AB0]">{entry.title || `Anime #${entry.mal_id}`}</p>
+            <p className="text-xs text-[#9A9AB0]">{entry.title || `Anime #${entry.anilist_id}`}</p>
           </div>
           <button
             type="button"

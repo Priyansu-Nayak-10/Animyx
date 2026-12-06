@@ -12,7 +12,9 @@ import {
   Home,
   ListChecks,
   LogOut,
+  Newspaper,
   Search,
+  Settings,
   User,
   X,
 } from 'lucide-react';
@@ -28,7 +30,9 @@ const DESKTOP_NAV = [
   { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/alerts', label: 'Alerts', icon: Bell },
+  { href: '/news', label: 'News', icon: Newspaper },
   { href: '/profile', label: 'Profile', icon: User },
+  { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 const MOBILE_NAV = [
@@ -50,16 +54,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const avatarInitial = (user?.user_metadata?.username || user?.email || 'A').slice(0, 1).toUpperCase();
 
   return (
-    <div className="flex min-h-screen bg-[#0B0B10] text-[#F2F2F7]">
+    <div className="flex min-h-screen bg-bg text-text">
       {/* Desktop 200px Left Sidebar */}
-      <aside className="hidden w-[200px] shrink-0 border-r border-[#2A2A38] bg-[#14141C] md:block">
-        <div className="sticky top-0 flex h-screen flex-col justify-between p-3">
-          <div className="space-y-6">
+      <aside className="hidden w-[200px] shrink-0 border-r border-border bg-surface md:block">
+        <div className="sticky top-0 flex h-screen flex-col justify-between overflow-y-auto p-3">
+          <div className="space-y-5">
             <Link
               href="/"
-              className="flex min-h-11 items-center px-3 font-heading text-xl font-bold tracking-tight text-[#F2F2F7]"
+              className="flex min-h-11 items-center px-3 font-heading text-xl font-bold tracking-tight text-text"
             >
-              ANIM<span className="text-[#A78BFA]">YX</span>
+              ANIM<span className="text-accent">YX</span>
             </Link>
 
             <nav aria-label="Primary navigation" className="space-y-1">
@@ -72,14 +76,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? 'page' : undefined}
                     className={cn(
                       'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors',
                       active
-                        ? 'bg-[#1C1C27] text-[#F2F2F7]'
-                        : 'text-[#9A9AB0] hover:bg-white/[0.04] hover:text-[#F2F2F7]',
+                        ? 'bg-elevated text-text'
+                        : 'text-muted hover:bg-white/[0.04] hover:text-text',
                     )}
                   >
-                    <Icon className={cn('h-4 w-4 shrink-0', active && 'text-[#A78BFA]')} aria-hidden="true" />
+                    <Icon className={cn('h-4 w-4 shrink-0', active && 'text-accent')} aria-hidden="true" />
                     <span className="flex-1">{item.label}</span>
                     {item.href === '/alerts' && unreadAlertsCount > 0 && (
                       <span className="accent-gradient rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
@@ -96,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void signOut()}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-[#9A9AB0] transition-colors hover:bg-[#F87171]/10 hover:text-[#F87171] cursor-pointer"
+              className="mt-4 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:bg-status-dropped/10 hover:text-status-dropped cursor-pointer"
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Sign out</span>
@@ -108,13 +113,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-[#2A2A38] bg-[#0B0B10]/90 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur-xl">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
             <Link
               href="/"
-              className="font-heading text-lg font-bold tracking-tight text-[#F2F2F7] md:hidden"
+              className="font-heading text-lg font-bold tracking-tight text-text md:hidden"
             >
-              ANIM<span className="text-[#A78BFA]">YX</span>
+              ANIM<span className="text-accent">YX</span>
             </Link>
 
             <div className="hidden flex-1 md:block">
@@ -126,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Toggle search"
                 onClick={() => setMobileSearchOpen((v) => !v)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#14141C] text-[#9A9AB0] md:hidden"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface text-muted md:hidden"
               >
                 {mobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
               </button>
@@ -134,7 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 href="/alerts"
                 aria-label={`Alerts${unreadAlertsCount > 0 ? ` (${unreadAlertsCount} unread)` : ''}`}
-                className="relative flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#14141C] text-[#9A9AB0] transition-colors hover:border-[#A78BFA]/50 hover:text-[#F2F2F7]"
+                className="relative flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface text-muted transition-colors hover:border-accent/50 hover:text-text"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {unreadAlertsCount > 0 && (
@@ -164,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           {mobileSearchOpen && (
-            <div className="border-t border-[#2A2A38] p-3 md:hidden">
+            <div className="border-t border-border p-3 md:hidden">
               <SearchBar />
             </div>
           )}
@@ -173,28 +178,33 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6">{children}</main>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar (5 tabs) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[#2A2A38] bg-[#14141C]/95 backdrop-blur-xl md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur-xl md:hidden"
       >
         {MOBILE_NAV.map((item) => {
           const Icon = item.icon;
           const active =
             item.href === '/'
               ? pathname === '/'
-              : item.href === '/library'
-                ? pathname.startsWith('/library') ||
+              : item.href === '/profile'
+                ? pathname.startsWith('/profile') ||
                   pathname.startsWith('/wishlist') ||
-                  pathname.startsWith('/lists')
+                  pathname.startsWith('/lists') ||
+                  pathname.startsWith('/news') ||
+                  pathname.startsWith('/settings') ||
+                  pathname.startsWith('/calendar')
                 : pathname.startsWith(item.href);
+
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium',
-                active ? 'text-[#A78BFA]' : 'text-[#9A9AB0]',
+                active ? 'text-accent' : 'text-muted',
               )}
             >
               <span className="relative">

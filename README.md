@@ -1,6 +1,13 @@
 # Animyx
 
-Dark cinematic anime tracker & discovery web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Framer Motion**, **Jikan API v4**, and **Supabase**.
+Dark cinematic anime tracker & discovery web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Framer Motion**, **AniList GraphQL API**, and **Supabase**.
+
+## Data Source & Rate Limiting
+
+- **Data source**: Server-only GraphQL client (`src/lib/anilist/client.ts`) calling `POST https://graphql.anilist.co` (no API key required). The browser never calls AniList directly; `/api/anilist/search`, `/api/anilist/genres`, and `/api/anilist/schedules` proxy client requests.
+- **Rate-limit & caching**: Enforces at least `700ms` between request start times (~85 req/min) and max `3` concurrent in-flight requests, with a `9000ms` timeout, up to 2 retries (`500ms`, `1000ms`, honoring `Retry-After`), Next.js `unstable_cache` (1h trending/season/schedule, 24h detail, 5m search, 7d genres), and an in-memory stale-response fallback.
+- **Image hosts**: `next.config.ts` allows `s4.anilist.co` and `*.anilist.co`.
+- **Dev health check**: `GET /api/health/anilist` (development only) reports AniList reachability and latency.
 
 ## Setup
 
@@ -15,10 +22,9 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - `SUPABASE_SERVICE_ROLE_KEY` (server-only)
    - `CRON_SECRET` (random secret for `/api/cron/check`)
    - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`
-3. Run the database migrations in **Supabase Dashboard -> SQL Editor** in order:
-   - `supabase/migrations/0001_init.sql`
-   - `supabase/migrations/0002_tracking.sql`
-   - `supabase/migrations/0003_alerts.sql`
+3. Reset and initialize the database in **Supabase Dashboard -> SQL Editor**:
+   - First run `supabase/reset.sql` (drops old tables/functions/triggers for a clean AniList-keyed schema)
+   - Then run `supabase/migrations/0001_init.sql`
 4. Start the local dev server:
    ```bash
    npm run dev

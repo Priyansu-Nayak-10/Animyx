@@ -11,7 +11,7 @@ import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 
 function formatAiringLabel(raw: string | null): { label: string; colorClass: string } {
   const val = (raw || '').toLowerCase();
-  if (val.includes('currently')) {
+  if (val === 'airing' || val.includes('currently') || val === 'releasing') {
     return { label: 'Airing', colorClass: 'border-[#60A5FA]/35 bg-[#60A5FA]/15 text-[#60A5FA]' };
   }
   if (val.includes('not yet')) {
@@ -61,17 +61,17 @@ export default function WishlistPage() {
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {items.map((item) => {
-            const title = item.title || `Anime #${item.mal_id}`;
+            const title = item.title || `Anime #${item.anilist_id}`;
             const statusMeta = formatAiringLabel(item.airing_status);
-            const selectedStatus = moveStatuses.get(item.mal_id) ?? 'watching';
+            const selectedStatus = moveStatuses.get(item.anilist_id) ?? 'watching';
 
             return (
               <div
-                key={item.mal_id}
+                key={item.anilist_id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-[#2A2A38] bg-[#14141C] p-5"
               >
                 <div className="flex gap-4">
-                  <Link href={`/anime/${item.mal_id}`} className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
+                  <Link href={`/anime/${item.anilist_id}`} className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
                     {item.image_url && (
                       <Image src={item.image_url} alt={title} fill sizes="80px" className="object-cover" />
                     )}
@@ -79,13 +79,13 @@ export default function WishlistPage() {
 
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <Link href={`/anime/${item.mal_id}`} className="line-clamp-2 text-base font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+                      <Link href={`/anime/${item.anilist_id}`} className="line-clamp-2 text-base font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
                         {title}
                       </Link>
                       <button
                         type="button"
                         aria-label={`Remove ${title} from wishlist`}
-                        onClick={() => void toggleWishlist(item.mal_id)}
+                        onClick={() => void toggleWishlist(item.anilist_id)}
                         className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -97,7 +97,7 @@ export default function WishlistPage() {
                         {statusMeta.label}
                       </span>
                       <span className="text-[#9A9AB0] tabular-nums">
-                        {item.type || 'TV'} {item.episodes_total ? `• ${item.episodes_total} eps` : ''}
+                        {item.format || 'TV'} {item.episodes_total ? `• ${item.episodes_total} eps` : ''}
                       </span>
                     </div>
                   </div>
@@ -109,19 +109,19 @@ export default function WishlistPage() {
                     label="New release"
                     description="Notify when new episodes air"
                     checked={item.alert_new_release}
-                    onChange={(v) => void updateWishlistAlerts(item.mal_id, { alert_new_release: v })}
+                    onChange={(v) => void updateWishlistAlerts(item.anilist_id, { alert_new_release: v })}
                   />
                   <AlertToggle
                     label="Next season announced"
                     description="Notify on sequel announcements"
                     checked={item.alert_next_season}
-                    onChange={(v) => void updateWishlistAlerts(item.mal_id, { alert_next_season: v })}
+                    onChange={(v) => void updateWishlistAlerts(item.anilist_id, { alert_next_season: v })}
                   />
                   <AlertToggle
                     label="Finished airing"
                     description="Notify when full season completes"
                     checked={item.alert_finished}
-                    onChange={(v) => void updateWishlistAlerts(item.mal_id, { alert_finished: v })}
+                    onChange={(v) => void updateWishlistAlerts(item.anilist_id, { alert_finished: v })}
                   />
                 </div>
 
@@ -131,7 +131,7 @@ export default function WishlistPage() {
                     aria-label={`Library status for ${title}`}
                     value={selectedStatus}
                     onChange={(e) =>
-                      setMoveStatuses((prev) => new Map(prev).set(item.mal_id, e.target.value as LibraryStatus))
+                      setMoveStatuses((prev) => new Map(prev).set(item.anilist_id, e.target.value as LibraryStatus))
                     }
                     className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-3 text-xs text-[#F2F2F7]"
                   >
@@ -142,7 +142,7 @@ export default function WishlistPage() {
 
                   <button
                     type="button"
-                    onClick={() => void moveWishlistToLibrary(item.mal_id, selectedStatus)}
+                    onClick={() => void moveWishlistToLibrary(item.anilist_id, selectedStatus)}
                     className="accent-gradient inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white cursor-pointer"
                   >
                     <span>Move to library</span>

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { searchAnime } from '@/lib/jikan/client';
+import { searchAnime } from '@/lib/anilist/client';
 
 export async function GET(request: NextRequest) {
   try {

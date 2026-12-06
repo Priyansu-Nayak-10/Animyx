@@ -31,7 +31,8 @@ import {
 } from '@/lib/actions';
 
 export interface LibraryEntry {
-  mal_id: number;
+  anilist_id: number;
+  mal_id?: number | null;
   status: LibraryStatus;
   progress: number;
   rating: number | null;
@@ -42,20 +43,21 @@ export interface LibraryEntry {
   updated_at: string;
   title: string | null;
   image_url: string | null;
-  type: string | null;
+  format: string | null;
   episodes_total: number | null;
   score: number | null;
   airing_status: string | null;
 }
 
 export interface WishlistEntry {
-  mal_id: number;
+  anilist_id: number;
+  mal_id?: number | null;
   alert_new_release: boolean;
   alert_next_season: boolean;
   alert_finished: boolean;
   title: string | null;
   image_url: string | null;
-  type: string | null;
+  format: string | null;
   episodes_total: number | null;
   score: number | null;
   airing_status: string | null;
@@ -72,11 +74,12 @@ export interface CustomList {
 
 export interface CustomListItem {
   list_id: string;
-  mal_id: number;
+  anilist_id: number;
+  mal_id?: number | null;
   position: number;
   title: string | null;
   image_url: string | null;
-  type: string | null;
+  format: string | null;
   episodes_total: number | null;
   score: number | null;
   airing_status: string | null;
@@ -152,8 +155,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         const listRows = (!listsRes.error && listsRes.data ? listsRes.data : []) as CustomList[];
         const itemRows = (!listItemsRes.error && listItemsRes.data ? listItemsRes.data : []) as CustomListItem[];
 
-        setEntries(new Map(libRows.map((r) => [r.mal_id, { ...r, tags: r.tags ?? [] }])));
-        setWishlist(new Map(wishRows.map((r) => [r.mal_id, r])));
+        setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
+        setWishlist(new Map(wishRows.map((r) => [r.anilist_id, r])));
         setLists(listRows.map((l) => ({ ...l, tags: l.tags ?? [] })));
         setListItems(itemRows);
         setUnreadAlertsCount(alertsCountRes.count ?? 0);
@@ -161,14 +164,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
-          ...libRows.filter((r) => !r.title).map((r) => r.mal_id),
-          ...wishRows.filter((r) => !r.title).map((r) => r.mal_id),
-          ...itemRows.filter((r) => !r.title).map((r) => r.mal_id),
+          ...libRows.filter((r) => !r.title).map((r) => r.anilist_id),
+          ...wishRows.filter((r) => !r.title).map((r) => r.anilist_id),
+          ...itemRows.filter((r) => !r.title).map((r) => r.anilist_id),
         ];
         if (missingIds.length > 0) {
           void backfillMissingSnapshotsAction(missingIds).then(({ updated }) => {
             if (!updated.length) return;
-            const snapMap = new Map(updated.map((u) => [u.mal_id, u]));
+            const snapMap = new Map(updated.map((u) => [u.anilist_id, u]));
             setEntries((cur) => {
               const next = new Map(cur);
               for (const [id, row] of next) {
@@ -187,7 +190,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
             });
             setListItems((cur) =>
               cur.map((li) => {
-                const s = snapMap.get(li.mal_id);
+                const s = snapMap.get(li.anilist_id);
                 return s && !li.title ? { ...li, ...s } : li;
               }),
             );
@@ -277,7 +280,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const nextProgress = Math.max(0, patch.progress ?? prev?.progress ?? 0);
 
       const optimistic: LibraryEntry = {
-        mal_id: malId,
+        anilist_id: malId,
         status: nextStatus,
         progress: nextProgress,
         rating: patch.rating !== undefined ? patch.rating : (prev?.rating ?? null),
@@ -288,7 +291,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         updated_at: now,
         title: snapshot?.title ?? prev?.title ?? null,
         image_url: snapshot?.image_url ?? prev?.image_url ?? null,
-        type: snapshot?.type ?? prev?.type ?? null,
+        format: snapshot?.format ?? prev?.format ?? null,
         episodes_total: snapshot?.episodes_total ?? prev?.episodes_total ?? null,
         score: snapshot?.score ?? prev?.score ?? null,
         airing_status: snapshot?.airing_status ?? prev?.airing_status ?? null,
@@ -297,7 +300,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setEntries((cur) => new Map(cur).set(malId, optimistic));
 
       const res = await upsertLibraryEntryAction({
-        mal_id: malId,
+        anilist_id: malId,
         status: nextStatus,
         progress: nextProgress,
         rating: optimistic.rating,
@@ -370,13 +373,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       } else {
         setWishlist((cur) =>
           new Map(cur).set(malId, {
-            mal_id: malId,
+            anilist_id: malId,
             alert_new_release: true,
             alert_next_season: true,
             alert_finished: true,
             title: snapshot?.title ?? null,
             image_url: snapshot?.image_url ?? null,
-            type: snapshot?.type ?? null,
+            format: snapshot?.format ?? null,
             episodes_total: snapshot?.episodes_total ?? null,
             score: snapshot?.score ?? null,
             airing_status: snapshot?.airing_status ?? null,
@@ -416,13 +419,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       }
       const prev = wishlist.get(malId);
       const optimistic: WishlistEntry = {
-        mal_id: malId,
+        anilist_id: malId,
         alert_new_release: prev?.alert_new_release ?? true,
         alert_next_season: prev?.alert_next_season ?? true,
         alert_finished: prev?.alert_finished ?? true,
         title: prev?.title ?? null,
         image_url: prev?.image_url ?? null,
-        type: prev?.type ?? null,
+        format: prev?.format ?? null,
         episodes_total: prev?.episodes_total ?? null,
         score: prev?.score ?? null,
         airing_status: prev?.airing_status ?? null,
@@ -468,7 +471,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         ? {
             title: prevWish.title,
             image_url: prevWish.image_url,
-            type: prevWish.type,
+            format: prevWish.format,
             episodes_total: prevWish.episodes_total,
             score: prevWish.score,
             airing_status: prevWish.airing_status,
@@ -543,26 +546,26 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleListItem = useCallback(
-    async (listId: string, malId: number, snapshot?: Partial<AnimeSnapshot>) => {
+    async (listId: string, anilistId: number, snapshot?: Partial<AnimeSnapshot>) => {
       if (!user) {
         setPromptOpen(true);
         return;
       }
-      const inList = listItems.some((li) => li.list_id === listId && li.mal_id === malId);
+      const inList = listItems.some((li) => li.list_id === listId && li.anilist_id === anilistId);
       const prev = listItems;
 
       if (inList) {
-        setListItems((cur) => cur.filter((li) => !(li.list_id === listId && li.mal_id === malId)));
+        setListItems((cur) => cur.filter((li) => !(li.list_id === listId && li.anilist_id === anilistId)));
       } else {
         setListItems((cur) => [
           ...cur,
           {
             list_id: listId,
-            mal_id: malId,
+            anilist_id: anilistId,
             position: cur.filter((li) => li.list_id === listId).length,
             title: snapshot?.title ?? null,
             image_url: snapshot?.image_url ?? null,
-            type: snapshot?.type ?? null,
+            format: snapshot?.format ?? null,
             episodes_total: snapshot?.episodes_total ?? null,
             score: snapshot?.score ?? null,
             airing_status: snapshot?.airing_status ?? null,
@@ -570,7 +573,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         ]);
       }
 
-      const res = await toggleListItemAction({ listId, malId, inList, snapshot });
+      const res = await toggleListItemAction({ listId, anilistId, inList, snapshot });
       if (res.error) {
         setListItems(prev);
         showToast(res.error, 'error');
@@ -578,7 +581,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       }
       if (res.data) {
         setListItems((cur) =>
-          cur.map((li) => (li.list_id === listId && li.mal_id === malId ? (res.data as CustomListItem) : li)),
+          cur.map((li) => (li.list_id === listId && li.anilist_id === anilistId ? (res.data as CustomListItem) : li)),
         );
       }
       showToast(inList ? 'Removed from list' : 'Added to list', 'success');
@@ -587,17 +590,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
 
   const reorderListItems = useCallback(
-    async (listId: string, orderedMalIds: number[]) => {
+    async (listId: string, orderedIds: number[]) => {
       const prev = listItems;
       setListItems((cur) =>
         cur.map((li) => {
           if (li.list_id !== listId) return li;
-          const idx = orderedMalIds.indexOf(li.mal_id);
+          const idx = orderedIds.indexOf(li.anilist_id);
           return idx === -1 ? li : { ...li, position: idx };
         }),
       );
 
-      const res = await reorderListItemsAction(listId, orderedMalIds);
+      const res = await reorderListItemsAction(listId, orderedIds);
       if (res.error) {
         setListItems(prev);
         showToast(res.error, 'error');

@@ -1,29 +1,41 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Bookmark, CalendarDays, Check, Clock, Star } from 'lucide-react';
-import type { JikanAnime } from '@/lib/jikan/types';
-import type { ScheduleDay } from '@/lib/jikan/client';
+import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
-import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 
-const DAYS: Array<{ key: ScheduleDay; short: string; label: string; jstOffset: number }> = [
-  { key: 'monday', short: 'Mon', label: 'Monday', jstOffset: 1 },
-  { key: 'tuesday', short: 'Tue', label: 'Tuesday', jstOffset: 2 },
-  { key: 'wednesday', short: 'Wed', label: 'Wednesday', jstOffset: 3 },
-  { key: 'thursday', short: 'Thu', label: 'Thursday', jstOffset: 4 },
-  { key: 'friday', short: 'Fri', label: 'Friday', jstOffset: 5 },
-  { key: 'saturday', short: 'Sat', label: 'Saturday', jstOffset: 6 },
-  { key: 'sunday', short: 'Sun', label: 'Sunday', jstOffset: 0 },
+export type ScheduleDay =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+const DAYS: Array<{ key: ScheduleDay; short: string; label: string }> = [
+  { key: 'monday', short: 'Mon', label: 'Monday' },
+  { key: 'tuesday', short: 'Tue', label: 'Tuesday' },
+  { key: 'wednesday', short: 'Wed', label: 'Wednesday' },
+  { key: 'thursday', short: 'Thu', label: 'Thursday' },
+  { key: 'friday', short: 'Fri', label: 'Friday' },
+  { key: 'saturday', short: 'Sat', label: 'Saturday' },
+  { key: 'sunday', short: 'Sun', label: 'Sunday' },
 ];
 
-function getTodayKey(tz: string): ScheduleDay {
+function getDayKeyForDate(date: Date, tz: string): ScheduleDay {
   try {
-    const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: tz }).format(new Date()).toLowerCase();
+    const weekday = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      timeZone: tz,
+    })
+      .format(date)
+      .toLowerCase();
     const match = DAYS.find((d) => d.key === weekday);
     return match ? match.key : 'monday';
   } catch {
@@ -31,21 +43,13 @@ function getTodayKey(tz: string): ScheduleDay {
   }
 }
 
-function formatJstBroadcastToLocal(
-  dayKey: ScheduleDay,
-  timeStr: string | null | undefined,
+function formatAiringLocal(
+  airingAt: number | null | undefined,
   userTz: string,
-): { localTime: string; sortKey: number } | null {
-  if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr.trim())) return null;
-  const [hh, mm] = timeStr.trim().split(':').map(Number);
-
-  // Reference JST week starting Sunday 2026-01-04 (known Sunday)
-  const dayMeta = DAYS.find((d) => d.key === dayKey);
-  const offsetDays = dayMeta ? dayMeta.jstOffset : 1;
-  // Construct UTC instant corresponding to JST (UTC+9)
-  const utcMs = Date.UTC(2026, 0, 4 + offsetDays, hh - 9, mm, 0);
-  const date = new Date(utcMs);
-
+): { dayKey: ScheduleDay; localTime: string; sortKey: number } | null {
+  if (!airingAt || airingAt <= 0) return null;
+  const date = new Date(airingAt * 1000);
+  const dayKey = getDayKeyForDate(date, userTz);
   try {
     const localTime = new Intl.DateTimeFormat(undefined, {
       timeZone: userTz,
@@ -53,31 +57,27 @@ function formatJstBroadcastToLocal(
       hour: '2-digit',
       minute: '2-digit',
     }).format(date);
-    return { localTime, sortKey: hh * 60 + mm };
+    return { dayKey, localTime, sortKey: airingAt };
   } catch {
-    return { localTime: `${timeStr} JST`, sortKey: hh * 60 + mm };
+    return { dayKey, localTime: date.toISOString().slice(11, 16) + ' UTC', sortKey: airingAt };
   }
 }
 
 export function CalendarClient({
   initialDay,
-  initialItems,
+  initialEntries,
 }: {
   initialDay: ScheduleDay;
-  initialItems: JikanAnime[];
+  initialEntries: AiringScheduleEntry[];
 }) {
   const { user, entries, wishlist, profileTimezone, toggleWishlist, openSignInPrompt } = useLibrary();
 
   const browserTz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
   const userTz = profileTimezone || browserTz;
-  const todayKey = useMemo(() => getTodayKey(userTz), [userTz]);
+  const todayKey = useMemo(() => getDayKeyForDate(new Date(), userTz), [userTz]);
 
   const [selectedDay, setSelectedDay] = useState<ScheduleDay>(initialDay);
-  const [items, setItems] = useState<JikanAnime[]>(initialItems);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [followingOnly, setFollowingOnly] = useState(false);
-  const isFirstRender = useRef(true);
 
   const todayFormatted = useMemo(() => {
     try {
@@ -92,52 +92,40 @@ export function CalendarClient({
     }
   }, [userTz]);
 
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    fetch(`/api/jikan/schedules?day=${selectedDay}`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Failed to load schedule');
-        return (await res.json()) as { data?: JikanAnime[] };
-      })
-      .then((json) => {
-        if (!cancelled) setItems(json.data ?? []);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load schedule');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedDay]);
-
   const filtered = useMemo(() => {
-    if (!followingOnly) return items;
-    return items.filter((a) => entries.has(a.mal_id) || wishlist.has(a.mal_id));
-  }, [items, followingOnly, entries, wishlist]);
+    if (!followingOnly) return initialEntries;
+    return initialEntries.filter(
+      (item) => entries.has(item.media.id) || wishlist.has(item.media.id),
+    );
+  }, [initialEntries, followingOnly, entries, wishlist]);
 
   const { scheduled, unknownTime } = useMemo(() => {
-    const known: Array<{ anime: JikanAnime; localTime: string; sortKey: number }> = [];
-    const unknown: JikanAnime[] = [];
+    const known: Array<{ anime: Anime; episode: number; localTime: string; sortKey: number }> = [];
+    const unknown: Array<{ anime: Anime; episode: number }> = [];
+    const seenKnown = new Set<string>();
+    const seenUnknown = new Set<number>();
 
-    for (const anime of filtered) {
-      const converted = formatJstBroadcastToLocal(selectedDay, anime.broadcast?.time, userTz);
-      if (converted) {
-        known.push({ anime, ...converted });
-      } else {
-        unknown.push(anime);
+    for (const item of filtered) {
+      const converted = formatAiringLocal(item.airingAt, userTz);
+      if (!converted) {
+        if (!seenUnknown.has(item.media.id)) {
+          seenUnknown.add(item.media.id);
+          unknown.push({ anime: item.media, episode: item.episode });
+        }
+        continue;
       }
+      if (converted.dayKey !== selectedDay) continue;
+      const dedupeKey = `${item.media.id}:${item.episode}`;
+      if (seenKnown.has(dedupeKey)) continue;
+      seenKnown.add(dedupeKey);
+      known.push({
+        anime: item.media,
+        episode: item.episode,
+        localTime: converted.localTime,
+        sortKey: converted.sortKey,
+      });
     }
+
     known.sort((a, b) => a.sortKey - b.sortKey);
     return { scheduled: known, unknownTime: unknown };
   }, [filtered, selectedDay, userTz]);
@@ -150,27 +138,33 @@ export function CalendarClient({
     setFollowingOnly((v) => !v);
   };
 
-  const renderEntryCard = (anime: JikanAnime, timeLabel: string) => {
+  const renderEntryCard = (anime: Anime, episode: number, timeLabel: string) => {
     const title = getAnimeTitle(anime);
     const poster = getPosterUrl(anime);
-    const isFollowed = entries.has(anime.mal_id) || wishlist.has(anime.mal_id);
-    const inWish = wishlist.has(anime.mal_id);
+    const isFollowed = entries.has(anime.id) || wishlist.has(anime.id);
+    const inWish = wishlist.has(anime.id);
 
     return (
       <div
-        key={anime.mal_id}
+        key={`${anime.id}-${episode}`}
         className={cn(
           'flex flex-col justify-between gap-3 rounded-2xl border bg-[#14141C] p-4 transition-colors',
           isFollowed ? 'border-[#A78BFA]/70 ring-1 ring-[#A78BFA]/30' : 'border-[#2A2A38]',
         )}
       >
         <div className="flex gap-3.5">
-          <Link href={`/anime/${anime.mal_id}`} className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
+          <Link
+            href={`/anime/${anime.id}`}
+            className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]"
+          >
             {poster && <Image src={poster} alt={title} fill sizes="64px" className="object-cover" />}
           </Link>
 
           <div className="min-w-0 flex-1 space-y-1.5">
-            <Link href={`/anime/${anime.mal_id}`} className="line-clamp-2 text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+            <Link
+              href={`/anime/${anime.id}`}
+              className="line-clamp-2 text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]"
+            >
               {title}
             </Link>
 
@@ -179,7 +173,7 @@ export function CalendarClient({
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 {timeLabel}
               </span>
-              {anime.episodes && <span>• {anime.episodes} eps</span>}
+              <span>• Ep {episode}</span>
               {anime.score && (
                 <span className="inline-flex items-center gap-0.5 text-[#FBBF24]">
                   <Star className="h-3 w-3 fill-[#FBBF24]" aria-hidden="true" />
@@ -191,17 +185,20 @@ export function CalendarClient({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2A38] pt-3">
-          <AddToListMenu malId={anime.mal_id} variant="secondary" />
+          <AddToListMenu anilistId={anime.id} variant="secondary" />
           <button
             type="button"
             aria-label={inWish ? `Remove ${title} from wishlist` : `Add ${title} to wishlist`}
             onClick={() =>
-              void toggleWishlist(anime.mal_id, {
+              void toggleWishlist(anime.id, {
+                mal_id: anime.malId ?? null,
                 title,
                 image_url: poster || null,
-                type: anime.type ?? null,
+                format: anime.format ?? null,
                 episodes_total: anime.episodes ?? null,
+                duration_minutes: anime.duration ?? null,
                 score: anime.score ?? null,
+                genres: anime.genres ?? [],
                 airing_status: anime.status ?? null,
               })
             }
@@ -255,7 +252,7 @@ export function CalendarClient({
         </div>
       </div>
 
-      {/* Day Tabs (horizontally scrollable on mobile) */}
+      {/* Day Tabs */}
       <div role="tablist" aria-label="Days of week" className="flex gap-2 overflow-x-auto pb-1">
         {DAYS.map((d) => {
           const active = d.key === selectedDay;
@@ -281,13 +278,7 @@ export function CalendarClient({
       </div>
 
       {/* Schedule Content */}
-      {loading ? (
-        <AnimeRowSkeleton count={6} />
-      ) : error ? (
-        <div className="rounded-2xl border border-[#F87171]/30 bg-[#14141C] p-8 text-center">
-          <p className="text-sm text-[#F87171]">{error}</p>
-        </div>
-      ) : scheduled.length === 0 && unknownTime.length === 0 ? (
+      {scheduled.length === 0 && unknownTime.length === 0 ? (
         <div className="flex min-h-[38vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#2A2A38] bg-[#14141C] p-8 text-center">
           <CalendarDays className="mb-3 h-8 w-8 text-[#9A9AB0]" aria-hidden="true" />
           <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">No scheduled anime</h2>
@@ -301,7 +292,9 @@ export function CalendarClient({
         <div className="space-y-8">
           {scheduled.length > 0 && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {scheduled.map(({ anime, localTime }) => renderEntryCard(anime, localTime))}
+              {scheduled.map(({ anime, episode, localTime }) =>
+                renderEntryCard(anime, episode, localTime),
+              )}
             </div>
           )}
 
@@ -311,7 +304,9 @@ export function CalendarClient({
                 Unknown time
               </h2>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {unknownTime.map((anime) => renderEntryCard(anime, 'Unknown time'))}
+                {unknownTime.map(({ anime, episode }) =>
+                  renderEntryCard(anime, episode, 'Unknown time'),
+                )}
               </div>
             </section>
           )}

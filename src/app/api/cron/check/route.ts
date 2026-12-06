@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getAnimeWatchSnapshot } from '@/lib/jikan/client';
-import { getAnimeTitle, getPosterUrl } from '@/lib/utils';
+import { getAnimeWatchSnapshot } from '@/lib/anilist/client';
 import { sendTelegramAlert, timingSafeCompare, type AlertType } from '@/lib/notifications';
 
 const MAX_PER_RUN = 40;
@@ -17,7 +16,7 @@ function isAuthorizedCron(req: NextRequest): boolean {
 interface CandidateAlert {
   userId: string;
   type: AlertType;
-  malId: number;
+  anilistId: number;
   title: string;
   imageUrl: string | null;
   message: string;
@@ -36,28 +35,30 @@ async function runCheck(req: NextRequest) {
   const errors: string[] = [];
 
   try {
-    // 1. Collect distinct mal_ids from wishlist (any alert flag on) and library (watching/completed)
+    // 1. Collect distinct anilist_ids from wishlist (any alert flag on) and library (watching/completed)
     const [wishRes, libRes, stateRes] = await Promise.all([
       admin
         .from('wishlist')
-        .select('user_id, mal_id, alert_new_release, alert_next_season, alert_finished')
+        .select('user_id, anilist_id, alert_new_release, alert_next_season, alert_finished')
         .or('alert_new_release.eq.true,alert_next_season.eq.true,alert_finished.eq.true'),
       admin
         .from('library_entries')
-        .select('user_id, mal_id, status')
+        .select('user_id, anilist_id, status')
         .in('status', ['watching', 'completed']),
-      admin.from('anime_watch_state').select('mal_id, last_status, last_sequel_mal_id, last_checked_at'),
+      admin
+        .from('anime_watch_state')
+        .select('anilist_id, last_status, last_sequel_anilist_id, last_checked_at'),
     ]);
 
     const wishRows = wishRes.data ?? [];
     const libRows = libRes.data ?? [];
     const stateMap = new Map(
-      (stateRes.data ?? []).map((s) => [s.mal_id as number, s]),
+      (stateRes.data ?? []).map((s) => [s.anilist_id as number, s]),
     );
 
     const distinctIds = new Set<number>();
-    for (const w of wishRows) distinctIds.add(w.mal_id);
-    for (const l of libRows) distinctIds.add(l.mal_id);
+    for (const w of wishRows) distinctIds.add(w.anilist_id);
+    for (const l of libRows) distinctIds.add(l.anilist_id);
 
     // Order by last_checked_at ascending (never-checked first)
     const orderedIds = Array.from(distinctIds)
@@ -73,51 +74,50 @@ async function runCheck(req: NextRequest) {
 
     const pendingAlerts: CandidateAlert[] = [];
 
-    // 2. Check sequentially through Jikan queue (no parallel bursts)
-    for (const malId of orderedIds) {
+    // 2. Check through AniList paced client
+    for (const anilistId of orderedIds) {
       try {
-        const { anime, relations } = await getAnimeWatchSnapshot(malId);
+        const { anime, relations } = await getAnimeWatchSnapshot(anilistId);
         checked += 1;
 
-        const currentStatus = anime.status || null;
-        const title = getAnimeTitle(anime);
-        const imageUrl = getPosterUrl(anime) || null;
-        const prev = stateMap.get(malId);
+        const currentStatus = anime.rawStatus || null;
+        const title = anime.title;
+        const imageUrl = anime.image || null;
+        const prev = stateMap.get(anilistId);
 
-        // Find any Sequel entry
-        const sequelEntry = relations
-          .filter((r) => r.relation.toLowerCase() === 'sequel')
-          .flatMap((r) => r.entry)
-          .find((e) => e.type === 'anime');
-        const currentSequelId = sequelEntry?.mal_id ?? null;
+        // Find any SEQUEL anime relation
+        const sequelRel = relations.find(
+          (r) => r.relationType === 'SEQUEL' && r.type === 'ANIME',
+        );
+        const currentSequelId = sequelRel?.id ?? null;
 
         // First sighting: record state with NO alert
         if (!prev) {
           await admin.from('anime_watch_state').upsert(
             {
-              mal_id: malId,
+              anilist_id: anilistId,
               last_status: currentStatus,
-              last_sequel_mal_id: currentSequelId,
+              last_sequel_anilist_id: currentSequelId,
               last_checked_at: new Date().toISOString(),
             },
-            { onConflict: 'mal_id' },
+            { onConflict: 'anilist_id' },
           );
           continue;
         }
 
-        const prevStatus = (prev.last_status || '').toLowerCase();
-        const nextStatus = (currentStatus || '').toLowerCase();
-        const watchersWish = wishRows.filter((w) => w.mal_id === malId);
-        const watchersLib = libRows.filter((l) => l.mal_id === malId);
+        const prevStatus = prev.last_status || '';
+        const nextStatus = currentStatus || '';
+        const watchersWish = wishRows.filter((w) => w.anilist_id === anilistId);
+        const watchersLib = libRows.filter((l) => l.anilist_id === anilistId);
 
-        // Rule A: new_release (Not yet aired -> Currently Airing / Finished)
-        if (prevStatus.includes('not yet') && (nextStatus.includes('currently') || nextStatus.includes('finished'))) {
+        // Rule A: new_release (NOT_YET_RELEASED -> RELEASING)
+        if (prevStatus === 'NOT_YET_RELEASED' && nextStatus === 'RELEASING') {
           for (const w of watchersWish) {
             if (w.alert_new_release) {
               pendingAlerts.push({
                 userId: w.user_id,
                 type: 'new_release',
-                malId,
+                anilistId,
                 title,
                 imageUrl,
                 message: `${title} has started airing!`,
@@ -127,8 +127,8 @@ async function runCheck(req: NextRequest) {
           }
         }
 
-        // Rule B: next_season (new sequel announced OR known sequel starts airing)
-        if (currentSequelId && currentSequelId !== prev.last_sequel_mal_id) {
+        // Rule B: next_season (new SEQUEL relation appears OR sequel starts RELEASING)
+        if (currentSequelId && currentSequelId !== prev.last_sequel_anilist_id) {
           const recipientIds = new Set<string>();
           for (const w of watchersWish) if (w.alert_next_season) recipientIds.add(w.user_id);
           for (const l of watchersLib) recipientIds.add(l.user_id);
@@ -137,42 +137,33 @@ async function runCheck(req: NextRequest) {
             pendingAlerts.push({
               userId,
               type: 'next_season',
-              malId,
+              anilistId,
               title,
               imageUrl,
-              message: `Sequel announced for ${title}: ${sequelEntry?.name || 'New Season'}!`,
+              message: `Sequel announced for ${title}: ${sequelRel?.title || 'New Season'}!`,
               dedupeKey: `${currentSequelId}:announced`,
             });
           }
-        } else if (currentSequelId) {
-          // Check if known sequel started airing
-          try {
-            const seqSnap = await getAnimeWatchSnapshot(currentSequelId);
-            const seqStatus = (seqSnap.anime.status || '').toLowerCase();
-            if (seqStatus.includes('currently')) {
-              const recipientIds = new Set<string>();
-              for (const w of watchersWish) if (w.alert_next_season) recipientIds.add(w.user_id);
-              for (const l of watchersLib) recipientIds.add(l.user_id);
+        } else if (currentSequelId && sequelRel?.rawStatus === 'RELEASING') {
+          const recipientIds = new Set<string>();
+          for (const w of watchersWish) if (w.alert_next_season) recipientIds.add(w.user_id);
+          for (const l of watchersLib) recipientIds.add(l.user_id);
 
-              for (const userId of recipientIds) {
-                pendingAlerts.push({
-                  userId,
-                  type: 'next_season',
-                  malId,
-                  title,
-                  imageUrl,
-                  message: `Sequel ${getAnimeTitle(seqSnap.anime)} has started airing!`,
-                  dedupeKey: `${currentSequelId}:airing`,
-                });
-              }
-            }
-          } catch {
-            // non-fatal sequel check error
+          for (const userId of recipientIds) {
+            pendingAlerts.push({
+              userId,
+              type: 'next_season',
+              anilistId,
+              title,
+              imageUrl,
+              message: `Sequel ${sequelRel.title} has started airing!`,
+              dedupeKey: `${currentSequelId}:airing`,
+            });
           }
         }
 
-        // Rule C: finished_airing (status -> Finished Airing)
-        if (!prevStatus.includes('finished') && nextStatus.includes('finished')) {
+        // Rule C: finished_airing (status -> FINISHED)
+        if (prevStatus !== 'FINISHED' && nextStatus === 'FINISHED') {
           const recipientIds = new Set<string>();
           for (const w of watchersWish) if (w.alert_finished) recipientIds.add(w.user_id);
           for (const l of watchersLib) if (l.status === 'watching') recipientIds.add(l.user_id);
@@ -181,7 +172,7 @@ async function runCheck(req: NextRequest) {
             pendingAlerts.push({
               userId,
               type: 'finished_airing',
-              malId,
+              anilistId,
               title,
               imageUrl,
               message: `${title} has finished airing!`,
@@ -192,15 +183,15 @@ async function runCheck(req: NextRequest) {
 
         await admin.from('anime_watch_state').upsert(
           {
-            mal_id: malId,
+            anilist_id: anilistId,
             last_status: currentStatus,
-            last_sequel_mal_id: currentSequelId,
+            last_sequel_anilist_id: currentSequelId,
             last_checked_at: new Date().toISOString(),
           },
-          { onConflict: 'mal_id' },
+          { onConflict: 'anilist_id' },
         );
       } catch (err) {
-        errors.push(`mal_id ${malId}: ${err instanceof Error ? err.message : 'check failed'}`);
+        errors.push(`anilist_id ${anilistId}: ${err instanceof Error ? err.message : 'check failed'}`);
       }
     }
 
@@ -227,19 +218,19 @@ async function runCheck(req: NextRequest) {
               {
                 user_id: alert.userId,
                 type: alert.type,
-                mal_id: alert.malId,
+                anilist_id: alert.anilistId,
                 title: alert.title,
                 image_url: alert.imageUrl,
                 message: alert.message,
                 dedupe_key: alert.dedupeKey,
                 read: false,
               },
-              { onConflict: 'user_id,type,mal_id,dedupe_key', ignoreDuplicates: true },
+              { onConflict: 'user_id,type,anilist_id,dedupe_key', ignoreDuplicates: true },
             )
             .select('id');
 
           if (insertErr) {
-            errors.push(`alert insert (${alert.malId}): ${insertErr.message}`);
+            errors.push(`alert insert (${alert.anilistId}): ${insertErr.message}`);
             continue;
           }
 
@@ -251,7 +242,7 @@ async function runCheck(req: NextRequest) {
                 userId: alert.userId,
                 chatId,
                 type: alert.type,
-                malId: alert.malId,
+                anilistId: alert.anilistId,
                 title: alert.title,
                 message: alert.message,
               });

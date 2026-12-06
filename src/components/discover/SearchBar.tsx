@@ -4,13 +4,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
-import type { JikanAnime } from '@/lib/jikan/types';
+import type { Anime } from '@/lib/anilist/types';
 import { getAnimeTitle, getPosterUrl } from '@/lib/utils';
 
 export function SearchBar({ placeholder = 'Search anime...' }: { placeholder?: string }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<JikanAnime[]>([]);
+  const [results, setResults] = useState<Anime[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -34,9 +34,9 @@ export function SearchBar({ placeholder = 'Search anime...' }: { placeholder?: s
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(`/api/jikan/search?q=${encodeURIComponent(trimmed)}&limit=6`);
+        const res = await fetch(`/api/anilist/search?q=${encodeURIComponent(trimmed)}&limit=6`);
         if (!res.ok) throw new Error('Search failed');
-        const json = (await res.json()) as { data?: JikanAnime[] };
+        const json = (await res.json()) as { data?: Anime[] };
         if (!cancelled) {
           setResults(json.data ?? []);
           setOpen(true);
@@ -107,11 +107,11 @@ export function SearchBar({ placeholder = 'Search anime...' }: { placeholder?: s
               const title = getAnimeTitle(anime);
               return (
                 <button
-                  key={anime.mal_id}
+                  key={anime.id}
                   type="button"
                   onClick={() => {
                     setOpen(false);
-                    router.push(`/anime/${anime.mal_id}`);
+                    router.push(`/anime/${anime.id}`);
                   }}
                   className="flex min-h-11 w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-white/5 cursor-pointer"
                 >
@@ -121,7 +121,7 @@ export function SearchBar({ placeholder = 'Search anime...' }: { placeholder?: s
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-[#F2F2F7]">{title}</p>
                     <p className="text-xs text-[#9A9AB0] tabular-nums">
-                      {anime.type || 'TV'} {anime.score ? `• ★ ${anime.score.toFixed(1)}` : ''}
+                      {anime.format || 'TV'} {anime.score ? `• ★ ${anime.score.toFixed(1)}` : ''}
                     </p>
                   </div>
                 </button>

@@ -42,12 +42,12 @@ export function LibraryRowCard({
 
   const total = entry.episodes_total || 0;
   const pct = total > 0 ? Math.min(100, Math.round((localProgress / total) * 100)) : 0;
-  const title = entry.title || `Anime #${entry.mal_id}`;
+  const title = entry.title || `Anime #${entry.anilist_id}`;
 
   const scheduleProgressSave = (nextEp: number, nextStatus: LibraryStatus) => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
-      void onUpdate(entry.mal_id, { progress: nextEp, status: nextStatus });
+      void onUpdate(entry.anilist_id, { progress: nextEp, status: nextStatus });
     }, 400);
   };
 
@@ -71,7 +71,7 @@ export function LibraryRowCard({
   if (view === 'grid') {
     return (
       <div className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]">
-        <Link href={`/anime/${entry.mal_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
+        <Link href={`/anime/${entry.anilist_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
           {entry.image_url ? (
             <Image
               src={entry.image_url}
@@ -95,7 +95,7 @@ export function LibraryRowCard({
         </Link>
 
         <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
-          <Link href={`/anime/${entry.mal_id}`} className="line-clamp-2 text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+          <Link href={`/anime/${entry.anilist_id}`} className="line-clamp-2 text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
             {title}
           </Link>
 
@@ -145,7 +145,7 @@ export function LibraryRowCard({
                 type="button"
                 onClick={() => {
                   setAskComplete(false);
-                  void onUpdate(entry.mal_id, { status: 'completed', progress: localProgress });
+                  void onUpdate(entry.anilist_id, { status: 'completed', progress: localProgress });
                 }}
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#4ADE80] px-2.5 font-semibold text-[#0B0B10] cursor-pointer"
               >
@@ -163,7 +163,7 @@ export function LibraryRowCard({
       <div className="flex flex-col gap-4 md:flex-row md:items-center">
         {/* Poster + Title */}
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <Link href={`/anime/${entry.mal_id}`} className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
+          <Link href={`/anime/${entry.anilist_id}`} className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
             {entry.image_url && (
               <Image src={entry.image_url} alt={title} fill sizes="56px" className="object-cover" />
             )}
@@ -171,13 +171,13 @@ export function LibraryRowCard({
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/anime/${entry.mal_id}`} className="truncate text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+              <Link href={`/anime/${entry.anilist_id}`} className="truncate text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
                 {title}
               </Link>
               <StatusBadge status={entry.status} />
             </div>
             <p className="text-xs text-[#9A9AB0] tabular-nums">
-              {entry.type || 'TV'} • {total ? `${total} eps` : 'Ongoing'}
+              {entry.format || 'TV'} • {total ? `${total} eps` : 'Ongoing'}
               {entry.tags.length > 0 && ` • ${entry.tags.map((t) => `#${t}`).join(' ')}`}
             </p>
           </div>
@@ -219,7 +219,7 @@ export function LibraryRowCard({
           <select
             aria-label={`Rating for ${title}`}
             value={entry.rating ?? ''}
-            onChange={(e) => void onUpdate(entry.mal_id, { rating: e.target.value ? Number(e.target.value) : null })}
+            onChange={(e) => void onUpdate(entry.anilist_id, { rating: e.target.value ? Number(e.target.value) : null })}
             className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-2.5 text-xs text-[#F2F2F7] tabular-nums"
           >
             <option value="">★ —</option>
@@ -231,7 +231,7 @@ export function LibraryRowCard({
           <select
             aria-label={`Status for ${title}`}
             value={entry.status}
-            onChange={(e) => void onUpdate(entry.mal_id, { status: e.target.value as LibraryStatus })}
+            onChange={(e) => void onUpdate(entry.anilist_id, { status: e.target.value as LibraryStatus })}
             className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-2.5 text-xs text-[#F2F2F7]"
           >
             {LIBRARY_STATUSES.map((s) => (
@@ -276,7 +276,7 @@ export function LibraryRowCard({
               type="button"
               onClick={() => {
                 setAskComplete(false);
-                void onUpdate(entry.mal_id, { status: 'completed', progress: localProgress });
+                void onUpdate(entry.anilist_id, { status: 'completed', progress: localProgress });
               }}
               className="min-h-9 rounded-lg bg-[#4ADE80] px-3 font-semibold text-[#0B0B10] cursor-pointer"
             >

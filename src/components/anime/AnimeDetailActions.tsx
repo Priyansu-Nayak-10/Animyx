@@ -9,19 +9,19 @@ import type { AnimeSnapshot } from '@/lib/actions';
 import { cn } from '@/lib/utils';
 
 interface AnimeDetailActionsProps {
-  malId: number;
+  anilistId: number;
   snapshot: AnimeSnapshot;
 }
 
-export function AnimeDetailActions({ malId, snapshot }: AnimeDetailActionsProps) {
+export function AnimeDetailActions({ anilistId, snapshot }: AnimeDetailActionsProps) {
   const { wishlist, lists, listItems, toggleWishlist, updateWishlistAlerts, toggleListItem, createList } = useLibrary();
-  const wish = wishlist.get(malId);
+  const wish = wishlist.get(anilistId);
 
   const [listsOpen, setListsOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const memberLists = lists.filter((l) => listItems.some((li) => li.list_id === l.id && li.mal_id === malId));
+  const memberLists = lists.filter((l) => listItems.some((li) => li.list_id === l.id && li.anilist_id === anilistId));
 
   const handleCreateInline = async (e: FormEvent) => {
     e.preventDefault();
@@ -31,18 +31,18 @@ export function AnimeDetailActions({ malId, snapshot }: AnimeDetailActionsProps)
     setCreating(false);
     if (created) {
       setNewListName('');
-      await toggleListItem(created.id, malId, snapshot);
+      await toggleListItem(created.id, anilistId, snapshot);
     }
   };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <AddToListMenu malId={malId} variant="primary" />
+        <AddToListMenu anilistId={anilistId} variant="primary" />
 
         <button
           type="button"
-          onClick={() => void toggleWishlist(malId, snapshot)}
+          onClick={() => void toggleWishlist(anilistId, snapshot)}
           className={cn(
             'inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer',
             wish
@@ -83,12 +83,12 @@ export function AnimeDetailActions({ malId, snapshot }: AnimeDetailActionsProps)
                     <p className="px-2 py-2 text-xs text-[#9A9AB0]">No lists yet. Create one below.</p>
                   ) : (
                     lists.map((l) => {
-                      const inList = listItems.some((li) => li.list_id === l.id && li.mal_id === malId);
+                      const inList = listItems.some((li) => li.list_id === l.id && li.anilist_id === anilistId);
                       return (
                         <button
                           key={l.id}
                           type="button"
-                          onClick={() => void toggleListItem(l.id, malId, snapshot)}
+                          onClick={() => void toggleListItem(l.id, anilistId, snapshot)}
                           className={cn(
                             'flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left text-xs transition-colors cursor-pointer',
                             inList ? 'bg-[#7C3AED]/20 text-[#A78BFA]' : 'text-[#F2F2F7] hover:bg-white/5',
@@ -133,19 +133,19 @@ export function AnimeDetailActions({ malId, snapshot }: AnimeDetailActionsProps)
             label="New release"
             description="Notify when new episodes air"
             checked={wish?.alert_new_release ?? false}
-            onChange={(val) => void updateWishlistAlerts(malId, { alert_new_release: val })}
+            onChange={(val) => void updateWishlistAlerts(anilistId, { alert_new_release: val })}
           />
           <AlertToggle
             label="Next season announced"
             description="Notify on sequel announcements"
             checked={wish?.alert_next_season ?? false}
-            onChange={(val) => void updateWishlistAlerts(malId, { alert_next_season: val })}
+            onChange={(val) => void updateWishlistAlerts(anilistId, { alert_next_season: val })}
           />
           <AlertToggle
             label="Finished airing"
             description="Notify when full season completes"
             checked={wish?.alert_finished ?? false}
-            onChange={(val) => void updateWishlistAlerts(malId, { alert_finished: val })}
+            onChange={(val) => void updateWishlistAlerts(anilistId, { alert_finished: val })}
           />
         </div>
       </div>

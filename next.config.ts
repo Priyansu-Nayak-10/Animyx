@@ -1,15 +1,18 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  logging: {
+    incomingRequests: false,
+  },
   images: {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'cdn.myanimelist.net',
+        hostname: 's4.anilist.co',
       },
       {
         protocol: 'https',
-        hostname: '*.myanimelist.net',
+        hostname: '*.anilist.co',
       },
     ],
   },

@@ -1,7 +1,6 @@
 'use client';
 
 import { RotateCcw } from 'lucide-react';
-import type { JikanGenre } from '@/lib/jikan/types';
 
 export interface DiscoverFilterValues {
   q: string;
@@ -16,7 +15,7 @@ export interface DiscoverFilterValues {
 
 interface FilterPanelProps {
   values: DiscoverFilterValues;
-  genres: JikanGenre[];
+  genres: string[];
   onChange: (key: keyof DiscoverFilterValues, value: string) => void;
   onReset: () => void;
 }
@@ -36,8 +35,8 @@ export function FilterPanel({ values, genres, onChange, onReset }: FilterPanelPr
         >
           <option value="">All Genres</option>
           {genres.map((g) => (
-            <option key={g.mal_id} value={String(g.mal_id)}>
-              {g.name}
+            <option key={g} value={g}>
+              {g}
             </option>
           ))}
         </select>

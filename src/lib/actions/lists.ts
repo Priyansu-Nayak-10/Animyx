@@ -73,7 +73,7 @@ export async function deleteListAction(listId: string) {
 
 export async function toggleListItemAction(input: {
   listId: string;
-  malId: number;
+  anilistId: number;
   inList: boolean;
   snapshot?: Partial<AnimeSnapshot>;
 }) {
@@ -89,7 +89,7 @@ export async function toggleListItemAction(input: {
       .delete()
       .eq('list_id', input.listId)
       .eq('user_id', user.id)
-      .eq('mal_id', input.malId);
+      .eq('anilist_id', input.anilistId);
 
     if (error) return { error: error.message };
     return { removed: true };
@@ -100,7 +100,7 @@ export async function toggleListItemAction(input: {
     .select('*', { count: 'exact', head: true })
     .eq('list_id', input.listId);
 
-  const snap = input.snapshot?.title ? input.snapshot : await fetchAnimeSnapshot(input.malId);
+  const snap = input.snapshot?.title ? input.snapshot : await fetchAnimeSnapshot(input.anilistId);
 
   const { data, error } = await supabase
     .from('list_items')
@@ -108,16 +108,19 @@ export async function toggleListItemAction(input: {
       {
         list_id: input.listId,
         user_id: user.id,
-        mal_id: input.malId,
+        anilist_id: input.anilistId,
+        mal_id: snap.mal_id ?? null,
         position: count ?? 0,
         title: snap.title ?? null,
         image_url: snap.image_url ?? null,
-        type: snap.type ?? null,
+        format: snap.format ?? null,
         episodes_total: snap.episodes_total ?? null,
+        duration_minutes: snap.duration_minutes ?? null,
         score: snap.score ?? null,
+        genres: snap.genres ?? [],
         airing_status: snap.airing_status ?? null,
       },
-      { onConflict: 'list_id,mal_id' },
+      { onConflict: 'list_id,anilist_id' },
     )
     .select()
     .single();
@@ -126,7 +129,7 @@ export async function toggleListItemAction(input: {
   return { data };
 }
 
-export async function reorderListItemsAction(listId: string, orderedMalIds: number[]) {
+export async function reorderListItemsAction(listId: string, orderedAniListIds: number[]) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -134,13 +137,13 @@ export async function reorderListItemsAction(listId: string, orderedMalIds: numb
   if (!user) return { error: 'Not authenticated' };
 
   await Promise.all(
-    orderedMalIds.map((malId, idx) =>
+    orderedAniListIds.map((anilistId, idx) =>
       supabase
         .from('list_items')
         .update({ position: idx })
         .eq('list_id', listId)
         .eq('user_id', user.id)
-        .eq('mal_id', malId),
+        .eq('anilist_id', anilistId),
     ),
   );
 

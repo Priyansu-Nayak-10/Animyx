@@ -5,19 +5,19 @@ export type LibraryStatus = 'watching' | 'completed' | 'plan_to_watch' | 'droppe
 const STATUS_META: Record<LibraryStatus, { label: string; colorClass: string }> = {
   watching: {
     label: 'Watching',
-    colorClass: 'border-[#60A5FA]/35 bg-[#60A5FA]/15 text-[#60A5FA]',
+    colorClass: 'border-status-watching/35 bg-status-watching/15 text-status-watching',
   },
   completed: {
     label: 'Completed',
-    colorClass: 'border-[#4ADE80]/35 bg-[#4ADE80]/15 text-[#4ADE80]',
+    colorClass: 'border-status-completed/35 bg-status-completed/15 text-status-completed',
   },
   plan_to_watch: {
     label: 'Plan to Watch',
-    colorClass: 'border-[#FBBF24]/35 bg-[#FBBF24]/15 text-[#FBBF24]',
+    colorClass: 'border-status-plan/35 bg-status-plan/15 text-status-plan',
   },
   dropped: {
     label: 'Dropped',
-    colorClass: 'border-[#F87171]/35 bg-[#F87171]/15 text-[#F87171]',
+    colorClass: 'border-status-dropped/35 bg-status-dropped/15 text-status-dropped',
   },
 };
 

@@ -27,7 +27,7 @@ export async function sendTelegramAlert(input: {
   userId: string;
   chatId: string;
   type: AlertType | 'test';
-  malId?: number;
+  anilistId?: number;
   title: string;
   message: string;
 }): Promise<{ ok: boolean; unlinked?: boolean; error?: string }> {
@@ -38,7 +38,7 @@ export async function sendTelegramAlert(input: {
   const safeTitle = escapeTelegramHtml(input.title);
   const safeMsg = escapeTelegramHtml(input.message);
   const baseUrl = getAppBaseUrl();
-  const link = input.malId ? `\n<a href="${escapeTelegramHtml(`${baseUrl}/anime/${input.malId}`)}">View on Animyx</a>` : '';
+  const link = input.anilistId ? `\n<a href="${escapeTelegramHtml(`${baseUrl}/anime/${input.anilistId}`)}">View on Animyx</a>` : '';
 
   const text = `${emoji} <b>${safeTitle}</b>\n${safeMsg}${link}`;
 

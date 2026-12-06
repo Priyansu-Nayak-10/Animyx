@@ -69,7 +69,7 @@ function LibraryContent() {
     const q = search.trim().toLowerCase();
     const list = allEntries.filter((e) => {
       if (e.status !== activeTab) return false;
-      if (q && !(e.title || `anime #${e.mal_id}`).toLowerCase().includes(q)) return false;
+      if (q && !(e.title || `anime #${e.anilist_id}`).toLowerCase().includes(q)) return false;
       if (tagFilter && !(e.tags ?? []).includes(tagFilter)) return false;
       return true;
     });
@@ -209,7 +209,7 @@ function LibraryContent() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {filtered.map((entry) => (
             <LibraryRowCard
-              key={entry.mal_id}
+              key={entry.anilist_id}
               entry={entry}
               view="grid"
               onUpdate={updateLibraryEntry}
@@ -222,7 +222,7 @@ function LibraryContent() {
         <div className="space-y-3">
           {filtered.map((entry) => (
             <LibraryRowCard
-              key={entry.mal_id}
+              key={entry.anilist_id}
               entry={entry}
               view="list"
               onUpdate={updateLibraryEntry}
@@ -265,7 +265,7 @@ function LibraryContent() {
               </button>
             </div>
             <p className="text-sm text-[#9A9AB0]">
-              Remove <span className="font-medium text-[#F2F2F7]">{removingEntry.title || `Anime #${removingEntry.mal_id}`}</span> from your library?
+              Remove <span className="font-medium text-[#F2F2F7]">{removingEntry.title || `Anime #${removingEntry.anilist_id}`}</span> from your library?
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -278,7 +278,7 @@ function LibraryContent() {
               <button
                 type="button"
                 onClick={() => {
-                  const id = removingEntry.mal_id;
+                  const id = removingEntry.anilist_id;
                   setRemovingEntry(null);
                   void removeLibraryEntry(id);
                 }}
