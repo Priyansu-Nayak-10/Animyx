@@ -1,0 +1,290 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { Check, Edit3, Minus, Plus, Star, Trash2 } from 'lucide-react';
+import { LIBRARY_STATUSES, StatusBadge, type LibraryStatus } from '@/components/ui/StatusBadge';
+import type { LibraryEntry } from '@/components/providers/LibraryProvider';
+import { cn } from '@/lib/utils';
+
+interface LibraryRowCardProps {
+  entry: LibraryEntry;
+  view: 'list' | 'grid';
+  onUpdate: (
+    malId: number,
+    patch: Partial<Pick<LibraryEntry, 'status' | 'progress' | 'rating' | 'tags' | 'notes'>>,
+  ) => Promise<void>;
+  onEdit: (entry: LibraryEntry) => void;
+  onConfirmRemove: (entry: LibraryEntry) => void;
+}
+
+export function LibraryRowCard({
+  entry,
+  view,
+  onUpdate,
+  onEdit,
+  onConfirmRemove,
+}: LibraryRowCardProps) {
+  const [localProgress, setLocalProgress] = useState(entry.progress);
+  const [askComplete, setAskComplete] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setLocalProgress(entry.progress);
+  }, [entry.progress]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const total = entry.episodes_total || 0;
+  const pct = total > 0 ? Math.min(100, Math.round((localProgress / total) * 100)) : 0;
+  const title = entry.title || `Anime #${entry.mal_id}`;
+
+  const scheduleProgressSave = (nextEp: number, nextStatus: LibraryStatus) => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      void onUpdate(entry.mal_id, { progress: nextEp, status: nextStatus });
+    }, 400);
+  };
+
+  const handleStep = (delta: number) => {
+    const nextEp = Math.max(0, total > 0 ? Math.min(total, localProgress + delta) : localProgress + delta);
+    if (nextEp === localProgress) return;
+    setLocalProgress(nextEp);
+
+    const nextStatus: LibraryStatus =
+      delta > 0 && entry.status === 'plan_to_watch' ? 'watching' : entry.status;
+
+    if (delta > 0 && total > 0 && nextEp >= total && entry.status !== 'completed') {
+      setAskComplete(true);
+    } else {
+      setAskComplete(false);
+    }
+
+    scheduleProgressSave(nextEp, nextStatus);
+  };
+
+  if (view === 'grid') {
+    return (
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]">
+        <Link href={`/anime/${entry.mal_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
+          {entry.image_url ? (
+            <Image
+              src={entry.image_url}
+              alt={title}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 18vw"
+              className="object-cover"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-xs text-[#9A9AB0]">No poster</div>
+          )}
+          <div className="absolute top-2.5 left-2.5">
+            <StatusBadge status={entry.status} className="backdrop-blur-md" />
+          </div>
+          {entry.rating && (
+            <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#0B0B10]/85 px-2.5 py-1 text-[11px] font-semibold text-[#F2F2F7] tabular-nums">
+              <Star className="h-3 w-3 fill-[#FBBF24] text-[#FBBF24]" aria-hidden="true" />
+              {entry.rating}
+            </div>
+          )}
+        </Link>
+
+        <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
+          <Link href={`/anime/${entry.mal_id}`} className="line-clamp-2 text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+            {title}
+          </Link>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-[#9A9AB0] tabular-nums">
+              <span>Ep {localProgress}{total ? ` / ${total}` : ''}</span>
+              {total > 0 && <span>{pct}%</span>}
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1C1C27]">
+              <div className="accent-gradient h-full transition-all" style={{ width: `${total ? pct : 0}%` }} />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-1 pt-1">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Decrease episode"
+                onClick={() => handleStep(-1)}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Increase episode"
+                onClick={() => handleStep(1)}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              type="button"
+              aria-label={`Edit ${title}`}
+              onClick={() => onEdit(entry)}
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#9A9AB0] hover:text-[#F2F2F7] cursor-pointer"
+            >
+              <Edit3 className="h-4 w-4" />
+            </button>
+          </div>
+
+          {askComplete && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-2.5 py-2 text-xs">
+              <span className="text-[#4ADE80]">Mark Completed?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAskComplete(false);
+                  void onUpdate(entry.mal_id, { status: 'completed', progress: localProgress });
+                }}
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#4ADE80] px-2.5 font-semibold text-[#0B0B10] cursor-pointer"
+              >
+                <Check className="h-3.5 w-3.5" /> Yes
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-[#2A2A38] bg-[#14141C] p-4 transition-colors hover:border-[#2A2A38]/80">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center">
+        {/* Poster + Title */}
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          <Link href={`/anime/${entry.mal_id}`} className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
+            {entry.image_url && (
+              <Image src={entry.image_url} alt={title} fill sizes="56px" className="object-cover" />
+            )}
+          </Link>
+
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`/anime/${entry.mal_id}`} className="truncate text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+                {title}
+              </Link>
+              <StatusBadge status={entry.status} />
+            </div>
+            <p className="text-xs text-[#9A9AB0] tabular-nums">
+              {entry.type || 'TV'} • {total ? `${total} eps` : 'Ongoing'}
+              {entry.tags.length > 0 && ` • ${entry.tags.map((t) => `#${t}`).join(' ')}`}
+            </p>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="w-full space-y-1.5 md:w-56">
+          <div className="flex items-center justify-between text-xs text-[#9A9AB0] tabular-nums">
+            <span>Episode {localProgress} / {total || '?'}</span>
+            {total > 0 && <span>{pct}%</span>}
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#1C1C27]">
+            <div
+              className={cn('accent-gradient h-full transition-all duration-200')}
+              style={{ width: `${total ? pct : 0}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Steppers + Rating + Actions */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-label="Decrease episode"
+            onClick={() => handleStep(-1)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Increase episode"
+            onClick={() => handleStep(1)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+
+          <select
+            aria-label={`Rating for ${title}`}
+            value={entry.rating ?? ''}
+            onChange={(e) => void onUpdate(entry.mal_id, { rating: e.target.value ? Number(e.target.value) : null })}
+            className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-2.5 text-xs text-[#F2F2F7] tabular-nums"
+          >
+            <option value="">★ —</option>
+            {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+              <option key={n} value={n}>★ {n}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label={`Status for ${title}`}
+            value={entry.status}
+            onChange={(e) => void onUpdate(entry.mal_id, { status: e.target.value as LibraryStatus })}
+            className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-2.5 text-xs text-[#F2F2F7]"
+          >
+            {LIBRARY_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            aria-label={`Edit notes and tags for ${title}`}
+            onClick={() => onEdit(entry)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#9A9AB0] hover:text-[#F2F2F7] cursor-pointer"
+          >
+            <Edit3 className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Remove ${title}`}
+            onClick={() => onConfirmRemove(entry)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {askComplete && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-4 py-2.5 text-xs">
+          <span className="font-medium text-[#4ADE80]">
+            You reached episode {total}. Mark {title} as Completed?
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setAskComplete(false)}
+              className="min-h-9 rounded-lg border border-[#2A2A38] bg-[#14141C] px-3 text-[#9A9AB0] cursor-pointer"
+            >
+              Keep Watching
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAskComplete(false);
+                void onUpdate(entry.mal_id, { status: 'completed', progress: localProgress });
+              }}
+              className="min-h-9 rounded-lg bg-[#4ADE80] px-3 font-semibold text-[#0B0B10] cursor-pointer"
+            >
+              Mark Completed
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

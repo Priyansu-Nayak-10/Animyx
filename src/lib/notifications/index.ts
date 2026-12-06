@@ -1,21 +1,7 @@
-/**
- * Notifications module (Phase 2+)
- *
- * TODO: Wire Telegram BotFather deep-link + webhook after user approval.
- * TODO: Wire Web Push (VAPID) delivery alongside in-app alerts.
- * TODO: Add scheduled episode/sequel/finished-airing check job reading `wishlist` flags.
- */
+import crypto from 'node:crypto';
+export { sendTelegramAlert, escapeTelegramHtml, type AlertType } from './telegram';
 
-export type AlertType = 'new_release' | 'next_season' | 'finished';
-
-export interface NotificationPayload {
-  userId: string;
-  malId: number;
-  type: AlertType;
-  message: string;
-}
-
-export async function dispatchAlert(payload: NotificationPayload): Promise<void> {
-  void payload;
-  // TODO: Implement unified alert dispatch (in-app + Telegram + Web Push).
+export function timingSafeCompare(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }

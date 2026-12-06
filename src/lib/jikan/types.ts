@@ -22,6 +22,12 @@ export interface JikanAnime {
   status?: string | null;
   airing?: boolean;
   aired?: { string?: string | null };
+  broadcast?: {
+    day?: string | null;
+    time?: string | null;
+    timezone?: string | null;
+    string?: string | null;
+  } | null;
   duration?: string | null;
   rating?: string | null;
   score?: number | null;

@@ -186,3 +186,35 @@ export async function getAnimeDetailBundle(malId: number): Promise<{
     recommendations: recsRes.status === 'fulfilled' ? (recsRes.value.data ?? []).slice(0, 10) : [],
   };
 }
+
+export type ScheduleDay =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+export async function getWeeklySchedule(day: ScheduleDay): Promise<JikanAnime[]> {
+  const res = await jikanFetch<{ data: JikanAnime[] }>(
+    `/schedules?filter=${encodeURIComponent(day)}&sfw=true`,
+    REVALIDATE.TRENDING_SEASON,
+  );
+  return res.data ?? [];
+}
+
+export async function getAnimeWatchSnapshot(malId: number): Promise<{
+  anime: JikanAnime;
+  relations: NonNullable<JikanAnime['relations']>;
+}> {
+  const detail = await jikanFetch<{ data: JikanAnime }>(`/anime/${malId}`, REVALIDATE.SEARCH);
+  const rel = await jikanFetch<{ data: NonNullable<JikanAnime['relations']> }>(
+    `/anime/${malId}/relations`,
+    REVALIDATE.SEARCH,
+  );
+  return {
+    anime: detail.data,
+    relations: rel.data ?? [],
+  };
+}

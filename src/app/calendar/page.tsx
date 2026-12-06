@@ -1,5 +1,25 @@
-import { ComingNext } from '@/components/layout/ComingNext';
+import { getWeeklySchedule, type ScheduleDay } from '@/lib/jikan/client';
+import type { JikanAnime } from '@/lib/jikan/types';
+import { CalendarClient } from '@/components/calendar/CalendarClient';
 
-export default function CalendarPage() {
-  return <ComingNext title="Airing Calendar" description="Weekly episode schedule in your local timezone is coming next." />;
+const DAY_LIST: ScheduleDay[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
+
+export default async function CalendarPage() {
+  const today = DAY_LIST[new Date().getDay()] ?? 'monday';
+  let items: JikanAnime[] = [];
+  try {
+    items = await getWeeklySchedule(today);
+  } catch {
+    items = [];
+  }
+
+  return <CalendarClient initialDay={today} initialItems={items} />;
 }

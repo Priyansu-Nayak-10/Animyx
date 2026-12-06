@@ -102,9 +102,19 @@ export default async function AnimeDetailPage({ params }: AnimeDetailPageProps) 
         </div>
       </div>
 
-      {/* Library + Wishlist + 3 Alert Toggles */}
+      {/* Library + Wishlist + Custom Lists + 3 Alert Toggles */}
       <section className="rounded-2xl border border-[#2A2A38] bg-[#14141C] p-6">
-        <AnimeDetailActions malId={malId} />
+        <AnimeDetailActions
+          malId={malId}
+          snapshot={{
+            title,
+            image_url: poster || null,
+            type: anime.type ?? null,
+            episodes_total: anime.episodes ?? null,
+            score: anime.score ?? null,
+            airing_status: anime.status ?? null,
+          }}
+        />
       </section>
 
       {/* Info Panel & Where to Watch */}

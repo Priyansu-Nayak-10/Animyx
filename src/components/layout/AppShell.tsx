@@ -8,7 +8,9 @@ import {
   Bookmark,
   CalendarDays,
   Compass,
+  Heart,
   Home,
+  ListChecks,
   LogOut,
   Search,
   User,
@@ -22,6 +24,8 @@ const DESKTOP_NAV = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/discover', label: 'Discover', icon: Compass },
   { href: '/library', label: 'Library', icon: Bookmark },
+  { href: '/wishlist', label: 'Wishlist', icon: Heart },
+  { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/alerts', label: 'Alerts', icon: Bell },
   { href: '/profile', label: 'Profile', icon: User },
@@ -37,7 +41,7 @@ const MOBILE_NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, signOut } = useLibrary();
+  const { user, unreadAlertsCount, signOut } = useLibrary();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const isAuthPage = pathname === '/login' || pathname === '/signup';
@@ -76,7 +80,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )}
                   >
                     <Icon className={cn('h-4 w-4 shrink-0', active && 'text-[#A78BFA]')} aria-hidden="true" />
-                    <span>{item.label}</span>
+                    <span className="flex-1">{item.label}</span>
+                    {item.href === '/alerts' && unreadAlertsCount > 0 && (
+                      <span className="accent-gradient rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                        {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -122,6 +131,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {mobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
               </button>
 
+              <Link
+                href="/alerts"
+                aria-label={`Alerts${unreadAlertsCount > 0 ? ` (${unreadAlertsCount} unread)` : ''}`}
+                className="relative flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#14141C] text-[#9A9AB0] transition-colors hover:border-[#A78BFA]/50 hover:text-[#F2F2F7]"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {unreadAlertsCount > 0 && (
+                  <span className="accent-gradient absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white tabular-nums">
+                    {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+                  </span>
+                )}
+              </Link>
+
               {user ? (
                 <Link
                   href="/profile"
@@ -158,7 +180,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {MOBILE_NAV.map((item) => {
           const Icon = item.icon;
-          const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          const active =
+            item.href === '/'
+              ? pathname === '/'
+              : item.href === '/library'
+                ? pathname.startsWith('/library') ||
+                  pathname.startsWith('/wishlist') ||
+                  pathname.startsWith('/lists')
+                : pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}
@@ -168,7 +197,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 active ? 'text-[#A78BFA]' : 'text-[#9A9AB0]',
               )}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
+              <span className="relative">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                {item.href === '/alerts' && unreadAlertsCount > 0 && (
+                  <span className="accent-gradient absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold text-white tabular-nums">
+                    {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+                  </span>
+                )}
+              </span>
               <span>{item.label}</span>
             </Link>
           );
