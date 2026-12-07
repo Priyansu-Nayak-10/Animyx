@@ -26,13 +26,11 @@ import {
   type MalImportRowInput,
   updateTimezoneAction,
 } from '@/lib/actions/settings';
-import { TelegramCard, type TelegramLinkState } from './TelegramCard';
 
 export interface SettingsInitialData {
   email: string;
   username: string;
   timezone: string | null;
-  telegram: TelegramLinkState | null;
 }
 
 interface ParsedMalPreviewRow extends MalImportRowInput {
@@ -536,10 +534,7 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
         </form>
       </section>
 
-      {/* 3. Notifications (Phase 3 Telegram reuse) */}
-      <TelegramCard initialTelegram={initialData.telegram} />
-
-      {/* 4. Import from MyAnimeList */}
+      {/* 3. Import from MyAnimeList */}
       <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <FileUp className="h-5 w-5 text-accent" />

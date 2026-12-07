@@ -45,7 +45,9 @@ export interface LibraryEntry {
   image_url: string | null;
   format: string | null;
   episodes_total: number | null;
+  duration_minutes?: number | null;
   score: number | null;
+  genres?: string[];
   airing_status: string | null;
 }
 
@@ -59,8 +61,11 @@ export interface WishlistEntry {
   image_url: string | null;
   format: string | null;
   episodes_total: number | null;
+  duration_minutes?: number | null;
   score: number | null;
+  genres?: string[];
   airing_status: string | null;
+  created_at?: string;
 }
 
 export interface CustomList {
@@ -95,6 +100,8 @@ interface LibraryContextValue {
   listItems: CustomListItem[];
   unreadAlertsCount: number;
   profileTimezone: string | null;
+  profileUsername: string | null;
+  profileLevel: number;
   refreshUnreadCount: () => Promise<void>;
   setUnreadAlertsCount: (n: number | ((prev: number) => number)) => void;
   saveLibraryStatus: (malId: number, status: LibraryStatus, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
@@ -134,6 +141,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [listItems, setListItems] = useState<CustomListItem[]>([]);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [profileTimezone, setProfileTimezone] = useState<string | null>(null);
+  const [profileUsername, setProfileUsername] = useState<string | null>(null);
+  const [profileLevel, setProfileLevel] = useState<number>(1);
   const [promptOpen, setPromptOpen] = useState(false);
 
   const loadUserData = useCallback(
@@ -147,7 +156,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           supabase.from('lists').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('list_items').select('*').eq('user_id', uid).order('position', { ascending: true }),
           supabase.from('alerts').select('*', { count: 'exact', head: true }).eq('user_id', uid).eq('read', false),
-          supabase.from('profiles').select('timezone').eq('id', uid).maybeSingle(),
+          supabase.from('profiles').select('username, level, timezone').eq('id', uid).maybeSingle(),
         ]);
 
         const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
@@ -161,6 +170,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setListItems(itemRows);
         setUnreadAlertsCount(alertsCountRes.count ?? 0);
         setProfileTimezone((profileRes.data?.timezone as string | null) ?? null);
+        setProfileUsername((profileRes.data?.username as string | null) ?? null);
+        setProfileLevel(Number(profileRes.data?.level ?? 1));
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
@@ -631,6 +642,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         listItems,
         unreadAlertsCount,
         profileTimezone,
+        profileUsername,
+        profileLevel,
         refreshUnreadCount,
         setUnreadAlertsCount,
         saveLibraryStatus,

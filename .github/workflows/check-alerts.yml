@@ -1,8 +1,7 @@
 name: Check Anime Alerts
 
+# Paused: re-enable schedule trigger when alerts are unhidden
 on:
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:

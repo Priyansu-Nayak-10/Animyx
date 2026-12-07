@@ -11,23 +11,16 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function HeroSkeleton() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-      <div className="grid min-h-[380px] items-center gap-6 p-6 md:min-h-[420px] md:grid-cols-[1fr_200px] md:p-10">
-        <div className="space-y-4">
-          <Skeleton className="h-7 w-32 rounded-full" />
-          <Skeleton className="h-10 w-3/4 rounded-xl" />
-          <Skeleton className="h-16 w-full max-w-xl rounded-xl" />
-          <div className="flex gap-3 pt-1">
-            <Skeleton className="h-11 w-36 rounded-xl" />
-            <Skeleton className="h-11 w-28 rounded-xl" />
-          </div>
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface p-6 md:p-10">
+      <div className="flex min-h-[340px] flex-col justify-end space-y-4 md:min-h-[360px] md:justify-center">
+        <Skeleton className="h-7 w-32 rounded-full" />
+        <Skeleton className="h-10 w-3/4 max-w-xl rounded-xl" />
+        <Skeleton className="h-4 w-64 rounded-lg" />
+        <Skeleton className="h-14 w-full max-w-xl rounded-xl" />
+        <div className="flex gap-3 pt-1">
+          <Skeleton className="h-11 w-36 rounded-xl" />
+          <Skeleton className="h-11 w-28 rounded-xl" />
         </div>
-        <Skeleton className="hidden aspect-[2/3] w-full rounded-2xl md:block" />
-      </div>
-      <div className="flex gap-2.5 border-t border-border bg-bg/80 px-4 py-3 md:px-10">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-12 w-28 shrink-0 rounded-xl" />
-        ))}
       </div>
     </div>
   );

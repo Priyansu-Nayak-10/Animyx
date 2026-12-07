@@ -65,6 +65,30 @@ function LibraryContent() {
     [allEntries],
   );
 
+  const meanScore = useMemo(() => {
+    const rated = allEntries.filter((e) => typeof e.rating === 'number' && e.rating > 0);
+    if (rated.length === 0) return null;
+    const sum = rated.reduce((acc, e) => acc + (e.rating ?? 0), 0);
+    return (sum / rated.length).toFixed(1);
+  }, [allEntries]);
+
+  const timeWatchedLabel = useMemo(() => {
+    const totalMins = allEntries.reduce(
+      (sum, e) => sum + (e.progress || 0) * (e.duration_minutes || 24),
+      0,
+    );
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+  }, [allEntries]);
+
+  const STATUS_DOT: Record<LibraryStatus, string> = {
+    watching: 'bg-status-watching',
+    completed: 'bg-status-completed',
+    plan_to_watch: 'bg-status-plan',
+    dropped: 'bg-status-dropped',
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = allEntries.filter((e) => {
@@ -89,13 +113,11 @@ function LibraryContent() {
 
   return (
     <div className="space-y-6">
-      {/* Header + Stats Strip */}
+      {/* Header + View Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-heading text-2xl font-bold text-[#F2F2F7]">Library</h1>
-          <p className="text-sm text-[#9A9AB0] tabular-nums">
-            {allEntries.length} total entries • {totalEpisodesWatched} episodes watched
-          </p>
+          <p className="text-sm text-[#9A9AB0]">Track episodes, ratings, and personal notes.</p>
         </div>
 
         <div className="flex items-center gap-1 rounded-xl border border-[#2A2A38] bg-[#14141C] p-1">
@@ -126,7 +148,27 @@ function LibraryContent() {
         </div>
       </div>
 
-      {/* 4 Status Tabs with Live Counts */}
+      {/* Stats Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <p className="text-xs text-muted">Total anime</p>
+          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{allEntries.length}</p>
+        </div>
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <p className="text-xs text-muted">Episodes</p>
+          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{totalEpisodesWatched}</p>
+        </div>
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <p className="text-xs text-muted">Mean score</p>
+          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{meanScore ?? '—'}</p>
+        </div>
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <p className="text-xs text-muted">Time watched</p>
+          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{timeWatchedLabel}</p>
+        </div>
+      </div>
+
+      {/* 4 Status Tabs with Colored Dots & Live Counts */}
       <div role="tablist" aria-label="Library status tabs" className="flex flex-wrap gap-2">
         {LIBRARY_STATUSES.map((tab) => {
           const active = tab.value === activeTab;
@@ -144,6 +186,7 @@ function LibraryContent() {
                   : 'border-[#2A2A38] bg-[#14141C] text-[#9A9AB0] hover:text-[#F2F2F7]',
               )}
             >
+              <span className={cn('h-2 w-2 rounded-full', active ? 'bg-white' : STATUS_DOT[tab.value])} />
               <span>{tab.label}</span>
               <span className="rounded-full bg-black/25 px-2 py-0.5 text-xs">{counts[tab.value]}</span>
             </button>

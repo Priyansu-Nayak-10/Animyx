@@ -1,10 +1,14 @@
 import { NEWS_SOURCES } from './sources';
 import { parseRssOrAtomXml, type NewsItem } from './parser';
 
-const NEWS_REVALIDATE_SECONDS = 1800; // 30 minutes
-const MAX_ITEMS = 60;
+const NEWS_REVALIDATE_SECONDS = 3600; // 1 hour
+const MAX_ITEMS = 10;
 
-export async function fetchAllAnimeNews(): Promise<{ items: NewsItem[]; failedSources: string[] }> {
+export async function fetchAllAnimeNews(): Promise<{
+  items: NewsItem[];
+  failedSources: string[];
+  fetchedAt: string;
+}> {
   const settled = await Promise.allSettled(
     NEWS_SOURCES.map(async (source) => {
       const res = await fetch(source.url, {
@@ -45,5 +49,6 @@ export async function fetchAllAnimeNews(): Promise<{ items: NewsItem[]; failedSo
   return {
     items: combined.slice(0, MAX_ITEMS),
     failedSources,
+    fetchedAt: new Date().toISOString(),
   };
 }

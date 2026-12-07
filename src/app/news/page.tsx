@@ -1,16 +1,22 @@
+import { Suspense } from 'react';
 import { fetchAllAnimeNews } from '@/lib/news/fetchNews';
 import { NewsClient } from '@/components/news/NewsClient';
+import { SectionError } from '@/components/ui/SectionError';
+import { ListRowsSkeleton } from '@/components/ui/Skeletons';
 
-export default async function NewsPage() {
+async function NewsSection() {
   try {
-    const { items } = await fetchAllAnimeNews();
-    return <NewsClient items={items} />;
+    const { items, fetchedAt } = await fetchAllAnimeNews();
+    return <NewsClient items={items} fetchedAt={fetchedAt} />;
   } catch {
-    return (
-      <div className="rounded-2xl border border-status-dropped/35 bg-surface p-8 text-center">
-        <h1 className="font-heading text-lg font-semibold text-text">Could not load anime news</h1>
-        <p className="mt-1 text-sm text-muted">Public RSS feeds are temporarily unavailable. Please try again soon.</p>
-      </div>
-    );
+    return <SectionError title="Anime News" message="Can't reach the anime news feeds right now" />;
   }
+}
+
+export default function NewsPage() {
+  return (
+    <Suspense fallback={<ListRowsSkeleton count={6} />}>
+      <NewsSection />
+    </Suspense>
+  );
 }

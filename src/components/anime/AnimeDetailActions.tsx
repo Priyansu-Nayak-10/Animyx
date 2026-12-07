@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react';
 import { Bookmark, Check, ChevronDown, ListPlus, Plus } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from './AddToListMenu';
-import { AlertToggle } from './AlertToggle';
 import type { AnimeSnapshot } from '@/lib/actions';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +13,7 @@ interface AnimeDetailActionsProps {
 }
 
 export function AnimeDetailActions({ anilistId, snapshot }: AnimeDetailActionsProps) {
-  const { wishlist, lists, listItems, toggleWishlist, updateWishlistAlerts, toggleListItem, createList } = useLibrary();
+  const { wishlist, lists, listItems, toggleWishlist, toggleListItem, createList } = useLibrary();
   const wish = wishlist.get(anilistId);
 
   const [listsOpen, setListsOpen] = useState(false);
@@ -123,30 +122,6 @@ export function AnimeDetailActions({ anilistId, snapshot }: AnimeDetailActionsPr
               </div>
             </>
           )}
-        </div>
-      </div>
-
-      <div className="space-y-2.5">
-        <p className="text-xs font-semibold tracking-wider text-[#9A9AB0] uppercase">Release Alerts</p>
-        <div className="grid gap-2.5 md:grid-cols-3">
-          <AlertToggle
-            label="New release"
-            description="Notify when new episodes air"
-            checked={wish?.alert_new_release ?? false}
-            onChange={(val) => void updateWishlistAlerts(anilistId, { alert_new_release: val })}
-          />
-          <AlertToggle
-            label="Next season announced"
-            description="Notify on sequel announcements"
-            checked={wish?.alert_next_season ?? false}
-            onChange={(val) => void updateWishlistAlerts(anilistId, { alert_next_season: val })}
-          />
-          <AlertToggle
-            label="Finished airing"
-            description="Notify when full season completes"
-            checked={wish?.alert_finished ?? false}
-            onChange={(val) => void updateWishlistAlerts(anilistId, { alert_finished: val })}
-          />
         </div>
       </div>
     </div>

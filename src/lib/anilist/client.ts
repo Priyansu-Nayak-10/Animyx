@@ -228,7 +228,7 @@ async function anilistQuery<T>(
   try {
     const data = await cachedFn();
     staleCache.set(cacheKey, data);
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.DEBUG_LOGS === 'true') {
       console.log(
         `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} ${didExecuteFetch ? 'MISS' : 'HIT'}`,
       );
@@ -236,14 +236,14 @@ async function anilistQuery<T>(
     return data;
   } catch (err) {
     if (staleCache.has(cacheKey)) {
-      if (process.env.NODE_ENV === 'development') {
+      if (process.env.DEBUG_LOGS === 'true') {
         console.log(
           `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} STALE`,
         );
       }
       return staleCache.get(cacheKey) as T;
     }
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.DEBUG_LOGS === 'true') {
       console.log(
         `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} FAIL`,
       );

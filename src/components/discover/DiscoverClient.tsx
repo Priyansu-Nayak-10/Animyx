@@ -99,7 +99,12 @@ export function DiscoverClient({
         </div>
       </div>
 
-      <FilterPanel values={values} genres={genres} onChange={handleFilterChange} onReset={handleReset} />
+      <FilterPanel
+        values={values}
+        genres={genres}
+        onApplyFilter={handleFilterChange}
+        onReset={handleReset}
+      />
 
       {error ? (
         <div className="rounded-2xl border border-[#F87171]/30 bg-[#14141C] p-8 text-center">
@@ -113,8 +118,8 @@ export function DiscoverClient({
           </button>
         </div>
       ) : loading ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {Array.from({ length: 12 }).map((_, i) => (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {Array.from({ length: 10 }).map((_, i) => (
             <AnimeCardSkeleton key={i} />
           ))}
         </div>
@@ -133,7 +138,7 @@ export function DiscoverClient({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {items.map((anime, idx) => (
               <AnimeCard key={`${anime.id}-${idx}`} anime={anime} index={idx} />
             ))}
