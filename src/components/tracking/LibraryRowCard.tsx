@@ -69,9 +69,16 @@ export function LibraryRowCard({
   };
 
   if (view === 'grid') {
+    const statusDotColor: Record<LibraryStatus, string> = {
+      watching: 'bg-status-watching',
+      completed: 'bg-status-completed',
+      plan_to_watch: 'bg-status-plan',
+      dropped: 'bg-status-dropped',
+    };
+
     return (
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]">
-        <Link href={`/anime/${entry.anilist_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
+      <div className="flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface transition-colors hover:border-accent/50">
+        <Link href={`/anime/${entry.anilist_id}`} className="relative aspect-[2/3] w-full bg-elevated">
           {entry.image_url ? (
             <Image
               src={entry.image_url}
@@ -81,58 +88,55 @@ export function LibraryRowCard({
               className="object-cover"
             />
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-[#9A9AB0]">No poster</div>
+            <div className="flex h-full items-center justify-center text-xs text-muted">No poster</div>
           )}
-          <div className="absolute top-2.5 left-2.5">
-            <StatusBadge status={entry.status} className="backdrop-blur-md" />
+          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-bg/85 px-2.5 py-1 backdrop-blur-md">
+            <span
+              className={cn('h-2 w-2 rounded-full', statusDotColor[entry.status])}
+              aria-label={`Status: ${entry.status}`}
+            />
+            <span className="text-[11px] font-medium text-text">
+              {LIBRARY_STATUSES.find((s) => s.value === entry.status)?.label}
+            </span>
           </div>
           {entry.rating && (
-            <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#0B0B10]/85 px-2.5 py-1 text-[11px] font-semibold text-[#F2F2F7] tabular-nums">
-              <Star className="h-3 w-3 fill-[#FBBF24] text-[#FBBF24]" aria-hidden="true" />
+            <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-bg/85 px-2.5 py-1 text-[11px] font-semibold text-text tabular-nums backdrop-blur-md">
+              <Star className="h-3 w-3 fill-status-plan text-status-plan" aria-hidden="true" />
               {entry.rating}
             </div>
           )}
         </Link>
 
-        <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
-          <Link href={`/anime/${entry.anilist_id}`} className="line-clamp-2 text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
-            {title}
-          </Link>
+        {/* Progress bar directly under poster */}
+        <div className="h-1.5 w-full bg-elevated">
+          <div className="accent-gradient h-full transition-all" style={{ width: `${total ? pct : 0}%` }} />
+        </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-[#9A9AB0] tabular-nums">
-              <span>Ep {localProgress}{total ? ` / ${total}` : ''}</span>
-              {total > 0 && <span>{pct}%</span>}
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1C1C27]">
-              <div className="accent-gradient h-full transition-all" style={{ width: `${total ? pct : 0}%` }} />
-            </div>
+        <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
+          <div className="space-y-1">
+            <Link href={`/anime/${entry.anilist_id}`} className="line-clamp-2 text-sm font-semibold text-text hover:text-accent">
+              {title}
+            </Link>
+            <p className="text-[11px] text-muted tabular-nums">
+              Ep {localProgress}{total ? ` / ${total}` : ''}{total > 0 ? ` • ${pct}%` : ''}
+            </p>
           </div>
 
-          <div className="flex items-center justify-between gap-1 pt-1">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Decrease episode"
-                onClick={() => handleStep(-1)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Increase episode"
-                onClick={() => handleStep(1)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="flex items-center justify-between gap-1.5 pt-1">
+            <button
+              type="button"
+              aria-label={`Add 1 episode to ${title}`}
+              onClick={() => handleStep(1)}
+              className="accent-gradient inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>+1 ep</span>
+            </button>
             <button
               type="button"
               aria-label={`Edit ${title}`}
               onClick={() => onEdit(entry)}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#9A9AB0] hover:text-[#F2F2F7] cursor-pointer"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-muted hover:text-text cursor-pointer"
             >
               <Edit3 className="h-4 w-4" />
             </button>

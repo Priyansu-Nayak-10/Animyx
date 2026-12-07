@@ -1,11 +1,32 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Lock, Mail, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, MailCheck, User } from 'lucide-react';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/Toast';
+import { cn } from '@/lib/utils';
+
+const POSTER_SHOWCASE = [
+  { title: 'Frieren', tone: 'from-[#7C3AED]/40 via-[#1C1C27] to-[#C026D3]/30' },
+  { title: 'Dandadan', tone: 'from-[#60A5FA]/35 via-[#1C1C27] to-[#7C3AED]/30' },
+  { title: 'Solo Leveling', tone: 'from-[#C026D3]/35 via-[#1C1C27] to-[#14141C]' },
+  { title: 'Apothecary', tone: 'from-[#4ADE80]/30 via-[#1C1C27] to-[#7C3AED]/25' },
+];
+
+function getPasswordStrength(pw: string): { label: string; colorClass: string; pct: number } {
+  if (!pw) return { label: 'At least 8 characters', colorClass: 'text-muted', pct: 0 };
+  let score = 0;
+  if (pw.length >= 8) score += 1;
+  if (pw.length >= 12) score += 1;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
+  if (/[0-9]/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1;
+
+  if (score <= 1) return { label: 'Weak', colorClass: 'text-status-dropped', pct: 33 };
+  if (score <= 3) return { label: 'Fair', colorClass: 'text-status-plan', pct: 66 };
+  return { label: 'Strong', colorClass: 'text-status-completed', pct: 100 };
+}
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -14,20 +35,44 @@ export default function SignUpPage() {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    username?: string;
+    email?: string;
+    password?: string;
+  }>({});
+  const [confirmEmailSent, setConfirmEmailSent] = useState<string | null>(null);
+
+  const strength = useMemo(() => getPasswordStrength(password), [password]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
+    setFormError('');
+    const nextErrors: typeof fieldErrors = {};
 
-    if (!isSupabaseConfigured()) {
-      setError('Supabase environment variables are not configured.');
-      return;
+    const cleanUser = username.trim();
+    const cleanEmail = email.trim();
+
+    if (cleanUser.length < 3) {
+      nextErrors.username = 'Username must be at least 3 characters.';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      nextErrors.email = 'Please enter a valid email address.';
+    }
+    if (password.length < 8) {
+      nextErrors.password = 'Password must be at least 8 characters.';
     }
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      return;
+    }
+    setFieldErrors({});
+
+    if (!isSupabaseConfigured()) {
+      setFormError('Supabase environment variables are not configured.');
       return;
     }
 
@@ -35,10 +80,10 @@ export default function SignUpPage() {
     try {
       const supabase = createClient();
       const { data, error: signUpError } = await supabase.auth.signUp({
-        email: email.trim(),
+        email: cleanEmail,
         password,
         options: {
-          data: { username: username.trim() },
+          data: { username: cleanUser },
         },
       });
       if (signUpError) throw signUpError;
@@ -48,124 +93,221 @@ export default function SignUpPage() {
         router.push('/');
         router.refresh();
       } else {
-        showToast('Check your email to confirm your account.', 'info');
-        router.push('/login');
+        setConfirmEmailSent(cleanEmail);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign up failed');
+      setFormError(err instanceof Error ? err.message : 'Sign up failed');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="grid min-h-screen bg-[#0B0B10] lg:grid-cols-2">
-      <div className="hidden flex-col justify-between border-r border-[#2A2A38] bg-[#14141C] p-12 lg:flex">
-        <Link href="/" className="font-heading text-2xl font-bold text-[#F2F2F7]">
-          ANIM<span className="text-[#A78BFA]">YX</span>
+    <div className="grid min-h-screen bg-bg lg:grid-cols-2">
+      {/* Left Brand Panel */}
+      <div className="hidden flex-col justify-between border-r border-border bg-surface p-12 lg:flex">
+        <Link href="/" className="font-heading text-2xl font-bold text-text">
+          ANIM<span className="text-accent">YX</span>
         </Link>
-        <div className="space-y-4">
-          <h2 className="font-heading text-4xl font-bold leading-tight text-[#F2F2F7]">
-            Build your anime library in seconds.
-          </h2>
-          <p className="max-w-md text-sm leading-relaxed text-[#9A9AB0]">
-            Save shows, track progress, and configure episode &amp; sequel alerts across seasons.
-          </p>
-        </div>
-        <p className="text-xs text-[#9A9AB0]">Free &amp; open for anime fans.</p>
-      </div>
 
-      <div className="flex items-center justify-center p-6">
-        <div className="w-full max-w-md space-y-6 rounded-2xl border border-[#2A2A38] bg-[#14141C] p-8">
-          <div className="space-y-1.5">
-            <Link href="/" className="font-heading text-lg font-bold text-[#F2F2F7] lg:hidden">
-              ANIM<span className="text-[#A78BFA]">YX</span>
-            </Link>
-            <h1 className="font-heading text-2xl font-bold text-[#F2F2F7]">Create account</h1>
-            <p className="text-sm text-[#9A9AB0]">
-              Already have an account?{' '}
-              <Link href="/login" className="font-medium text-[#A78BFA] hover:text-[#E879F9]">
-                Sign in
-              </Link>
+        <div className="space-y-6">
+          <div className="space-y-3">
+            <h2 className="font-heading text-4xl font-bold leading-tight text-text">
+              Build your anime library in seconds.
+            </h2>
+            <p className="max-w-md text-sm leading-relaxed text-muted">
+              Track every episode, curate custom lists, and keep your seasonal watchlist organized in one place.
             </p>
           </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-[#F87171]/35 bg-[#F87171]/10 px-4 py-3 text-xs text-[#F87171]"
-            >
-              {error}
+          <div className="grid max-w-md grid-cols-4 gap-3" aria-hidden="true">
+            {POSTER_SHOWCASE.map((item) => (
+              <div
+                key={item.title}
+                className={cn(
+                  'relative flex aspect-[2/3] items-end rounded-[18px] border border-border bg-gradient-to-br p-2.5 shadow-lg',
+                  item.tone,
+                )}
+              >
+                <span className="line-clamp-1 text-[11px] font-semibold text-text/90">
+                  {item.title}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <p className="text-xs text-muted">Free &amp; open for anime fans.</p>
+      </div>
+
+      {/* Right Form Panel */}
+      <div className="flex items-center justify-center p-6">
+        <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-surface p-8">
+          {confirmEmailSent ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/15 text-accent">
+                <MailCheck className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <h1 className="font-heading text-2xl font-bold text-text">Check your email</h1>
+              <p className="text-sm leading-relaxed text-muted">
+                We sent a confirmation link to{' '}
+                <span className="font-medium text-text">{confirmEmailSent}</span>. Open it to activate your account.
+              </p>
+              <Link
+                href="/login"
+                className="accent-gradient inline-flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-95"
+              >
+                Log in
+              </Link>
             </div>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Link href="/" className="font-heading text-lg font-bold text-text lg:hidden">
+                  ANIM<span className="text-accent">YX</span>
+                </Link>
+                <h1 className="font-heading text-2xl font-bold text-text">Create account</h1>
+                <p className="text-sm text-muted">
+                  Already have an account?{' '}
+                  <Link href="/login" className="font-medium text-accent hover:text-accent-pink">
+                    Log in
+                  </Link>
+                </p>
+              </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-status-dropped/35 bg-status-dropped/10 px-4 py-3 text-xs text-status-dropped"
+                >
+                  {formError}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="username" className="block text-xs font-medium text-muted">
+                    Username
+                  </label>
+                  <div className="relative">
+                    <User
+                      className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-muted"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="username"
+                      type="text"
+                      required
+                      minLength={3}
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (fieldErrors.username) setFieldErrors((p) => ({ ...p, username: undefined }));
+                      }}
+                      placeholder="otaku_kun"
+                      aria-invalid={Boolean(fieldErrors.username)}
+                      className="h-11 w-full rounded-xl border border-border bg-bg pr-4 pl-10 text-sm text-text placeholder:text-muted/70"
+                    />
+                  </div>
+                  {fieldErrors.username && (
+                    <p className="text-xs text-status-dropped">{fieldErrors.username}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="email" className="block text-xs font-medium text-muted">
+                    Email
+                  </label>
+                  <div className="relative">
+                    <Mail
+                      className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-muted"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                      }}
+                      placeholder="you@example.com"
+                      aria-invalid={Boolean(fieldErrors.email)}
+                      className="h-11 w-full rounded-xl border border-border bg-bg pr-4 pl-10 text-sm text-text placeholder:text-muted/70"
+                    />
+                  </div>
+                  {fieldErrors.email && (
+                    <p className="text-xs text-status-dropped">{fieldErrors.email}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="password" className="block text-xs font-medium text-muted">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-muted"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                      }}
+                      placeholder="••••••••"
+                      aria-invalid={Boolean(fieldErrors.password)}
+                      className="h-11 w-full rounded-xl border border-border bg-bg pr-12 pl-10 text-sm text-text placeholder:text-muted/70"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-r-xl text-muted hover:text-text cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className={cn('text-[11px] font-medium', strength.colorClass)}>
+                      {strength.label}
+                    </span>
+                    {password.length > 0 && (
+                      <div className="h-1 w-24 overflow-hidden rounded-full bg-elevated">
+                        <div
+                          className="accent-gradient h-full transition-all"
+                          style={{ width: `${strength.pct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {fieldErrors.password && (
+                    <p className="text-xs text-status-dropped">{fieldErrors.password}</p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="accent-gradient min-h-11 w-full rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? 'Creating account...' : 'Create Account'}
+                </button>
+              </form>
+            </>
           )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="username" className="block text-xs font-medium text-[#9A9AB0]">
-                Username
-              </label>
-              <div className="relative">
-                <User className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#9A9AB0]" aria-hidden="true" />
-                <input
-                  id="username"
-                  type="text"
-                  required
-                  minLength={3}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="otaku_kun"
-                  className="h-11 w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] pr-4 pl-10 text-sm text-[#F2F2F7] placeholder:text-[#9A9AB0]"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="email" className="block text-xs font-medium text-[#9A9AB0]">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#9A9AB0]" aria-hidden="true" />
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="h-11 w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] pr-4 pl-10 text-sm text-[#F2F2F7] placeholder:text-[#9A9AB0]"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-xs font-medium text-[#9A9AB0]">
-                Password (min 8 chars)
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#9A9AB0]" aria-hidden="true" />
-                <input
-                  id="password"
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="h-11 w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] pr-4 pl-10 text-sm text-[#F2F2F7] placeholder:text-[#9A9AB0]"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="accent-gradient min-h-11 w-full rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? 'Creating account...' : 'Sign Up'}
-            </button>
-          </form>
         </div>
       </div>
     </div>

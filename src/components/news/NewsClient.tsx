@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { Clock, ExternalLink, Newspaper } from 'lucide-react';
 import type { NewsItem } from '@/lib/news/parser';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 function relativeTime(iso: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -50,11 +51,11 @@ export function NewsClient({ items, fetchedAt }: { items: NewsItem[]; fetchedAt:
       </div>
 
       {!featured ? (
-        <div className="flex min-h-[38vh] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface p-8 text-center">
-          <Newspaper className="mb-3 h-8 w-8 text-muted" aria-hidden="true" />
-          <h2 className="font-heading text-lg font-semibold text-text">No stories available</h2>
-          <p className="mt-1 text-sm text-muted">Please check back shortly for fresh updates.</p>
-        </div>
+        <EmptyState
+          icon={Newspaper}
+          title="No stories available"
+          message="Public anime RSS feeds are temporarily quiet. Please check back shortly."
+        />
       ) : (
         <>
           {/* Featured Card */}

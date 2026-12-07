@@ -7,6 +7,7 @@ import { Bookmark, CalendarDays, Check, Clock, Radio, Star } from 'lucide-react'
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 
 export type ScheduleDay =
@@ -352,7 +353,7 @@ export function CalendarClient({
       )}
 
       {/* Day Tiles (weekday + date + followed dot) */}
-      <div role="tablist" aria-label="Days of week" className="grid grid-cols-7 gap-2 overflow-x-auto pb-1">
+      <div role="tablist" aria-label="Days of week" className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:overflow-visible sm:pb-0">
         {dayTiles.map((tile) => {
           const active = tile.key === selectedDay;
           const hasFollowed = followedDays.has(tile.key);
@@ -364,7 +365,7 @@ export function CalendarClient({
               aria-selected={active}
               onClick={() => setSelectedDay(tile.key)}
               className={cn(
-                'relative flex min-h-14 min-w-[68px] flex-col items-center justify-center rounded-xl border px-2 py-2 text-xs transition-colors cursor-pointer',
+                'relative flex min-h-14 min-w-[76px] shrink-0 flex-col items-center justify-center rounded-xl border px-2 py-2 text-xs transition-colors cursor-pointer sm:min-w-0',
                 active
                   ? 'accent-gradient border-transparent text-white shadow-md'
                   : 'border-border bg-surface text-muted hover:text-text',
@@ -390,15 +391,17 @@ export function CalendarClient({
 
       {/* Schedule Content grouped by Morning / Afternoon / Evening / Night */}
       {!hasAnyScheduled && unknownTime.length === 0 ? (
-        <div className="flex min-h-[38vh] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface p-8 text-center">
-          <CalendarDays className="mb-3 h-8 w-8 text-muted" aria-hidden="true" />
-          <h2 className="font-heading text-lg font-semibold text-text">No scheduled anime</h2>
-          <p className="mt-1 text-sm text-muted">
-            {followingOnly
+        <EmptyState
+          icon={CalendarDays}
+          title="No scheduled anime"
+          message={
+            followingOnly
               ? 'None of your followed anime air on this day.'
-              : 'No airing broadcasts found for this day.'}
-          </p>
-        </div>
+              : 'No airing broadcasts found for this day.'
+          }
+          actionLabel={followingOnly ? 'Show all anime' : undefined}
+          onAction={followingOnly ? () => setFollowingOnly(false) : undefined}
+        />
       ) : (
         <div className="space-y-8">
           {TIME_BUCKETS.map((bucket) => {

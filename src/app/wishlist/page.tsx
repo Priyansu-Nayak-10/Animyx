@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, Bookmark, Star, Trash2 } from 'lucide-react';
 import { useLibrary, type WishlistEntry } from '@/components/providers/LibraryProvider';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/lib/utils';
 
 type WishlistTab = 'all' | 'upcoming' | 'airing' | 'finished';
@@ -100,7 +101,7 @@ export default function WishlistPage() {
       </div>
 
       {/* Tabs with counts */}
-      <div role="tablist" aria-label="Wishlist filter tabs" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Wishlist filter tabs" className="flex gap-2 overflow-x-auto pb-1">
         {(
           [
             { key: 'all', label: 'All' },
@@ -118,7 +119,7 @@ export default function WishlistPage() {
               aria-selected={active}
               onClick={() => setTab(t.key)}
               className={cn(
-                'inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer tabular-nums',
+                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer tabular-nums',
                 active
                   ? 'accent-gradient border-transparent text-white shadow-sm'
                   : 'border-border bg-surface text-muted hover:text-text',
@@ -132,21 +133,13 @@ export default function WishlistPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="flex min-h-[42vh] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface p-8 text-center">
-          <Bookmark className="mb-3 h-8 w-8 text-muted" aria-hidden="true" />
-          <h2 className="font-heading text-lg font-semibold text-text">
-            {items.length === 0 ? 'Your wishlist is empty' : 'No anime in this filter'}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Save upcoming or interesting anime from Discover or any detail page.
-          </p>
-          <Link
-            href="/discover"
-            className="accent-gradient mt-4 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white"
-          >
-            Explore Discover
-          </Link>
-        </div>
+        <EmptyState
+          icon={Bookmark}
+          title={items.length === 0 ? 'Your wishlist is empty' : 'No anime in this filter'}
+          message="Save upcoming or interesting anime from Discover or any detail page."
+          actionLabel="Explore Discover"
+          actionHref="/discover"
+        />
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((item) => {

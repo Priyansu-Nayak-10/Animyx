@@ -6,6 +6,8 @@ import { Compass } from 'lucide-react';
 import type { AniListPageInfo, Anime } from '@/lib/anilist/types';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { SearchBar } from './SearchBar';
 
@@ -107,16 +109,11 @@ export function DiscoverClient({
       />
 
       {error ? (
-        <div className="rounded-2xl border border-[#F87171]/30 bg-[#14141C] p-8 text-center">
-          <p className="text-sm text-[#F87171]">{error}</p>
-          <button
-            type="button"
-            onClick={() => void fetchFiltered(qsString || 'order_by=members', false)}
-            className="accent-gradient mt-4 min-h-11 rounded-xl px-5 text-sm font-semibold text-white cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState
+          title="Can't reach the anime service right now"
+          message={error}
+          onRetry={() => void fetchFiltered(qsString || 'order_by=members', false)}
+        />
       ) : loading ? (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: 10 }).map((_, i) => (
@@ -124,18 +121,13 @@ export function DiscoverClient({
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="flex min-h-[40vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#2A2A38] bg-[#14141C] p-8 text-center">
-          <Compass className="mb-3 h-8 w-8 text-[#9A9AB0]" aria-hidden="true" />
-          <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">No anime matched</h2>
-          <p className="mt-1 text-sm text-[#9A9AB0]">Try adjusting your filters or clearing your search.</p>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="mt-4 min-h-11 rounded-xl border border-[#2A2A38] bg-[#1C1C27] px-4 text-sm font-medium text-[#F2F2F7] cursor-pointer"
-          >
-            Reset filters
-          </button>
-        </div>
+        <EmptyState
+          icon={Compass}
+          title="No anime matched"
+          message="Try adjusting your filters or clearing your search."
+          actionLabel="Reset filters"
+          onAction={handleReset}
+        />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

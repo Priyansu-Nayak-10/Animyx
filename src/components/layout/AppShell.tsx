@@ -156,7 +156,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pl-[220px] md:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-20 md:pl-[220px] md:pb-0">
         {/* Top Bar */}
         <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-xl">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
@@ -207,7 +207,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6">{children}</main>
+        <main key={pathname} className="animate-page-fade mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6">
+          {children}
+        </main>
       </div>
 
       {/* Mobile Bottom Tab Bar (5 tabs) */}

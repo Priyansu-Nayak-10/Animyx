@@ -4,9 +4,11 @@ import { use, useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowUp, Edit3, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Edit3, ListPlus, Trash2, X } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 
 export default function ListDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -37,11 +39,17 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
 
   if (!list) {
     return (
-      <div className="rounded-2xl border border-[#2A2A38] bg-[#14141C] p-8 text-center">
-        <p className="text-sm text-[#9A9AB0]">List not found.</p>
-        <Link href="/lists" className="mt-4 inline-flex min-h-11 items-center text-sm text-[#A78BFA] hover:underline">
-          ← Back to lists
+      <div className="space-y-4">
+        <Link href="/lists" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted hover:text-text">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Custom Lists
         </Link>
+        <ErrorState
+          title="List not found"
+          message="This collection may have been deleted or you don't have access to it."
+          onRetry={() => router.push('/lists')}
+          retryLabel="Go to Lists"
+        />
       </div>
     );
   }
@@ -160,18 +168,19 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
 
       {/* Poster Grid */}
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#2A2A38] bg-[#14141C] p-10 text-center">
-          <p className="text-sm text-[#9A9AB0]">No anime in this list yet. Add titles from any anime detail page.</p>
-          <Link href="/discover" className="accent-gradient mt-4 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white">
-            Browse Discover
-          </Link>
-        </div>
+        <EmptyState
+          icon={ListPlus}
+          title="No anime in this list yet"
+          message="Add titles from Discover or any anime detail page."
+          actionLabel="Browse Discover"
+          actionHref="/discover"
+        />
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {items.map((item, idx) => {
             const title = item.title || `Anime #${item.anilist_id}`;
             return (
-              <div key={item.anilist_id} className="flex flex-col overflow-hidden rounded-2xl border border-[#2A2A38] bg-[#14141C]">
+              <div key={item.anilist_id} className="flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface">
                 <Link href={`/anime/${item.anilist_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
                   {item.image_url && (
                     <Image src={item.image_url} alt={title} fill sizes="200px" className="object-cover" />

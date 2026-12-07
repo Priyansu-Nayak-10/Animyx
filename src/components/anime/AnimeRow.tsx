@@ -32,9 +32,11 @@ export function AnimeRow({ title, href, items }: AnimeRowProps) {
           No anime available right now.
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:pb-0 md:grid-cols-4 lg:grid-cols-6">
           {items.map((anime, idx) => (
-            <AnimeCard key={anime.id} anime={anime} index={idx} />
+            <div key={anime.id} className="w-[152px] shrink-0 snap-start sm:w-auto">
+              <AnimeCard anime={anime} index={idx} />
+            </div>
           ))}
         </div>
       )}

@@ -1,12 +1,12 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Bookmark, LayoutGrid, List, Search, X } from 'lucide-react';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { LibraryRowCard } from '@/components/tracking/LibraryRowCard';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ type SortKey = 'updated' | 'title' | 'rating' | 'progress';
 function LibraryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { entries, dataLoading, updateLibraryEntry, removeLibraryEntry } = useLibrary();
+  const { user, authLoading, entries, dataLoading, updateLibraryEntry, removeLibraryEntry } = useLibrary();
 
   const rawTab = searchParams.get('tab') as LibraryStatus | null;
   const activeTab: LibraryStatus =
@@ -107,8 +107,26 @@ function LibraryContent() {
     return list;
   }, [allEntries, activeTab, search, tagFilter, sortBy]);
 
-  if (dataLoading && allEntries.length === 0) {
+  if ((authLoading || dataLoading) && allEntries.length === 0) {
     return <AnimeRowSkeleton count={6} />;
+  }
+
+  if (!user) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-[#F2F2F7]">Library</h1>
+          <p className="text-sm text-[#9A9AB0]">Track episodes, ratings, and personal notes.</p>
+        </div>
+        <EmptyState
+          icon={Bookmark}
+          title="Sign in to view your library"
+          message="Your tracked anime, episode progress, and ratings are saved to your account."
+          actionLabel="Sign in"
+          actionHref="/login?next=/library"
+        />
+      </div>
+    );
   }
 
   return (
@@ -169,7 +187,7 @@ function LibraryContent() {
       </div>
 
       {/* 4 Status Tabs with Colored Dots & Live Counts */}
-      <div role="tablist" aria-label="Library status tabs" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Library status tabs" className="flex gap-2 overflow-x-auto pb-1">
         {LIBRARY_STATUSES.map((tab) => {
           const active = tab.value === activeTab;
           return (
@@ -180,7 +198,7 @@ function LibraryContent() {
               aria-selected={active}
               onClick={() => router.replace(`/library?tab=${tab.value}`, { scroll: false })}
               className={cn(
-                'inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer tabular-nums',
+                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer tabular-nums',
                 active
                   ? 'accent-gradient border-transparent text-white shadow-md'
                   : 'border-[#2A2A38] bg-[#14141C] text-[#9A9AB0] hover:text-[#F2F2F7]',
@@ -235,19 +253,13 @@ function LibraryContent() {
 
       {/* Entries */}
       {filtered.length === 0 ? (
-        <div className="flex min-h-[38vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#2A2A38] bg-[#14141C] p-8 text-center">
-          <Bookmark className="mb-3 h-8 w-8 text-[#9A9AB0]" aria-hidden="true" />
-          <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">
-            No anime in {LIBRARY_STATUSES.find((s) => s.value === activeTab)?.label}
-          </h2>
-          <p className="mt-1 text-sm text-[#9A9AB0]">Discover new series and add them to your library.</p>
-          <Link
-            href="/discover"
-            className="accent-gradient mt-4 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white"
-          >
-            Browse Discover
-          </Link>
-        </div>
+        <EmptyState
+          icon={Bookmark}
+          title={`No anime in ${LIBRARY_STATUSES.find((s) => s.value === activeTab)?.label}`}
+          message="Discover new series and add them to your library."
+          actionLabel="Browse Discover"
+          actionHref="/discover"
+        />
       ) : view === 'grid' ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {filtered.map((entry) => (

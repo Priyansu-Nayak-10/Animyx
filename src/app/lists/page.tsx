@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ListPlus, Plus, X } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 const STARTER_CHIPS = ['Comfort anime', 'Rewatch', 'Hidden gems', 'Weekend binge'];
 
@@ -58,18 +59,13 @@ export default function ListsPage() {
       </div>
 
       {lists.length === 0 ? (
-        <div className="flex min-h-[40vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#2A2A38] bg-[#14141C] p-8 text-center">
-          <ListPlus className="mb-3 h-8 w-8 text-[#9A9AB0]" aria-hidden="true" />
-          <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">No custom lists yet</h2>
-          <p className="mt-1 text-sm text-[#9A9AB0]">Create your first collection for comfort rewatches or seasonal picks.</p>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="accent-gradient mt-4 min-h-11 rounded-xl px-5 text-sm font-semibold text-white cursor-pointer"
-          >
-            Create a list
-          </button>
-        </div>
+        <EmptyState
+          icon={ListPlus}
+          title="No custom lists yet"
+          message="Create your first collection for comfort rewatches or seasonal picks."
+          actionLabel="Create a list"
+          onAction={() => setModalOpen(true)}
+        />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {lists.map((list) => {

@@ -58,6 +58,19 @@
   background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
 }
 
+@keyframes pageFade {
+  from {
+    opacity: 0.92;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-page-fade {
+  animation: pageFade 200ms ease-out both;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

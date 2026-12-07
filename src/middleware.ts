@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 
-const PROTECTED_PREFIXES = ['/library', '/wishlist', '/lists', '/alerts', '/profile', '/settings'];
+const PROTECTED_PREFIXES = ['/profile', '/settings'];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
