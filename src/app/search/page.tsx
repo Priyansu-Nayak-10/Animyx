@@ -35,7 +35,7 @@ async function SearchResultsSection({
       order_by: initialValues.order_by || undefined,
       sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
       page,
-      limit: 15,
+      limit: 21,
     }),
     getAnimeGenres(),
   ]);

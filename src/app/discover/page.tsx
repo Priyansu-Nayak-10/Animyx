@@ -47,13 +47,13 @@ async function DiscoverSection({
           },
           seed,
           page,
-          15,
+          21,
         )
       : searchAnime({
           ...initialValues,
           sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
           page,
-          limit: 15,
+          limit: 21,
         }),
     getAnimeGenres(),
   ]);

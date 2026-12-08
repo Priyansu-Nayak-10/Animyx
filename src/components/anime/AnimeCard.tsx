@@ -15,6 +15,7 @@ interface AnimeCardProps {
   showQuickAdd?: boolean;
   rankBadge?: number;
   metaMode?: 'format' | 'genre';
+  compact?: boolean;
 }
 
 function formatNextEpLabel(nextEpisode: Anime['nextEpisode']): string | null {
@@ -33,6 +34,7 @@ export function AnimeCard({
   showQuickAdd = true,
   rankBadge,
   metaMode = 'format',
+  compact = false,
 }: AnimeCardProps) {
   const prefersReducedMotion = useReducedMotion();
   const { entries, saveLibraryStatus } = useLibrary();
@@ -116,11 +118,17 @@ export function AnimeCard({
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-bg/90 via-bg/30 to-transparent" />
         </div>
 
-        <div className="mt-2.5 space-y-0.5 px-0.5">
-          <h3 className="line-clamp-2 text-sm font-medium leading-snug text-text transition-colors group-hover:text-accent">
+        <div className="mt-2 space-y-0.5 px-0.5">
+          <h3
+            className={
+              compact
+                ? 'line-clamp-2 text-[13px] font-medium leading-snug text-text transition-colors group-hover:text-accent'
+                : 'line-clamp-2 text-sm font-medium leading-snug text-text transition-colors group-hover:text-accent'
+            }
+          >
             {title}
           </h3>
-          <p className="text-xs text-muted tabular-nums">
+          <p className={compact ? 'text-[11px] text-muted tabular-nums' : 'text-xs text-muted tabular-nums'}>
             {metaMode === 'genre'
               ? anime.genres[0] || anime.format || 'Anime'
               : anime.format || 'TV'}

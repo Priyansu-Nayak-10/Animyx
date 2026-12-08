@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import { Newspaper } from 'lucide-react';
 import type { NewsItem } from '@/lib/news/parser';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -63,18 +62,22 @@ export function NewsClient({ items, fetchedAt }: { items: NewsItem[]; fetchedAt:
               href={featured.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="group relative flex min-h-11 h-[260px] overflow-hidden rounded-[24px] border border-border bg-surface transition-transform duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent lg:col-span-7 lg:h-[400px]"
+              className="group relative flex min-h-11 h-[260px] overflow-hidden rounded-[24px] border border-border bg-card transition-transform duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent lg:col-span-7 lg:h-[400px]"
             >
               {featured.imageUrl ? (
-                <Image
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
                   src={featured.imageUrl}
                   alt={featured.title}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 60vw"
-                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
               ) : (
-                <div className="accent-gradient absolute inset-0" />
+                <div className="accent-gradient absolute inset-0 flex items-start justify-end p-6">
+                  <span className="rounded-full bg-bg/60 px-3 py-1 text-xs font-semibold text-text backdrop-blur-md">
+                    {featured.source}
+                  </span>
+                </div>
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-bg/95 via-bg/55 to-transparent" />
 
@@ -100,18 +103,35 @@ export function NewsClient({ items, fetchedAt }: { items: NewsItem[]; fetchedAt:
                     href={story.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex min-h-11 flex-col justify-center rounded-2xl border border-border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+                    className="group flex min-h-11 items-center gap-3.5 rounded-2xl border border-border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
                   >
-                    <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-text group-hover:text-accent">
-                      {story.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs text-muted">
-                      <span>{story.source}</span>
-                      <span aria-hidden="true"> · </span>
-                      <time dateTime={story.publishedAt} title={formatFullDate(story.publishedAt)}>
-                        {relativeTime(story.publishedAt)}
-                      </time>
-                    </p>
+                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-elevated">
+                      {story.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={story.imageUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="accent-gradient flex h-full w-full items-center justify-center p-1 text-center text-[10px] font-semibold text-white">
+                          {story.source.split(' ')[0]}
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-text group-hover:text-accent">
+                        {story.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-muted">
+                        <span>{story.source}</span>
+                        <span aria-hidden="true"> · </span>
+                        <time dateTime={story.publishedAt} title={formatFullDate(story.publishedAt)}>
+                          {relativeTime(story.publishedAt)}
+                        </time>
+                      </p>
+                    </div>
                   </a>
                 ))}
               </div>
@@ -127,7 +147,7 @@ export function NewsClient({ items, fetchedAt }: { items: NewsItem[]; fetchedAt:
                   href={story.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex min-h-11 flex-col justify-between rounded-2xl border border-border bg-surface p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+                  className="group flex min-h-11 flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <div className="space-y-2">
                     <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-text group-hover:text-accent">

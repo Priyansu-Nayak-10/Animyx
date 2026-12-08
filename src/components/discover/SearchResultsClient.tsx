@@ -107,9 +107,9 @@ export function SearchResultsClient({
         />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
             {initialItems.map((anime, idx) => (
-              <AnimeCard key={`${anime.id}-${idx}`} anime={anime} index={idx} />
+              <AnimeCard key={`${anime.id}-${idx}`} anime={anime} index={idx} compact />
             ))}
           </div>
 
