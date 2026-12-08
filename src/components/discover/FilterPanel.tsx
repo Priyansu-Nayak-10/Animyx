@@ -53,10 +53,11 @@ const SCORES = [
 ];
 
 const SORTS = [
+  { value: 'shuffle', label: 'Shuffle' },
   { value: 'members', label: 'Popularity' },
   { value: 'trending', label: 'Trending' },
   { value: 'score', label: 'Score' },
-  { value: 'start_date', label: 'Release Date' },
+  { value: 'start_date', label: 'Newest' },
   { value: 'title', label: 'Title (A–Z)' },
 ];
 
@@ -179,7 +180,7 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset }: FilterPa
     {
       key: 'order_by',
       label: 'Sort',
-      summary: SORTS.find((s) => s.value === (values.order_by || 'members'))?.label,
+      summary: SORTS.find((s) => s.value === (values.order_by || 'shuffle'))?.label,
     },
   ];
 
@@ -202,7 +203,7 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset }: FilterPa
 
   return (
     <div ref={barRef} className="space-y-3">
-      {/* Horizontal Filter Bar */}
+      {/* Horizontal Filter Bar (Sort pill pushed right) */}
       <div className="flex flex-wrap items-center gap-2">
         {filterButtons.map((btn) => {
           const isOpen = openKey === btn.key;
@@ -211,16 +212,16 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset }: FilterPa
             (btn.key !== 'order_by' && Boolean(btn.summary));
 
           return (
-            <div key={btn.key} className="relative">
+            <div key={btn.key} className={cn('relative', btn.key === 'order_by' && 'sm:ml-auto')}>
               <button
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => openPopover(btn.key)}
                 className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition-colors cursor-pointer',
+                  'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors cursor-pointer',
                   isOpen || isActive
-                    ? 'border-accent/60 bg-accent/15 text-text'
-                    : 'border-border bg-surface text-muted hover:border-border/80 hover:text-text',
+                    ? 'border-accent/60 bg-accent-tint text-accent'
+                    : 'border-border bg-card text-muted hover:text-text',
                 )}
               >
                 <span>

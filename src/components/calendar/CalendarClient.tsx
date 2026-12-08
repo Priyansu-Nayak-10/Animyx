@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Bookmark, CalendarDays, Check, Clock, Radio, Star } from 'lucide-react';
+import { Heart, CalendarDays, Radio, Star } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
@@ -19,9 +19,9 @@ export type ScheduleDay =
   | 'saturday'
   | 'sunday';
 
-type TimeBucket = 'Morning' | 'Afternoon' | 'Evening' | 'Night';
+type TimeBucket = 'Morning' | 'Evening' | 'Night';
 
-const TIME_BUCKETS: TimeBucket[] = ['Morning', 'Afternoon', 'Evening', 'Night'];
+const TIME_BUCKETS: TimeBucket[] = ['Morning', 'Evening', 'Night'];
 
 const DAYS: Array<{ key: ScheduleDay; short: string; label: string }> = [
   { key: 'monday', short: 'Mon', label: 'Monday' },
@@ -50,8 +50,7 @@ function getDayKeyForDate(date: Date, tz: string): ScheduleDay {
 
 function getBucketForHour(hour: number): TimeBucket {
   if (hour >= 5 && hour < 12) return 'Morning';
-  if (hour >= 12 && hour < 17) return 'Afternoon';
-  if (hour >= 17 && hour < 21) return 'Evening';
+  if (hour >= 12 && hour < 20) return 'Evening';
   return 'Night';
 }
 
@@ -174,7 +173,6 @@ export function CalendarClient({
   const { grouped, unknownTime } = useMemo(() => {
     const buckets: Record<TimeBucket, Array<{ anime: Anime; episode: number; localTime: string; sortKey: number }>> = {
       Morning: [],
-      Afternoon: [],
       Evening: [],
       Night: [],
     };
@@ -229,35 +227,39 @@ export function CalendarClient({
       <div
         key={`${anime.id}-${episode}`}
         className={cn(
-          'flex flex-col justify-between gap-3 rounded-2xl border bg-surface p-4 transition-colors',
-          isFollowed ? 'border-accent/70 ring-1 ring-accent/30' : 'border-border',
+          'flex flex-col justify-between gap-3 rounded-2xl border bg-card p-3.5 transition-colors sm:flex-row sm:items-center',
+          isFollowed ? 'border-accent/60 ring-1 ring-accent/25' : 'border-border',
         )}
       >
-        <div className="flex gap-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          <span className="w-14 shrink-0 text-xs font-semibold text-accent tabular-nums">
+            {timeLabel}
+          </span>
+
           <Link
             href={`/anime/${anime.id}`}
-            className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-elevated"
+            className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-elevated"
           >
-            {poster && <Image src={poster} alt={title} fill sizes="64px" className="object-cover" />}
+            {poster ? (
+              <Image src={poster} alt={title} fill sizes="40px" className="object-cover" />
+            ) : (
+              <div className="accent-gradient h-full w-full opacity-60" />
+            )}
           </Link>
 
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <Link
               href={`/anime/${anime.id}`}
-              className="line-clamp-2 text-sm font-semibold text-text hover:text-accent"
+              className="block truncate text-sm font-semibold text-text hover:text-accent"
             >
               {title}
             </Link>
 
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
-              <span className="inline-flex items-center gap-1 text-accent">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                {timeLabel}
-              </span>
-              <span>• Ep {episode}</span>
+              <span>Ep {episode}</span>
               {anime.score && (
                 <span className="inline-flex items-center gap-0.5 text-status-plan">
-                  <Star className="h-3 w-3 fill-status-plan" aria-hidden="true" />
+                  · <Star className="h-3 w-3 fill-status-plan" aria-hidden="true" />
                   {anime.score.toFixed(1)}
                 </span>
               )}
@@ -265,7 +267,7 @@ export function CalendarClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="flex items-center justify-end gap-2">
           <AddToListMenu anilistId={anime.id} variant="secondary" />
           <button
             type="button"
@@ -284,13 +286,13 @@ export function CalendarClient({
               })
             }
             className={cn(
-              'flex min-h-11 min-w-11 items-center justify-center rounded-xl border cursor-pointer',
+              'flex min-h-11 min-w-11 items-center justify-center rounded-[11px] border cursor-pointer transition-colors',
               inWish
-                ? 'border-accent/60 bg-accent/15 text-accent'
+                ? 'border-accent/60 bg-accent-tint text-accent'
                 : 'border-border bg-elevated text-muted hover:text-text',
             )}
           >
-            {inWish ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+            <Heart className={cn('h-4 w-4', inWish && 'fill-current')} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -412,7 +414,7 @@ export function CalendarClient({
                 <h2 className="font-heading text-sm font-semibold uppercase tracking-wider text-muted">
                   {bucket}
                 </h2>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-2.5">
                   {list.map(({ anime, episode, localTime }) =>
                     renderEntryCard(anime, episode, localTime),
                   )}
@@ -426,7 +428,7 @@ export function CalendarClient({
               <h2 className="font-heading text-sm font-semibold uppercase tracking-wider text-muted">
                 Unknown time
               </h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-2.5">
                 {unknownTime.map(({ anime, episode }) =>
                   renderEntryCard(anime, episode, 'Unknown time'),
                 )}

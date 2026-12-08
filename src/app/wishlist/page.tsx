@@ -150,7 +150,7 @@ export default function WishlistPage() {
             return (
               <div
                 key={item.anilist_id}
-                className="flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface"
+                className="group flex flex-col overflow-hidden rounded-[14px] border border-border bg-card transition-all duration-200 hover:-translate-y-1 hover:border-accent/60 hover:ring-2 hover:ring-accent/30"
               >
                 <div className="relative aspect-[2/3] w-full bg-elevated">
                   <Link href={`/anime/${item.anilist_id}`} className="block h-full w-full">

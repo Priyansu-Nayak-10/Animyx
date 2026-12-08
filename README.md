@@ -46,5 +46,5 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
 
 In-app alerts and Telegram notifications are currently hidden/paused in the UI (the backend tables, `/api/cron/check`, and `src/lib/notifications/` remain in the repo). To re-enable them:
 1. Restore the `schedule` trigger in `.github/workflows/check-alerts.yml` (and optionally add `crons` back to `vercel.json`).
-2. Restore the `/alerts` route and navigation link in `src/components/layout/AppShell.tsx`, plus the Telegram card in `src/components/settings/SettingsClient.tsx`.
+2. Restore the `/alerts` route and navigation link in `src/components/layout/AppShell.tsx`, plus the Telegram card in `src/components/settings/SettingsClient.tsx`, and set `NEXT_PUBLIC_ALERTS_ENABLED=true`.
 3. Set `CRON_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` in `.env.local` and Vercel.

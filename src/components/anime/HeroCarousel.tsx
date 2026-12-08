@@ -24,7 +24,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
     if (items.length <= 1 || paused || prefersReducedMotion) return;
     const timer = window.setInterval(() => {
       setActive((i) => (i + 1) % items.length);
-    }, 7000);
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [items.length, paused, prefersReducedMotion]);
 
@@ -37,6 +37,10 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
   const poster = getPosterUrl(current);
   const hasBanner = Boolean(current.banner && current.banner !== poster);
   const bgSrc = current.banner || poster;
+  const currentEp =
+    current.nextEpisode && current.nextEpisode.episode > 1
+      ? current.nextEpisode.episode - 1
+      : current.nextEpisode?.episode ?? null;
 
   const goPrev = () => setActive((i) => (i - 1 + items.length) % items.length);
   const goNext = () => setActive((i) => (i + 1) % items.length);
@@ -64,17 +68,17 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
 
   return (
     <section
-      aria-label="Most hyped anime"
+      aria-label="Trending anime hero"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative overflow-hidden rounded-2xl border border-border bg-surface"
+      className="relative overflow-hidden rounded-2xl border border-border bg-card"
     >
-      <div className="relative flex min-h-[380px] items-end p-6 md:min-h-[430px] md:items-center md:p-10">
-        {/* Background Banner (visible on first paint, no opacity:0 initial state) */}
+      <div className="relative flex h-[300px] items-end p-5 md:h-[380px] md:items-center md:p-8">
+        {/* Background Artwork (right-weighted with left-to-right dark gradient) */}
         {bgSrc && (
           <div className="pointer-events-none absolute inset-0">
             <Image
@@ -84,30 +88,30 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
               priority
               sizes="100vw"
               className={cn(
-                'object-cover transition-opacity duration-500',
-                hasBanner ? 'opacity-45' : 'scale-105 opacity-30 blur-md',
+                'object-cover object-center transition-opacity duration-500',
+                hasBanner ? 'opacity-65' : 'scale-105 opacity-45 blur-md',
               )}
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/35" />
-            <div className="absolute inset-0 bg-gradient-to-t from-bg via-transparent to-bg/20" />
+            <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/20" />
+            <div className="absolute inset-0 bg-gradient-to-t from-bg/95 via-transparent to-bg/25" />
           </div>
         )}
 
         {/* Content */}
-        <div className="relative z-10 max-w-2xl space-y-3.5 pb-6 md:pb-0">
+        <div className="relative z-10 max-w-2xl space-y-2.5 pb-7 md:space-y-3 md:pb-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="accent-gradient inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white shadow-md">
               <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-              #{active + 1} Most hyped
+              #{active + 1} Trending
             </span>
-            {(current.season || current.year) && (
-              <span className="rounded-full border border-border bg-elevated/90 px-3 py-1 text-xs font-medium text-muted">
-                {[current.season, current.year].filter(Boolean).join(' ')}
+            {current.rawStatus === 'RELEASING' && (
+              <span className="rounded-full border border-border bg-elevated/90 px-3 py-1 text-xs font-medium text-text">
+                Airing now{currentEp ? ` · Ep ${currentEp}` : ''}
               </span>
             )}
           </div>
 
-          <h1 className="font-heading text-2xl font-bold leading-tight text-text sm:text-3xl md:text-4xl">
+          <h1 className="line-clamp-1 font-heading text-2xl font-bold leading-tight text-text sm:text-3xl md:text-4xl">
             {title}
           </h1>
 
@@ -119,19 +123,19 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
               </span>
             )}
             {metaParts.length > 0 && (
-              <span>{current.score ? `• ${metaParts.join(' • ')}` : metaParts.join(' • ')}</span>
+              <span>{current.score ? `· ${metaParts.join(' · ')}` : metaParts.join(' · ')}</span>
             )}
           </div>
 
-          <p className="line-clamp-2 text-sm leading-relaxed text-muted">
-            {current.synopsis || 'Upcoming and trending anime release on Animyx.'}
+          <p className="line-clamp-2 text-xs leading-relaxed text-muted sm:text-sm">
+            {current.synopsis || 'Trending anime series on Animyx.'}
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <AddToListMenu anilistId={current.id} variant="primary" />
             <Link
               href={`/anime/${current.id}`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-elevated/90 px-4 text-sm font-medium text-text transition-colors hover:border-accent/50"
+              className="inline-flex min-h-11 items-center gap-2 rounded-[11px] border border-border bg-elevated/90 px-4 text-sm font-medium text-text transition-colors hover:border-accent/50"
             >
               <Info className="h-4 w-4" aria-hidden="true" />
               Details
@@ -141,7 +145,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
 
         {/* Prev / Next Arrow Controls */}
         {items.length > 1 && (
-          <div className="absolute right-4 bottom-4 z-10 flex items-center gap-2 md:right-8 md:bottom-8">
+          <div className="absolute right-4 bottom-4 z-10 flex items-center gap-2 md:right-6 md:bottom-6">
             <button
               type="button"
               aria-label="Previous slide"
@@ -166,7 +170,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
           <div
             role="tablist"
             aria-label="Carousel slides"
-            className="absolute bottom-5 left-6 z-10 flex items-center gap-1.5 md:bottom-8 md:left-10"
+            className="absolute bottom-4 left-5 z-10 flex items-center gap-1.5 md:bottom-6 md:left-8"
           >
             {items.map((item, idx) => {
               const isActive = idx === active;

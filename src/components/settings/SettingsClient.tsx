@@ -26,11 +26,13 @@ import {
   type MalImportRowInput,
   updateTimezoneAction,
 } from '@/lib/actions/settings';
+import { TelegramCard, type TelegramLinkState } from './TelegramCard';
 
 export interface SettingsInitialData {
   email: string;
   username: string;
   timezone: string | null;
+  telegram?: TelegramLinkState | null;
 }
 
 interface ParsedMalPreviewRow extends MalImportRowInput {
@@ -399,7 +401,7 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
       : 0;
 
   return (
-    <div className="mx-auto max-w-[760px] space-y-6 pb-12">
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
       <div>
         <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Settings</h1>
         <p className="mt-1 text-sm text-muted">
@@ -407,8 +409,11 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
         </p>
       </div>
 
-      {/* 1. Account */}
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+        {/* Left Column: Account + Timezone */}
+        <div className="space-y-6">
+          {/* 1. Account */}
+          <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <User className="h-5 w-5 text-accent" />
           <h2 className="font-heading text-lg font-semibold text-text">Account</h2>
@@ -533,9 +538,14 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
           </div>
         </form>
       </section>
+        </div>
 
-      {/* 3. Import from MyAnimeList */}
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+        {/* Right Column: Telegram + Import + Export + Danger Zone */}
+        <div className="space-y-6">
+          <TelegramCard initialTelegram={initialData.telegram ?? null} />
+
+          {/* 3. Import from MyAnimeList */}
+          <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <FileUp className="h-5 w-5 text-accent" />
           <div>
@@ -718,6 +728,8 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
           </button>
         </div>
       </section>
+        </div>
+      </div>
 
       {/* In-app Confirmation Modal */}
       {dangerModal && (

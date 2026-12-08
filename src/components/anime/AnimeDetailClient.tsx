@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  Award,
+  ArrowUpRight,
   Bookmark,
   Check,
   Clock,
@@ -12,13 +12,12 @@ import {
   Plus,
   Star,
   Trash2,
-  Users,
 } from 'lucide-react';
 import type { AnimeDetail, AnimeRelation } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
-import { WatchLinks } from '@/components/anime/WatchLinks';
+import { ProgressBar } from '@/components/ui/primitives';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 
 type DetailTab = 'overview' | 'characters' | 'relations' | 'recommended';
@@ -41,6 +40,12 @@ function formatCountdown(airingAt: number, nowSec: number): string {
   return `${Math.max(1, mins)}m`;
 }
 
+function formatCompactFans(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(2)}M fans`;
+  if (count >= 1_000) return `${Math.round(count / 1_000)}K fans`;
+  return `${count} fans`;
+}
+
 export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
   const {
     entries,
@@ -52,6 +57,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
   } = useLibrary();
 
   const [tab, setTab] = useState<DetailTab>('overview');
+  const [synopsisExpanded, setSynopsisExpanded] = useState(false);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
@@ -62,7 +68,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
 
   const title = getAnimeTitle(anime);
   const poster = getPosterUrl(anime);
-  const banner = anime.banner || poster;
+  const hasRealBanner = Boolean(anime.banner && anime.banner !== poster);
   const entry = entries.get(anime.id);
   const inWishlist = wishlist.has(anime.id);
 
@@ -106,19 +112,18 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
   const topRank =
     anime.rankings.find((r) => r.type === 'RATED' && r.allTime) ?? anime.rankings[0];
 
-  const infoRows = [
+  const seasonText =
+    anime.season && anime.year
+      ? `${anime.season.charAt(0) + anime.season.slice(1).toLowerCase()} ${anime.year}`
+      : anime.year
+        ? String(anime.year)
+        : 'TBA';
+
+  const infoItems = [
     { label: 'Studio', value: anime.studios.join(', ') || 'Unknown' },
     { label: 'Format', value: anime.format || 'Unknown' },
     { label: 'Status', value: anime.status },
-    {
-      label: 'Season',
-      value:
-        anime.season && anime.year
-          ? `${anime.season} ${anime.year}`
-          : anime.year
-            ? String(anime.year)
-            : 'TBA',
-    },
+    { label: 'Season', value: seasonText },
     { label: 'Episodes', value: anime.episodes ? String(anime.episodes) : 'Unknown' },
     { label: 'Duration', value: anime.duration ? `${anime.duration} min` : 'Unknown' },
   ];
@@ -140,64 +145,76 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
 
   const totalEps = anime.episodes ?? 0;
   const progress = entry?.progress ?? 0;
-  const pct = totalEps > 0 ? Math.min(100, Math.round((progress / totalEps) * 100)) : 0;
+  const synopsisText = anime.synopsis || 'No synopsis available.';
+  const isLongSynopsis = synopsisText.length > 280;
 
   return (
-    <div className="space-y-8">
-      {/* Banner Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-surface">
-        {banner && (
-          <div className="relative h-52 w-full md:h-64">
+    <div className="space-y-5">
+      {/* Compact Hero Card (~260-280px) */}
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        {/* 140-160px Banner Strip */}
+        <div className="relative h-[140px] w-full sm:h-[155px]">
+          {hasRealBanner && anime.banner ? (
             <Image
-              src={banner}
+              src={anime.banner}
               alt=""
               fill
               priority
               sizes="100vw"
-              className="object-cover opacity-35 blur-[2px]"
+              className="object-cover opacity-55"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/50 to-transparent" />
-          </div>
-        )}
+          ) : (
+            <div className="h-full w-full bg-gradient-to-b from-accent-from/35 via-accent-to/15 to-card" />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-card via-card/45 to-transparent" />
+        </div>
 
-        <div className="relative z-10 -mt-20 grid gap-6 px-6 pb-8 md:grid-cols-[200px_1fr] md:px-8">
-          <div className="relative aspect-[2/3] w-40 overflow-hidden rounded-[18px] border border-border bg-elevated shadow-2xl md:w-full">
-            {poster && (
-              <Image src={poster} alt={title} fill priority sizes="200px" className="object-cover" />
+        {/* Overlapping 150px Poster + Metadata */}
+        <div className="relative z-10 -mt-[60px] flex flex-col gap-5 px-5 pb-5 sm:flex-row sm:items-end sm:px-6">
+          <div className="relative aspect-[2/3] w-[130px] shrink-0 overflow-hidden rounded-[14px] border border-border bg-elevated shadow-2xl sm:w-[150px]">
+            {poster ? (
+              <Image src={poster} alt={title} fill priority sizes="150px" className="object-cover" />
+            ) : (
+              <div className="accent-gradient h-full w-full opacity-50" />
             )}
           </div>
 
-          <div className="space-y-4 pt-2 md:pt-14">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs tabular-nums">
+          <div className="min-w-0 flex-1 space-y-2.5 pt-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
               {anime.score && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-elevated px-3 py-1 font-semibold text-text">
-                  <Star className="h-3.5 w-3.5 fill-status-plan text-status-plan" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 rounded-full border border-accent/50 bg-accent-tint px-3 py-1 font-semibold text-text">
+                  <Star className="h-3.5 w-3.5 fill-accent text-accent" aria-hidden="true" />
                   {anime.score.toFixed(1)}
                 </span>
               )}
               {topRank && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-bg/70 px-3 py-1 text-muted">
-                  <Award className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span className="inline-flex items-center rounded-full border border-border bg-elevated px-3 py-1 text-muted">
                   Rank #{topRank.rank}
                 </span>
               )}
               {anime.popularity && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-bg/70 px-3 py-1 text-muted">
-                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                  {anime.popularity.toLocaleString()} fans
+                <span className="inline-flex items-center rounded-full border border-border bg-elevated px-3 py-1 text-muted">
+                  {formatCompactFans(anime.popularity)}
                 </span>
               )}
             </div>
 
-            <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">{title}</h1>
+            <h1 className="font-heading text-2xl font-bold leading-tight text-text sm:text-3xl">
+              {title}
+            </h1>
 
             <p className="text-xs text-muted">
-              {[anime.format, anime.episodes ? `${anime.episodes} episodes` : null, anime.status]
+              {[
+                anime.format,
+                anime.episodes ? `${anime.episodes} episodes` : null,
+                anime.status,
+                seasonText !== 'TBA' ? seasonText : null,
+              ]
                 .filter(Boolean)
-                .join(' • ')}
+                .join(' · ')}
             </p>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
               {anime.genres.map((g) => (
                 <Link
                   key={g}
@@ -210,13 +227,13 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Main 2-column Detail Body: Left Tabs + Right 300px Sidebar */}
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      {/* Two Columns: Left Tabs/Content + Right 300px Library Card */}
+      <div className="flex flex-col gap-[18px] lg:flex-row lg:items-start">
         {/* Left Column */}
-        <div className="min-w-0 flex-1 space-y-6">
-          {/* Tabs */}
+        <div className="min-w-0 flex-1 space-y-4">
+          {/* Tab Pills */}
           <div role="tablist" aria-label="Anime detail sections" className="flex gap-2 overflow-x-auto pb-1">
             {(
               [
@@ -235,10 +252,10 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                   aria-selected={active}
                   onClick={() => setTab(t.key)}
                   className={cn(
-                    'min-h-11 shrink-0 rounded-xl border px-4 text-xs font-semibold transition-colors cursor-pointer',
+                    'min-h-10 shrink-0 rounded-full border px-4 text-xs font-semibold transition-colors cursor-pointer',
                     active
-                      ? 'accent-gradient border-transparent text-white shadow-sm'
-                      : 'border-border bg-surface text-muted hover:text-text',
+                      ? 'border-accent bg-accent-tint text-text'
+                      : 'border-border bg-card text-muted hover:text-text',
                   )}
                 >
                   {t.label}
@@ -248,40 +265,34 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
           </div>
 
           {tab === 'overview' && (
-            <div className="space-y-6">
-              <section className="rounded-2xl border border-border bg-surface p-6 space-y-3">
-                <h2 className="font-heading text-lg font-semibold text-text">Synopsis</h2>
-                <p className="text-sm leading-relaxed text-muted whitespace-pre-line">
-                  {anime.synopsis || 'No synopsis available.'}
+            <div className="space-y-4">
+              {/* 1. Synopsis */}
+              <section className="rounded-2xl border border-border bg-card p-[18px] space-y-2.5">
+                <h2 className="font-heading text-base font-bold text-text">Synopsis</h2>
+                <p
+                  className={cn(
+                    'text-sm leading-relaxed text-muted whitespace-pre-line',
+                    !synopsisExpanded && isLongSynopsis && 'line-clamp-4',
+                  )}
+                >
+                  {synopsisText}
                 </p>
+                {isLongSynopsis && (
+                  <button
+                    type="button"
+                    onClick={() => setSynopsisExpanded((v) => !v)}
+                    className="text-xs font-semibold text-accent hover:underline cursor-pointer"
+                  >
+                    {synopsisExpanded ? 'Show less' : 'Read more'}
+                  </button>
+                )}
               </section>
 
-              <div className="grid gap-6 md:grid-cols-2">
-                <section className="rounded-2xl border border-border bg-surface p-6 space-y-4">
-                  <h2 className="font-heading text-lg font-semibold text-text">Where to Watch</h2>
-                  <WatchLinks links={streamingLinks} />
-                </section>
-
-                <section className="rounded-2xl border border-border bg-surface p-6 space-y-3">
-                  <h2 className="font-heading text-lg font-semibold text-text">Information</h2>
-                  <dl className="space-y-2.5 text-xs">
-                    {infoRows.map((row) => (
-                      <div
-                        key={row.label}
-                        className="flex justify-between gap-4 border-b border-border/60 pb-2 last:border-0"
-                      >
-                        <dt className="text-muted">{row.label}</dt>
-                        <dd className="text-right font-medium text-text">{row.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              </div>
-
+              {/* 2. Trailer (only if exists) */}
               {anime.trailer?.site === 'youtube' && anime.trailer.id && (
-                <section className="rounded-2xl border border-border bg-surface p-6 space-y-4">
-                  <h2 className="font-heading text-lg font-semibold text-text">Trailer</h2>
-                  <div className="aspect-video overflow-hidden rounded-2xl border border-border bg-black">
+                <section className="rounded-2xl border border-border bg-card p-[18px] space-y-3">
+                  <h2 className="font-heading text-base font-bold text-text">Trailer</h2>
+                  <div className="aspect-video overflow-hidden rounded-xl border border-border bg-black">
                     <iframe
                       title={`${title} trailer`}
                       src={`https://www.youtube-nocookie.com/embed/${anime.trailer.id}`}
@@ -293,51 +304,46 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                 </section>
               )}
 
-              {anime.characters.length > 0 && (
-                <section className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-heading text-lg font-semibold text-text">Characters</h2>
-                    <button
-                      type="button"
-                      onClick={() => setTab('characters')}
-                      className="text-xs font-medium text-accent hover:underline cursor-pointer"
-                    >
-                      View all
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {anime.characters.slice(0, 4).map((c) => (
-                      <div
-                        key={c.id}
-                        className="overflow-hidden rounded-2xl border border-border bg-surface"
+              {/* 3. Where to watch (only if streaming links exist) */}
+              {streamingLinks.length > 0 && (
+                <section className="rounded-2xl border border-border bg-card p-[18px] space-y-3">
+                  <h2 className="font-heading text-base font-bold text-text">Where to watch</h2>
+                  <div className="flex flex-wrap gap-2">
+                    {streamingLinks.map((link) => (
+                      <a
+                        key={`${link.name}-${link.url}`}
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-elevated px-3.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:text-accent"
                       >
-                        <div className="relative aspect-[2/3] w-full bg-elevated">
-                          {c.image && (
-                            <Image
-                              src={c.image}
-                              alt={c.name}
-                              fill
-                              sizes="(max-width: 768px) 50vw, 16vw"
-                              className="object-cover"
-                            />
-                          )}
-                        </div>
-                        <div className="p-2.5">
-                          <p className="truncate text-xs font-semibold text-text">{c.name}</p>
-                          <p className="text-[11px] text-muted">{c.role}</p>
-                        </div>
-                      </div>
+                        <span>{link.name}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                      </a>
                     ))}
                   </div>
                 </section>
               )}
+
+              {/* 4. Information (3-column grid) */}
+              <section className="rounded-2xl border border-border bg-card p-[18px] space-y-3">
+                <h2 className="font-heading text-base font-bold text-text">Information</h2>
+                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  {infoItems.map((item) => (
+                    <div key={item.label} className="space-y-0.5">
+                      <dt className="text-[11px] font-medium text-label">{item.label}</dt>
+                      <dd className="text-xs font-semibold text-text">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             </div>
           )}
 
           {tab === 'characters' && (
-            <section className="space-y-4">
+            <section>
               {anime.characters.length === 0 ? (
-                <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
+                <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted">
                   No character data available.
                 </div>
               ) : (
@@ -345,7 +351,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                   {anime.characters.map((c) => (
                     <div
                       key={c.id}
-                      className="overflow-hidden rounded-2xl border border-border bg-surface"
+                      className="overflow-hidden rounded-[14px] border border-border bg-card"
                     >
                       <div className="relative aspect-[2/3] w-full bg-elevated">
                         {c.image && (
@@ -372,13 +378,13 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
           {tab === 'relations' && (
             <section className="space-y-4">
               {groupedRelations.size === 0 ? (
-                <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
+                <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted">
                   No related anime listed.
                 </div>
               ) : (
                 Array.from(groupedRelations.entries()).map(([relationLabel, items]) => (
                   <div key={relationLabel} className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-label">
                       {relationLabel}
                     </h3>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -386,7 +392,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                         <Link
                           key={`${relationLabel}-${rel.id}`}
                           href={`/anime/${rel.id}`}
-                          className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-xs transition-colors hover:border-accent/50"
+                          className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-xs transition-colors hover:border-accent/50"
                         >
                           <span className="truncate font-medium text-text">{rel.title}</span>
                           <span className="shrink-0 rounded-full bg-elevated px-2.5 py-0.5 text-[11px] text-accent">
@@ -402,16 +408,16 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
           )}
 
           {tab === 'recommended' && (
-            <section className="space-y-4">
+            <section>
               {anime.recommendations.length === 0 ? (
-                <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
+                <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted">
                   No recommendations available yet.
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                   {anime.recommendations.map((rec) => (
                     <Link key={rec.id} href={`/anime/${rec.id}`} className="group space-y-2">
-                      <div className="relative aspect-[2/3] overflow-hidden rounded-[18px] border border-border bg-surface transition-all group-hover:border-accent/60">
+                      <div className="relative aspect-[2/3] overflow-hidden rounded-[14px] border border-border bg-card transition-all group-hover:border-accent/60">
                         {rec.image && (
                           <Image
                             src={rec.image}
@@ -433,45 +439,25 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
           )}
         </div>
 
-        {/* Right Column (300px) */}
-        <aside className="w-full shrink-0 space-y-4 lg:w-[300px]">
-          {/* Next Episode Countdown Card */}
-          {anime.nextEpisode && (
-            <div className="rounded-2xl border border-accent/40 bg-surface p-5 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-                <span>Next episode</span>
-              </div>
-              <p className="font-heading text-lg font-bold text-text tabular-nums">
-                Episode {anime.nextEpisode.episode} in{' '}
-                {formatCountdown(anime.nextEpisode.airingAt, nowSec)}
-              </p>
-              {nextEpDateText && (
-                <p className="text-xs text-muted">
-                  {nextEpDateText} ({userTz})
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Your Library Card */}
-          <div className="rounded-2xl border border-border bg-surface p-5 space-y-4">
+        {/* Right Column: Sticky 300px Library Card (+ optional Next Episode) */}
+        <aside className="w-full shrink-0 space-y-4 lg:sticky lg:top-20 lg:w-[300px]">
+          <div className="rounded-2xl border border-border bg-card p-[18px] space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-heading text-base font-semibold text-text">Your library</h2>
+              <h2 className="font-heading text-base font-bold text-text">Your library</h2>
               {entry && (
                 <button
                   type="button"
                   aria-label="Remove from library"
                   onClick={() => void removeLibraryEntry(anime.id)}
-                  className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-muted hover:bg-status-dropped/10 hover:text-status-dropped cursor-pointer"
+                  className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-muted hover:bg-danger-border/20 hover:text-danger cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
             </div>
 
-            {/* Segmented Status Control */}
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-bg p-1">
+            {/* Status Segmented Pills */}
+            <div className="flex flex-wrap gap-1.5">
               {LIBRARY_STATUSES.map((s) => {
                 const selected = entry?.status === s.value;
                 return (
@@ -486,10 +472,10 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                       )
                     }
                     className={cn(
-                      'min-h-10 rounded-lg px-2 text-xs font-medium transition-colors cursor-pointer',
+                      'min-h-9 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer',
                       selected
-                        ? 'accent-gradient text-white shadow-sm'
-                        : 'text-muted hover:text-text',
+                        ? 'border-accent bg-accent-tint text-text'
+                        : 'border-border bg-input-bg text-muted hover:text-text',
                     )}
                   >
                     {s.label}
@@ -498,21 +484,15 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
               })}
             </div>
 
-            {/* Episode Stepper + Progress Bar */}
+            {/* Episode Progress Bar + -/+ */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted tabular-nums">
-                <span>Episodes</span>
-                <span className="font-semibold text-text">
-                  {progress} / {totalEps || '?'}
+                <span>
+                  Episodes - {progress} / {totalEps || '?'}
                 </span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
-                <div
-                  className="accent-gradient h-full transition-all duration-200"
-                  style={{ width: `${totalEps ? pct : 0}%` }}
-                />
-              </div>
-              <div className="flex items-center gap-2">
+              <ProgressBar value={progress} max={totalEps || 1} />
+              <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
                   aria-label="Decrease episode"
@@ -523,7 +503,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                       snapshot,
                     )
                   }
-                  className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
+                  className="flex min-h-10 items-center justify-center rounded-[11px] border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
@@ -540,51 +520,46 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                       snapshot,
                     )
                   }
-                  className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
+                  className="flex min-h-10 items-center justify-center rounded-[11px] border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            {/* Rating */}
-            <div className="space-y-1.5">
-              <label htmlFor="detail-rating" className="block text-xs text-muted">
-                Your rating
-              </label>
-              <select
-                id="detail-rating"
-                value={entry?.rating ?? ''}
-                onChange={(e) =>
-                  void updateLibraryEntry(
-                    anime.id,
-                    {
-                      rating: e.target.value ? Number(e.target.value) : null,
-                      status: entry?.status ?? 'watching',
-                    },
-                    snapshot,
-                  )
-                }
-                className="h-11 w-full rounded-xl border border-border bg-elevated px-3 text-xs text-text tabular-nums"
-              >
-                <option value="">Not rated</option>
-                {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
-                  <option key={n} value={n}>
-                    ★ {n} / 10
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Rating Select */}
+            <select
+              aria-label="Your rating"
+              value={entry?.rating ?? ''}
+              onChange={(e) =>
+                void updateLibraryEntry(
+                  anime.id,
+                  {
+                    rating: e.target.value ? Number(e.target.value) : null,
+                    status: entry?.status ?? 'watching',
+                  },
+                  snapshot,
+                )
+              }
+              className="h-11 w-full rounded-[11px] border border-input-border bg-input-bg px-3 text-xs text-text tabular-nums"
+            >
+              <option value="">Not rated</option>
+              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  ★ {n} / 10
+                </option>
+              ))}
+            </select>
 
-            {/* Add to Wishlist */}
+            {/* Gradient Add to Wishlist Button */}
             <button
               type="button"
               onClick={() => void toggleWishlist(anime.id, snapshot)}
               className={cn(
-                'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer',
+                'flex min-h-11 w-full items-center justify-center gap-2 rounded-[11px] px-4 text-sm font-semibold transition-opacity cursor-pointer',
                 inWishlist
-                  ? 'border-accent/60 bg-accent/15 text-accent'
-                  : 'border-border bg-elevated text-text hover:border-accent/50',
+                  ? 'border border-accent bg-accent-tint text-accent'
+                  : 'accent-gradient text-white hover:opacity-95',
               )}
             >
               {inWishlist ? (
@@ -595,6 +570,24 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
               <span>{inWishlist ? 'In wishlist' : 'Add to wishlist'}</span>
             </button>
           </div>
+
+          {anime.nextEpisode && (
+            <div className="rounded-2xl border border-accent/40 bg-card p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Next episode</span>
+              </div>
+              <p className="font-heading text-sm font-bold text-text tabular-nums">
+                Episode {anime.nextEpisode.episode} in{' '}
+                {formatCountdown(anime.nextEpisode.airingAt, nowSec)}
+              </p>
+              {nextEpDateText && (
+                <p className="text-[11px] text-muted">
+                  {nextEpDateText} ({userTz})
+                </p>
+              )}
+            </div>
+          )}
         </aside>
       </div>
     </div>

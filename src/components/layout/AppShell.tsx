@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -12,7 +12,6 @@ import {
   ListChecks,
   LogOut,
   Newspaper,
-  Search,
   Settings,
   User,
   X,
@@ -21,45 +20,57 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SearchBar } from '@/components/discover/SearchBar';
 import { cn } from '@/lib/utils';
 
-const SIDEBAR_GROUPS = [
-  {
-    label: 'Browse',
-    items: [
-      { href: '/', label: 'Home', icon: Home },
-      { href: '/discover', label: 'Discover', icon: Compass },
-      { href: '/calendar', label: 'Calendar', icon: CalendarDays },
-      { href: '/news', label: 'News', icon: Newspaper },
-    ],
-  },
-  {
-    label: 'My stuff',
-    items: [
-      { href: '/library', label: 'Library', icon: Bookmark },
-      { href: '/wishlist', label: 'Wishlist', icon: Heart },
-      { href: '/lists', label: 'Lists', icon: ListChecks },
-    ],
-  },
-  {
-    label: 'You',
-    items: [
-      { href: '/profile', label: 'Profile', icon: User },
-      { href: '/settings', label: 'Settings', icon: Settings },
-    ],
-  },
-];
-
-const MOBILE_NAV = [
+const RAIL_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/discover', label: 'Discover', icon: Compass },
+  { href: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/news', label: 'News', icon: Newspaper },
   { href: '/library', label: 'Library', icon: Bookmark },
   { href: '/wishlist', label: 'Wishlist', icon: Heart },
+  { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/profile', label: 'Profile', icon: User },
+  { href: '/settings', label: 'Settings', icon: Settings },
+];
+
+const MOBILE_DOCK = [
+  { href: '/', label: 'Home', icon: Home },
+  { href: '/discover', label: 'Discover', icon: Compass },
+  { href: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/library', label: 'Library', icon: Bookmark },
+];
+
+const YOU_SHEET_ITEMS = [
+  { href: '/news', label: 'News', icon: Newspaper },
+  { href: '/wishlist', label: 'Wishlist', icon: Heart },
+  { href: '/lists', label: 'Lists', icon: ListChecks },
+  { href: '/profile', label: 'Profile', icon: User },
+  { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, profileUsername, profileLevel, signOut } = useLibrary();
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  const [youSheetOpen, setYouSheetOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setAvatarMenuOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAvatarMenuOpen(false);
+        setYouSheetOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, []);
 
   const isAuthPage = pathname === '/login' || pathname === '/signup';
   if (isAuthPage) return <>{children}</>;
@@ -71,164 +82,189 @@ export function AppShell({ children }: { children: ReactNode }) {
     'Guest';
   const avatarInitial = displayName.slice(0, 1).toUpperCase();
 
+  const isYouActive =
+    pathname.startsWith('/news') ||
+    pathname.startsWith('/wishlist') ||
+    pathname.startsWith('/lists') ||
+    pathname.startsWith('/profile') ||
+    pathname.startsWith('/settings');
+
   return (
     <div className="relative flex min-h-screen bg-bg text-text">
-      {/* Subtle violet radial glow behind page background */}
+      {/* Subtle violet radial glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_70%_50%_at_55%_-10%,rgba(124,58,237,0.16),transparent_65%)]"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_70%_50%_at_55%_-10%,rgba(124,58,237,0.14),transparent_65%)]"
       />
 
-      {/* Desktop 220px Fixed Left Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] border-r border-border bg-surface/95 backdrop-blur-xl md:flex md:flex-col md:justify-between md:p-3">
-        <div className="space-y-4 overflow-y-auto">
+      {/* Desktop >=1024px: Slim 56px Fixed Icon Rail */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-14 flex-col items-center justify-between border-r border-border bg-nav py-3 lg:flex">
+        <div className="flex flex-col items-center gap-3">
           <Link
             href="/"
-            className="flex min-h-11 items-center px-3 font-heading text-xl font-bold tracking-tight text-text"
+            aria-label="Animyx Home"
+            className="flex h-10 w-10 items-center justify-center rounded-xl font-heading text-sm font-bold tracking-tight text-text hover:bg-white/[0.05]"
           >
-            ANIM<span className="text-accent">YX</span>
+            A<span className="text-accent">X</span>
           </Link>
 
-          <nav aria-label="Primary navigation" className="space-y-4">
-            {SIDEBAR_GROUPS.map((group) => (
-              <div key={group.label} className="space-y-1">
-                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted/70">
-                  {group.label}
-                </p>
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          <nav aria-label="Primary navigation" className="flex flex-col items-center gap-1.5">
+            {RAIL_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={active ? 'page' : undefined}
-                      className={cn(
-                        'flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition-all',
-                        active
-                          ? 'accent-gradient text-white ring-1 ring-inset ring-white/20 shadow-sm'
-                          : 'text-muted hover:bg-white/[0.04] hover:text-text',
-                      )}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'group relative flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150',
+                    active
+                      ? 'accent-gradient text-white shadow-sm'
+                      : 'text-muted hover:bg-white/[0.06] hover:text-text',
+                  )}
+                >
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                  <span className="pointer-events-none absolute left-13 z-50 whitespace-nowrap rounded-lg border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-text opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+                    {item.label}
+                  </span>
+                </Link>
+              );
+            })}
           </nav>
         </div>
 
-        {/* Bottom Profile Mini Card */}
-        <div className="mt-3 border-t border-border pt-3">
+        {/* Bottom User Avatar + Level */}
+        <div className="flex flex-col items-center gap-1 pb-2">
           {user ? (
-            <div className="rounded-xl border border-border bg-elevated/60 p-2.5">
-              <Link href="/profile" className="flex items-center gap-2.5 rounded-lg p-1 hover:bg-white/[0.03]">
-                <div className="accent-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white">
-                  {avatarInitial}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-text">{displayName}</p>
-                  <p className="text-[11px] text-accent">Level {profileLevel}</p>
-                </div>
-              </Link>
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="mt-1.5 flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-xs font-medium text-muted transition-colors hover:bg-status-dropped/10 hover:text-status-dropped cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Sign out</span>
-              </button>
-            </div>
+            <Link
+              href="/profile"
+              aria-label={`${displayName} · Level ${profileLevel}`}
+              className="group relative flex flex-col items-center gap-1"
+            >
+              <div className="accent-gradient flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white">
+                {avatarInitial}
+              </div>
+              <span className="text-[10px] font-semibold text-accent tabular-nums">
+                Lv {profileLevel}
+              </span>
+              <span className="pointer-events-none absolute left-13 z-50 whitespace-nowrap rounded-lg border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-text opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+                {displayName} · Level {profileLevel}
+              </span>
+            </Link>
           ) : (
             <Link
               href="/login"
-              className="accent-gradient flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-white"
+              aria-label="Sign in"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-muted hover:border-accent/60 hover:text-text"
             >
-              Sign In
+              In
             </Link>
           )}
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-20 md:pl-[220px] md:pb-0">
-        {/* Top Bar */}
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-24 lg:pl-14 lg:pb-0">
+        {/* Global Top Bar inside Content Area */}
         <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-xl">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
+          <div className="flex h-14 w-full max-w-[1680px] items-center justify-between gap-3 px-4 md:px-6">
             <Link
               href="/"
-              className="font-heading text-lg font-bold tracking-tight text-text md:hidden"
+              className="font-heading text-lg font-bold tracking-tight text-text lg:hidden"
             >
               ANIM<span className="text-accent">YX</span>
             </Link>
 
-            <div className="hidden flex-1 md:block">
+            <div className="flex-1 max-w-md">
               <SearchBar enableGlobalShortcut />
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Toggle search"
-                onClick={() => setMobileSearchOpen((v) => !v)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface text-muted md:hidden"
-              >
-                {mobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
-              </button>
-
+            {/* Avatar Menu */}
+            <div ref={menuRef} className="relative">
               {user ? (
-                <Link
-                  href="/profile"
-                  aria-label="Profile"
-                  className="accent-gradient flex min-h-11 min-w-11 items-center justify-center rounded-xl px-3 text-sm font-bold text-white"
-                >
-                  {avatarInitial}
-                </Link>
+                <>
+                  <button
+                    type="button"
+                    aria-label="Open account menu"
+                    aria-expanded={avatarMenuOpen}
+                    onClick={() => setAvatarMenuOpen((o) => !o)}
+                    className="accent-gradient flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white shadow-sm cursor-pointer"
+                  >
+                    {avatarInitial}
+                  </button>
+
+                  {avatarMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 z-50 mt-2 w-48 overflow-hidden rounded-2xl border border-border bg-elevated p-1.5 shadow-2xl"
+                    >
+                      <div className="border-b border-border px-3 py-2">
+                        <p className="truncate text-xs font-semibold text-text">{displayName}</p>
+                        <p className="text-[11px] text-accent">Level {profileLevel}</p>
+                      </div>
+                      <Link
+                        href="/profile"
+                        role="menuitem"
+                        onClick={() => setAvatarMenuOpen(false)}
+                        className="mt-1 flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-text hover:bg-white/5"
+                      >
+                        <User className="h-4 w-4 text-muted" aria-hidden="true" />
+                        Profile
+                      </Link>
+                      <Link
+                        href="/settings"
+                        role="menuitem"
+                        onClick={() => setAvatarMenuOpen(false)}
+                        className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-text hover:bg-white/5"
+                      >
+                        <Settings className="h-4 w-4 text-muted" aria-hidden="true" />
+                        Settings
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAvatarMenuOpen(false);
+                          void signOut();
+                        }}
+                        className="mt-1 flex min-h-10 w-full items-center gap-2.5 rounded-xl border-t border-border px-3 pt-1 text-left text-xs font-medium text-danger hover:bg-danger-border/20 cursor-pointer"
+                      >
+                        <LogOut className="h-4 w-4" aria-hidden="true" />
+                        Sign out
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <Link
                   href="/login"
-                  className="accent-gradient flex min-h-11 items-center rounded-xl px-4 text-xs font-semibold text-white"
+                  className="accent-gradient flex min-h-10 items-center rounded-[11px] px-4 text-xs font-semibold text-white"
                 >
                   Sign In
                 </Link>
               )}
             </div>
           </div>
-
-          {mobileSearchOpen && (
-            <div className="border-t border-border p-3 md:hidden">
-              <SearchBar />
-            </div>
-          )}
         </header>
 
-        <main key={pathname} className="animate-page-fade mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6">
+        <main key={pathname} className="animate-page-fade w-full max-w-[1680px] flex-1 px-4 py-5 md:px-6 md:py-6">
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar (5 tabs) */}
+      {/* Mobile <1024px: Floating Bottom Dock Pill */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur-xl md:hidden"
+        className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-nav/95 px-2 py-1.5 shadow-2xl backdrop-blur-xl lg:hidden"
       >
-        {MOBILE_NAV.map((item) => {
+        {MOBILE_DOCK.map((item) => {
           const Icon = item.icon;
           const active =
-            item.href === '/'
-              ? pathname === '/'
-              : item.href === '/profile'
-                ? pathname.startsWith('/profile') ||
-                  pathname.startsWith('/lists') ||
-                  pathname.startsWith('/news') ||
-                  pathname.startsWith('/settings') ||
-                  pathname.startsWith('/calendar')
-                : pathname.startsWith(item.href);
+            item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
           return (
             <Link
@@ -236,16 +272,102 @@ export function AppShell({ children }: { children: ReactNode }) {
               href={item.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium',
-                active ? 'text-accent' : 'text-muted',
+                'flex min-h-11 min-w-[58px] flex-col items-center justify-center gap-0.5 rounded-full px-2.5 text-[10px] font-medium transition-colors',
+                active ? 'bg-accent-tint text-accent' : 'text-muted hover:text-text',
               )}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
+              <Icon className="h-4 w-4" aria-hidden="true" />
               <span>{item.label}</span>
             </Link>
           );
         })}
+
+        <button
+          type="button"
+          aria-label="Open You menu"
+          aria-expanded={youSheetOpen}
+          onClick={() => setYouSheetOpen(true)}
+          className={cn(
+            'flex min-h-11 min-w-[58px] flex-col items-center justify-center gap-0.5 rounded-full px-2.5 text-[10px] font-medium transition-colors cursor-pointer',
+            isYouActive ? 'bg-accent-tint text-accent' : 'text-muted hover:text-text',
+          )}
+        >
+          <User className="h-4 w-4" aria-hidden="true" />
+          <span>You</span>
+        </button>
       </nav>
+
+      {/* Mobile "You" Sheet */}
+      {youSheetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs lg:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setYouSheetOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="More navigation"
+            className="w-full max-w-md rounded-t-2xl border border-border bg-card p-5 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="font-heading text-base font-semibold text-text">More</span>
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setYouSheetOpen(false)}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:text-text"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              {YOU_SHEET_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setYouSheetOpen(false)}
+                    className={cn(
+                      'flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium',
+                      active ? 'bg-accent-tint text-accent' : 'text-text hover:bg-white/5',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setYouSheetOpen(false);
+                    void signOut();
+                  }}
+                  className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-xl border-t border-border px-3.5 pt-2 text-left text-sm font-medium text-danger hover:bg-danger-border/20 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign out</span>
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setYouSheetOpen(false)}
+                  className="accent-gradient mt-2 flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-white"
+                >
+                  Sign In
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

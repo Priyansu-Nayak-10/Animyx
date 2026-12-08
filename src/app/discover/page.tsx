@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { getAnimeGenres, searchAnime } from '@/lib/anilist/client';
+import { getAnimeGenres, getShufflePoolAnime, searchAnime } from '@/lib/anilist/client';
 import { DiscoverClient } from '@/components/discover/DiscoverClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -12,25 +12,49 @@ function readParam(val: string | string[] | undefined): string {
   return Array.isArray(val) ? (val[0] ?? '') : (val ?? '');
 }
 
-interface InitialDiscoverValues {
-  q: string;
-  genres: string;
-  year: string;
-  season: string;
-  type: string;
-  status: string;
-  min_score: string;
-  order_by: string;
-}
+async function DiscoverSection({
+  sp,
+}: {
+  sp: Record<string, string | string[] | undefined>;
+}) {
+  const q = readParam(sp.q);
+  const orderByRaw = readParam(sp.order_by);
+  const page = Math.max(1, Number.parseInt(readParam(sp.page) || '1', 10) || 1);
+  const isShuffle = (!orderByRaw || orderByRaw === 'shuffle') && !q;
+  const seed = readParam(sp.seed) || Math.random().toString(36).slice(2, 8);
 
-async function DiscoverSection({ initialValues }: { initialValues: InitialDiscoverValues }) {
+  const initialValues = {
+    q,
+    genres: readParam(sp.genres),
+    year: readParam(sp.year),
+    season: readParam(sp.season),
+    type: readParam(sp.type),
+    status: readParam(sp.status),
+    min_score: readParam(sp.min_score),
+    order_by: orderByRaw || 'shuffle',
+  };
+
   const [searchRes, genresRes] = await Promise.allSettled([
-    searchAnime({
-      ...initialValues,
-      sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
-      page: 1,
-      limit: 24,
-    }),
+    isShuffle
+      ? getShufflePoolAnime(
+          {
+            genres: initialValues.genres || undefined,
+            year: initialValues.year || undefined,
+            season: initialValues.season || undefined,
+            type: initialValues.type || undefined,
+            status: initialValues.status || undefined,
+            min_score: initialValues.min_score || undefined,
+          },
+          seed,
+          page,
+          15,
+        )
+      : searchAnime({
+          ...initialValues,
+          sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
+          page,
+          limit: 15,
+        }),
     getAnimeGenres(),
   ]);
 
@@ -38,7 +62,7 @@ async function DiscoverSection({ initialValues }: { initialValues: InitialDiscov
     return (
       <SectionError
         title="Discover"
-        message="Could not load the anime catalog right now."
+        message="Can't reach the anime service right now"
       />
     );
   }
@@ -52,26 +76,18 @@ async function DiscoverSection({ initialValues }: { initialValues: InitialDiscov
       initialPagination={initialData.pagination}
       genres={genres}
       initialValues={initialValues}
+      initialSeed={isShuffle ? seed : undefined}
+      isShuffle={isShuffle}
     />
   );
 }
 
 export default async function DiscoverPage({ searchParams }: DiscoverPageProps) {
   const sp = await searchParams;
-  const initialValues: InitialDiscoverValues = {
-    q: readParam(sp.q),
-    genres: readParam(sp.genres),
-    year: readParam(sp.year),
-    season: readParam(sp.season),
-    type: readParam(sp.type),
-    status: readParam(sp.status),
-    min_score: readParam(sp.min_score),
-    order_by: readParam(sp.order_by) || 'members',
-  };
 
   return (
-    <Suspense fallback={<AnimeRowSkeleton count={12} />}>
-      <DiscoverSection initialValues={initialValues} />
+    <Suspense fallback={<AnimeRowSkeleton count={10} />}>
+      <DiscoverSection sp={sp} />
     </Suspense>
   );
 }

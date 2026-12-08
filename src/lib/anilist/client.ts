@@ -452,6 +452,37 @@ export function getCurrentAnimeSeason(date = new Date()): {
 
 // --- Operations ---
 
+export async function getHeroTrendingAnime(limit = 5): Promise<Anime[]> {
+  const query = `
+    query HeroTrendingAnime($perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(type: ANIME, status: RELEASING, sort: TRENDING_DESC, isAdult: false) {
+          ${MEDIA_CARD_FRAGMENT}
+        }
+      }
+    }
+  `;
+  const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(
+    'HeroTrendingAnime',
+    query,
+    { perPage: limit },
+    ANILIST_REVALIDATE.TRENDING_SEASON,
+  );
+  const items = (data.Page?.media ?? []).map(normalizeAnime);
+  if (items.length >= limit) return items.slice(0, limit);
+
+  const seen = new Set(items.map((a) => a.id));
+  const fallback = await getSeasonNowAnime(limit + 5);
+  for (const item of fallback) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      items.push(item);
+    }
+    if (items.length >= limit) break;
+  }
+  return items;
+}
+
 export async function getTrendingAnime(limit = 12): Promise<Anime[]> {
   const query = `
     query TrendingAnime($perPage: Int) {
@@ -660,6 +691,170 @@ export async function searchAnime(
       lastPage: 1,
       hasNextPage: false,
       perPage: params.limit ?? 24,
+    },
+  };
+}
+
+export async function searchReleasedAnime(
+  params: DiscoverParams,
+): Promise<{ data: Anime[]; pagination: AniListPageInfo }> {
+  const query = `
+    query SearchReleasedAnime(
+      $page: Int,
+      $perPage: Int,
+      $search: String,
+      $genre_in: [String],
+      $seasonYear: Int,
+      $season: MediaSeason,
+      $format_in: [MediaFormat],
+      $status: MediaStatus,
+      $averageScore_greater: Int,
+      $sort: [MediaSort]
+    ) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo {
+          total
+          currentPage
+          lastPage
+          hasNextPage
+          perPage
+        }
+        media(
+          type: ANIME,
+          isAdult: false,
+          status_not: NOT_YET_RELEASED,
+          search: $search,
+          genre_in: $genre_in,
+          seasonYear: $seasonYear,
+          season: $season,
+          format_in: $format_in,
+          status: $status,
+          averageScore_greater: $averageScore_greater,
+          sort: $sort
+        ) {
+          ${MEDIA_CARD_FRAGMENT}
+        }
+      }
+    }
+  `;
+
+  const genreList = params.genres
+    ? params.genres
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean)
+    : undefined;
+
+  const parsedYear = params.year ? Number.parseInt(params.year, 10) : NaN;
+  const parsedMinScore = params.min_score ? Number.parseFloat(params.min_score) : NaN;
+  const seasonUpper = params.season?.trim().toUpperCase();
+  const validSeason =
+    seasonUpper === 'WINTER' ||
+    seasonUpper === 'SPRING' ||
+    seasonUpper === 'SUMMER' ||
+    seasonUpper === 'FALL'
+      ? seasonUpper
+      : undefined;
+
+  const sort = params.order_by
+    ? mapSortToAniList(params.order_by, params.sort)
+    : ['SEARCH_MATCH'];
+
+  const variables: Record<string, unknown> = {
+    page: params.page ?? 1,
+    perPage: params.limit ?? 20,
+    sort,
+  };
+
+  if (params.q?.trim()) variables.search = params.q.trim();
+  if (genreList && genreList.length > 0) variables.genre_in = genreList;
+  if (Number.isInteger(parsedYear) && parsedYear > 1900) variables.seasonYear = parsedYear;
+  if (validSeason) variables.season = validSeason;
+  const formatIn = mapFormatFilter(params.type);
+  if (formatIn) variables.format_in = formatIn;
+  const statusMapped = mapStatusFilter(params.status);
+  if (statusMapped && statusMapped !== 'NOT_YET_RELEASED') variables.status = statusMapped;
+  if (Number.isFinite(parsedMinScore) && parsedMinScore > 0) {
+    variables.averageScore_greater = Math.round(parsedMinScore * 10) - 1;
+  }
+
+  const data = await anilistQuery<{
+    Page: { pageInfo: AniListPageInfo; media: RawAniListMedia[] };
+  }>('SearchReleasedAnime', query, variables, ANILIST_REVALIDATE.TRENDING_SEASON);
+
+  return {
+    data: (data.Page?.media ?? []).map(normalizeAnime),
+    pagination: data.Page?.pageInfo ?? {
+      total: 0,
+      currentPage: params.page ?? 1,
+      lastPage: 1,
+      hasNextPage: false,
+      perPage: params.limit ?? 20,
+    },
+  };
+}
+
+function hashSeed(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(a: number) {
+  return function () {
+    let t = (a += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export async function getShufflePoolAnime(
+  params: Omit<DiscoverParams, 'page' | 'limit' | 'order_by' | 'sort'>,
+  seed: string,
+  page = 1,
+  perPage = 15,
+): Promise<{ data: Anime[]; pagination: AniListPageInfo }> {
+  const poolPages = await Promise.allSettled([
+    searchAnime({ ...params, order_by: 'members', sort: 'desc', page: 1, limit: 50 }),
+    searchAnime({ ...params, order_by: 'members', sort: 'desc', page: 2, limit: 50 }),
+    searchAnime({ ...params, order_by: 'members', sort: 'desc', page: 3, limit: 50 }),
+  ]);
+
+  const seen = new Set<number>();
+  const pool: Anime[] = [];
+  for (const res of poolPages) {
+    if (res.status !== 'fulfilled') continue;
+    for (const item of res.value.data) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        pool.push(item);
+      }
+    }
+  }
+
+  const rng = mulberry32(hashSeed(seed || 'animyx'));
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  const total = pool.length;
+  const lastPage = Math.max(1, Math.ceil(total / perPage));
+  const safePage = Math.min(Math.max(1, page), lastPage);
+  const start = (safePage - 1) * perPage;
+
+  return {
+    data: pool.slice(start, start + perPage),
+    pagination: {
+      total,
+      currentPage: safePage,
+      lastPage,
+      hasNextPage: safePage < lastPage,
+      perPage,
     },
   };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { Clock, ExternalLink, Newspaper } from 'lucide-react';
+import { Newspaper } from 'lucide-react';
 import type { NewsItem } from '@/lib/news/parser';
 import { EmptyState } from '@/components/ui/EmptyState';
 
@@ -15,39 +15,38 @@ function relativeTime(iso: string): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+function formatFullDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
 function updatedMinutesLabel(iso: string): string {
   const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
   if (diffMin === 0) return 'Updated just now';
   return `Updated ${diffMin} min ago`;
 }
 
-function getGradientClass(seed: string): string {
-  const gradients = [
-    'from-accent-from/30 via-surface to-accent-to/20',
-    'from-status-watching/25 via-surface to-accent-from/25',
-    'from-accent-to/25 via-surface to-status-plan/20',
-  ];
-  let sum = 0;
-  for (let i = 0; i < seed.length; i++) sum += seed.charCodeAt(i);
-  return gradients[sum % gradients.length];
+function truncateSummary(summary: string, maxChars = 100): string {
+  const clean = summary.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxChars) return clean;
+  return `${clean.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
 export function NewsClient({ items, fetchedAt }: { items: NewsItem[]; fetchedAt: string }) {
   const top10 = items.slice(0, 10);
   const featured = top10[0] ?? null;
-  const rest = top10.slice(1, 10);
+  const rightStories = top10.slice(1, 4);
+  const bottomStories = top10.slice(4, 10);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-bold text-text">Anime News</h1>
-          <p className="text-sm text-muted">Top 10 latest stories from public anime feeds.</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-muted tabular-nums">
-          <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-          {updatedMinutesLabel(fetchedAt)}
-        </span>
+    <div className="animate-page-fade space-y-6">
+      <div className="space-y-1">
+        <h1 className="font-heading text-3xl font-bold text-text sm:text-4xl">Anime news</h1>
+        <p className="text-sm text-muted">Latest headlines.</p>
+        <p className="text-xs text-muted/80 tabular-nums">{updatedMinutesLabel(fetchedAt)}</p>
       </div>
 
       {!featured ? (
@@ -57,90 +56,101 @@ export function NewsClient({ items, fetchedAt }: { items: NewsItem[]; fetchedAt:
           message="Public anime RSS feeds are temporarily quiet. Please check back shortly."
         />
       ) : (
-        <>
-          {/* Featured Card */}
-          <a
-            href={featured.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group relative block overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-accent/60"
-          >
-            <div className="relative h-64 w-full sm:h-72">
+        <div className="space-y-5">
+          {/* Top Block: 60% Featured Left + 40% 3 Stacked Right */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <a
+              href={featured.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative flex min-h-11 h-[260px] overflow-hidden rounded-[24px] border border-border bg-surface transition-transform duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent lg:col-span-7 lg:h-[400px]"
+            >
               {featured.imageUrl ? (
                 <Image
                   src={featured.imageUrl}
                   alt={featured.title}
                   fill
-                  sizes="100vw"
+                  sizes="(max-width: 1024px) 100vw, 60vw"
                   className="object-cover transition-transform duration-300 group-hover:scale-105"
                 />
               ) : (
-                <div className={`h-full w-full bg-gradient-to-br ${getGradientClass(featured.id)}`} />
+                <div className="accent-gradient absolute inset-0" />
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/75 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-bg/95 via-bg/55 to-transparent" />
 
-              <div className="absolute inset-x-0 bottom-0 space-y-2 p-6">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="accent-gradient rounded-full px-2.5 py-0.5 font-semibold text-white">
-                    {featured.source}
-                  </span>
-                  <span className="text-muted tabular-nums">{relativeTime(featured.publishedAt)}</span>
-                </div>
-                <h2 className="font-heading text-xl font-bold text-text group-hover:text-accent sm:text-2xl">
+              <div className="relative z-10 mt-auto space-y-2 p-6 sm:p-8">
+                <h2 className="line-clamp-2 font-heading text-xl font-bold leading-snug text-text group-hover:text-accent sm:text-2xl">
                   {featured.title}
                 </h2>
-                {featured.summary && (
-                  <p className="line-clamp-2 max-w-3xl text-sm text-muted">{featured.summary}</p>
-                )}
+                <p className="text-xs text-muted">
+                  <span>{featured.source}</span>
+                  <span aria-hidden="true"> · </span>
+                  <time dateTime={featured.publishedAt} title={formatFullDate(featured.publishedAt)}>
+                    {relativeTime(featured.publishedAt)}
+                  </time>
+                </p>
               </div>
-            </div>
-          </a>
+            </a>
 
-          {/* 9 Compact Rows in a 2-Column List */}
-          {rest.length > 0 && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {rest.map((item) => (
+            {rightStories.length > 0 && (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3 lg:col-span-5 lg:h-[400px] lg:grid-cols-1 lg:grid-rows-3">
+                {rightStories.map((story) => (
+                  <a
+                    key={story.id}
+                    href={story.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group flex min-h-11 flex-col justify-center rounded-2xl border border-border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-text group-hover:text-accent">
+                      {story.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs text-muted">
+                      <span>{story.source}</span>
+                      <span aria-hidden="true"> · </span>
+                      <time dateTime={story.publishedAt} title={formatFullDate(story.publishedAt)}>
+                        {relativeTime(story.publishedAt)}
+                      </time>
+                    </p>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Bottom 3-Column Grid (Stories 5–10) */}
+          {bottomStories.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {bottomStories.map((story) => (
                 <a
-                  key={item.id}
-                  href={item.url}
+                  key={story.id}
+                  href={story.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-start gap-3.5 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-accent/60"
+                  className="group flex min-h-11 flex-col justify-between rounded-2xl border border-border bg-surface p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-xl bg-elevated">
-                    {item.imageUrl ? (
-                      <Image
-                        src={item.imageUrl}
-                        alt={item.title}
-                        fill
-                        sizes="96px"
-                        className="object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className={`h-full w-full bg-gradient-to-br ${getGradientClass(item.id)}`} />
+                  <div className="space-y-2">
+                    <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-text group-hover:text-accent">
+                      {story.title}
+                    </h3>
+                    {story.summary && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-muted">
+                        {truncateSummary(story.summary, 100)}
+                      </p>
                     )}
                   </div>
-
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-                      <span className="rounded-full border border-border bg-elevated px-2 py-0.5 font-medium text-text">
-                        {item.source}
-                      </span>
-                      <span className="tabular-nums">{relativeTime(item.publishedAt)}</span>
-                    </div>
-                    <h3 className="line-clamp-2 font-heading text-sm font-semibold text-text group-hover:text-accent">
-                      {item.title}
-                    </h3>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
-                      Read article
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </span>
-                  </div>
+                  <p className="mt-3 text-[11px] text-muted/80">
+                    <span>{story.source}</span>
+                    <span aria-hidden="true"> · </span>
+                    <time dateTime={story.publishedAt} title={formatFullDate(story.publishedAt)}>
+                      {relativeTime(story.publishedAt)}
+                    </time>
+                  </p>
                 </a>
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

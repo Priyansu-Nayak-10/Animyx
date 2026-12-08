@@ -44,6 +44,10 @@ export async function fetchAllAnimeNews(): Promise<{
     }
   });
 
+  if (failedSources.length === NEWS_SOURCES.length && combined.length === 0) {
+    throw new Error('All anime news feeds failed to load');
+  }
+
   combined.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
 
   return {

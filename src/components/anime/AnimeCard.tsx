@@ -13,6 +13,8 @@ interface AnimeCardProps {
   anime: Anime;
   index?: number;
   showQuickAdd?: boolean;
+  rankBadge?: number;
+  metaMode?: 'format' | 'genre';
 }
 
 function formatNextEpLabel(nextEpisode: Anime['nextEpisode']): string | null {
@@ -25,7 +27,13 @@ function formatNextEpLabel(nextEpisode: Anime['nextEpisode']): string | null {
   return `EP ${nextEpisode.episode} · in ${hours}h`;
 }
 
-export function AnimeCard({ anime, index = 0, showQuickAdd = true }: AnimeCardProps) {
+export function AnimeCard({
+  anime,
+  index = 0,
+  showQuickAdd = true,
+  rankBadge,
+  metaMode = 'format',
+}: AnimeCardProps) {
   const prefersReducedMotion = useReducedMotion();
   const { entries, saveLibraryStatus } = useLibrary();
   const entry = entries.get(anime.id);
@@ -43,9 +51,9 @@ export function AnimeCard({ anime, index = 0, showQuickAdd = true }: AnimeCardPr
     >
       <Link
         href={`/anime/${anime.id}`}
-        className="block rounded-[18px] focus-visible:outline-2 focus-visible:outline-accent"
+        className="block rounded-[14px] focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[18px] border border-border bg-surface transition-all duration-200 group-hover:border-accent/60 group-hover:ring-2 group-hover:ring-accent/35">
+        <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[14px] border border-border bg-card transition-all duration-200 group-hover:border-accent/60 group-hover:ring-2 group-hover:ring-accent/35">
           {poster ? (
             <Image
               src={poster}
@@ -58,12 +66,19 @@ export function AnimeCard({ anime, index = 0, showQuickAdd = true }: AnimeCardPr
             <div className="flex h-full items-center justify-center text-xs text-muted">No poster</div>
           )}
 
-          {/* Top-left score pill */}
-          {typeof anime.score === 'number' && anime.score > 0 && (
-            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-bg/85 px-2.5 py-1 text-[11px] font-semibold text-text backdrop-blur-md tabular-nums">
-              <Star className="h-3 w-3 fill-status-plan text-status-plan" aria-hidden="true" />
-              {anime.score.toFixed(1)}
+          {/* Top-left rank badge (#1-#6) or score pill */}
+          {typeof rankBadge === 'number' ? (
+            <div className="absolute top-2.5 left-2.5 inline-flex items-center rounded-lg bg-bg/90 px-2.5 py-1 text-[11px] font-bold text-text backdrop-blur-md tabular-nums">
+              #{rankBadge}
             </div>
+          ) : (
+            typeof anime.score === 'number' &&
+            anime.score > 0 && (
+              <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-bg/85 px-2.5 py-1 text-[11px] font-semibold text-text backdrop-blur-md tabular-nums">
+                <Star className="h-3 w-3 fill-status-plan text-status-plan" aria-hidden="true" />
+                {anime.score.toFixed(1)}
+              </div>
+            )
           )}
 
           {/* Top-right library status or hover/focus Quick Add "+" */}
@@ -106,8 +121,10 @@ export function AnimeCard({ anime, index = 0, showQuickAdd = true }: AnimeCardPr
             {title}
           </h3>
           <p className="text-xs text-muted tabular-nums">
-            {anime.format || 'TV'}
-            {anime.episodes ? ` • ${anime.episodes} ep` : ''}
+            {metaMode === 'genre'
+              ? anime.genres[0] || anime.format || 'Anime'
+              : anime.format || 'TV'}
+            {anime.episodes ? ` · ${anime.episodes} eps` : ''}
           </p>
           {nextEpLabel && (
             <p className="text-[11px] font-medium text-accent tabular-nums">{nextEpLabel}</p>
@@ -117,3 +134,5 @@ export function AnimeCard({ anime, index = 0, showQuickAdd = true }: AnimeCardPr
     </motion.div>
   );
 }
+
+export { AnimeCard as PosterCard };
