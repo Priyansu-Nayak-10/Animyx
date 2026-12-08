@@ -1,11 +1,26 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { timingSafeCompare } from '@/lib/notifications';
+import {
+  answerCallbackQuery,
+  editTelegramMessage,
+  escapeTelegramHtml,
+} from '@/lib/notifications/telegram';
 
 interface TelegramUpdate {
   message?: {
     text?: string;
     chat?: { id?: number | string };
+  };
+  callback_query?: {
+    id: string;
+    data?: string;
+    message?: {
+      message_id: number;
+      chat?: { id?: number | string };
+      text?: string;
+      caption?: string;
+      photo?: unknown[];
+    };
   };
 }
 
@@ -16,46 +31,180 @@ async function replyTelegram(chatId: string, text: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, text }),
-  }).catch(() => {});
+  }).catch(() => null);
 }
 
-export async function POST(req: NextRequest) {
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || '';
-  const provided = req.headers.get('x-telegram-bot-api-secret-token')?.trim() || '';
+async function handleCallbackQuery(
+  cq: NonNullable<TelegramUpdate['callback_query']>,
+) {
+  const chatId = cq.message?.chat?.id ? String(cq.message.chat.id) : '';
+  const messageId = cq.message?.message_id;
+  const data = cq.data?.trim() ?? '';
+  const isPhoto = Boolean(cq.message?.photo && cq.message.photo.length > 0);
+  const baseText = cq.message?.caption ?? cq.message?.text ?? '';
 
-  if (!timingSafeCompare(provided, secret)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!chatId || !messageId || !data) {
+    await answerCallbackQuery(cq.id, 'Invalid action.');
+    return;
   }
 
-  const update = (await req.json().catch(() => ({}))) as TelegramUpdate;
-  const text = String(update.message?.text || '').trim();
-  const chatId = update.message?.chat?.id ? String(update.message.chat.id) : '';
+  const match = /^([cpmus]):(\d+)$/.exec(data);
+  if (!match) {
+    await answerCallbackQuery(cq.id, 'Unknown action.');
+    return;
+  }
 
-  if (!chatId || !text) {
+  const action = match[1];
+  const anilistId = Number(match[2]);
+
+  const admin = createAdminClient();
+  const { data: link } = await admin
+    .from('telegram_links')
+    .select('user_id')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+
+  if (!link?.user_id) {
+    await answerCallbackQuery(cq.id, 'Account not linked. Connect Telegram in Settings.');
+    return;
+  }
+
+  const userId = link.user_id as string;
+  const now = new Date().toISOString();
+  let statusLine = '';
+  let toastText = 'Updated';
+
+  if (action === 'c') {
+    await admin
+      .from('library_entries')
+      .update({ status: 'completed', completed_at: now, updated_at: now })
+      .eq('user_id', userId)
+      .eq('anilist_id', anilistId);
+    statusLine = '✅ Marked as Completed.';
+    toastText = 'Marked as Completed';
+  } else if (action === 'p') {
+    await admin
+      .from('library_entries')
+      .update({ status: 'plan_to_watch', updated_at: now })
+      .eq('user_id', userId)
+      .eq('anilist_id', anilistId);
+    statusLine = '📌 Moved to Plan to Watch.';
+    toastText = 'Moved to Plan to Watch';
+  } else if (action === 'm') {
+    await admin
+      .from('library_entries')
+      .update({ notify_episodes: false, updated_at: now })
+      .eq('user_id', userId)
+      .eq('anilist_id', anilistId);
+    statusLine = '🔕 Episode alerts muted.';
+    toastText = 'Episode alerts muted';
+  } else if (action === 'u') {
+    await admin
+      .from('release_follows')
+      .delete()
+      .eq('user_id', userId)
+      .eq('anilist_id', anilistId);
+    statusLine = '🔕 Unfollowed release alerts.';
+    toastText = 'Unfollowed';
+  } else if (action === 's') {
+    const { data: followRow } = await admin
+      .from('release_follows')
+      .select('mal_id, title, image_url, format, episodes_total, genres, airing_status')
+      .eq('user_id', userId)
+      .eq('anilist_id', anilistId)
+      .maybeSingle();
+
+    await admin.from('library_entries').upsert(
+      {
+        user_id: userId,
+        anilist_id: anilistId,
+        mal_id: followRow?.mal_id ?? null,
+        status: 'watching',
+        progress: 0,
+        notify_episodes: true,
+        started_at: now,
+        title: followRow?.title ?? null,
+        image_url: followRow?.image_url ?? null,
+        format: followRow?.format ?? null,
+        episodes_total: followRow?.episodes_total ?? null,
+        genres: followRow?.genres ?? [],
+        airing_status: followRow?.airing_status ?? 'Airing',
+        updated_at: now,
+      },
+      { onConflict: 'user_id,anilist_id' },
+    );
+    await admin
+      .from('release_follows')
+      .delete()
+      .eq('user_id', userId)
+      .eq('anilist_id', anilistId);
+
+    statusLine = '▶️ Added to Watching.';
+    toastText = 'Added to Watching';
+  }
+
+  await answerCallbackQuery(cq.id, toastText);
+
+  const safeBase = escapeTelegramHtml(baseText);
+  const updatedText = safeBase
+    ? `${safeBase}\n\n<b>${escapeTelegramHtml(statusLine)}</b>`
+    : `<b>${escapeTelegramHtml(statusLine)}</b>`;
+
+  await editTelegramMessage({
+    chatId,
+    messageId,
+    isPhoto,
+    htmlText: updatedText,
+  });
+}
+
+export async function POST(req: Request) {
+  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  const gotSecret = req.headers.get('x-telegram-bot-api-secret-token')?.trim();
+
+  if (!expectedSecret || gotSecret !== expectedSecret) {
+    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  }
+
+  let body: TelegramUpdate;
+  try {
+    body = (await req.json()) as TelegramUpdate;
+  } catch {
     return NextResponse.json({ ok: true });
   }
 
+  if (body.callback_query) {
+    await handleCallbackQuery(body.callback_query);
+    return NextResponse.json({ ok: true });
+  }
+
+  const text = body.message?.text?.trim() ?? '';
+  const chatIdRaw = body.message?.chat?.id;
+  if (!chatIdRaw) {
+    return NextResponse.json({ ok: true });
+  }
+  const chatId = String(chatIdRaw);
   const admin = createAdminClient();
 
   if (text.startsWith('/start')) {
     const token = text.replace(/^\/start\s*/i, '').trim();
     if (!token) {
-      await replyTelegram(chatId, 'Hi! Use "Connect Telegram" on the Animyx Alerts page to link your account.');
+      await replyTelegram(chatId, 'Hi! Use "Connect Telegram" in Animyx Settings to link your account.');
       return NextResponse.json({ ok: true });
     }
 
-    const { data: row } = await admin
+    const { data: linkRow } = await admin
       .from('telegram_links')
-      .select('user_id, link_token, link_token_expires_at')
+      .select('user_id, link_token_expires_at')
       .eq('link_token', token)
       .maybeSingle();
 
     if (
-      !row ||
-      !row.link_token_expires_at ||
-      new Date(row.link_token_expires_at).getTime() < Date.now()
+      !linkRow ||
+      !linkRow.link_token_expires_at ||
+      new Date(linkRow.link_token_expires_at).getTime() < Date.now()
     ) {
-      await replyTelegram(chatId, 'That link token is invalid or expired. Generate a fresh one on Animyx Alerts.');
+      await replyTelegram(chatId, 'That link token is invalid or expired. Generate a fresh one in Animyx Settings.');
       return NextResponse.json({ ok: true });
     }
 
@@ -63,30 +212,33 @@ export async function POST(req: NextRequest) {
       .from('telegram_links')
       .update({
         chat_id: chatId,
+        linked_at: new Date().toISOString(),
         link_token: null,
         link_token_expires_at: null,
-        linked_at: new Date().toISOString(),
         send_enabled: true,
       })
-      .eq('user_id', row.user_id);
+      .eq('user_id', linkRow.user_id);
 
-    await replyTelegram(chatId, 'Linked! You will now receive Animyx release alerts here. Send /stop anytime to unlink.');
-    return NextResponse.json({ ok: true });
-  }
-
-  if (text.startsWith('/stop')) {
-    await admin
-      .from('telegram_links')
-      .update({ chat_id: null, linked_at: null, send_enabled: false })
-      .eq('chat_id', chatId);
-    await replyTelegram(chatId, 'Unlinked. You will no longer receive Animyx alerts here.');
-    return NextResponse.json({ ok: true });
-  }
-
-  if (text.startsWith('/help')) {
     await replyTelegram(
       chatId,
-      'Animyx Bot Commands:\n/start <token> - Link your Animyx account\n/stop - Unlink this chat\n/help - Show this help',
+      '✅ Animyx account linked! You will now receive episode & release alerts here. Send /stop anytime to pause.',
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (text === '/stop') {
+    await admin
+      .from('telegram_links')
+      .update({ send_enabled: false })
+      .eq('chat_id', chatId);
+    await replyTelegram(chatId, 'Telegram notifications paused. You can re-enable them in Animyx Settings.');
+    return NextResponse.json({ ok: true });
+  }
+
+  if (text === '/help') {
+    await replyTelegram(
+      chatId,
+      'Animyx Bot commands:\n/start <token> — Link your Animyx account\n/stop — Pause Telegram alerts\n/help — Show this message',
     );
     return NextResponse.json({ ok: true });
   }

@@ -88,14 +88,14 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  // 1. Load library, wishlist, and profile
-  const [profileRes, libRes, wishRes] = await Promise.all([
+  // 1. Load library, release follows, and profile
+  const [profileRes, libRes, followRes] = await Promise.all([
     supabase.from('profiles').select('username, xp, level').eq('id', user.id).maybeSingle(),
     supabase
       .from('library_entries')
       .select('anilist_id, status, progress, rating, genres, duration_minutes')
       .eq('user_id', user.id),
-    supabase.from('wishlist').select('anilist_id').eq('user_id', user.id),
+    supabase.from('release_follows').select('anilist_id').eq('user_id', user.id),
   ]);
 
   if (libRes.error) return { error: libRes.error.message };
@@ -203,7 +203,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
   // 6. Recommendations from top-rated library entries (cap source anime at 3, cached 6h)
   const excludeIds = new Set<number>([
     ...libRows.map((r) => r.anilist_id),
-    ...(wishRes.data ?? []).map((w) => w.anilist_id as number),
+    ...(followRes.data ?? []).map((f) => f.anilist_id as number),
   ]);
 
   const topRatedSources = [...libRows]

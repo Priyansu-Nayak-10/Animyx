@@ -193,9 +193,9 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const [libRes, wishRes, listsRes, listItemsRes] = await Promise.all([
+  const [libRes, followsRes, listsRes, listItemsRes] = await Promise.all([
     supabase.from('library_entries').select('*').eq('user_id', user.id),
-    supabase.from('wishlist').select('*').eq('user_id', user.id),
+    supabase.from('release_follows').select('*').eq('user_id', user.id),
     supabase.from('lists').select('*').eq('user_id', user.id),
     supabase.from('list_items').select('*').eq('user_id', user.id),
   ]);
@@ -206,7 +206,7 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
     const payload = {
       exportedAt: new Date().toISOString(),
       library: libRes.data ?? [],
-      wishlist: wishRes.data ?? [],
+      releaseFollows: followsRes.data ?? [],
       lists: listsRes.data ?? [],
       listItems: listItemsRes.data ?? [],
     };
@@ -218,17 +218,17 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
   }
 
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines: string[] = ['section,mal_id,title,status_or_list,progress,rating'];
+  const lines: string[] = ['section,anilist_id,title,status_or_list,progress,rating'];
 
   for (const r of libRes.data ?? []) {
-    lines.push(['library', r.mal_id, esc(r.title), r.status, r.progress, r.rating ?? ''].join(','));
+    lines.push(['library', r.anilist_id, esc(r.title), r.status, r.progress, r.rating ?? ''].join(','));
   }
-  for (const w of wishRes.data ?? []) {
-    lines.push(['wishlist', w.mal_id, esc(w.title), 'wishlist', '', ''].join(','));
+  for (const f of followsRes.data ?? []) {
+    lines.push(['release_follow', f.anilist_id, esc(f.title), f.start_date ?? 'TBA', '', ''].join(','));
   }
   const listNameMap = new Map((listsRes.data ?? []).map((l) => [l.id as string, l.name as string]));
   for (const li of listItemsRes.data ?? []) {
-    lines.push(['list', li.mal_id, esc(li.title), esc(listNameMap.get(li.list_id) ?? li.list_id), '', ''].join(','));
+    lines.push(['list', li.anilist_id, esc(li.title), esc(listNameMap.get(li.list_id) ?? li.list_id), '', ''].join(','));
   }
 
   return {
@@ -252,7 +252,7 @@ export async function deleteUserDataAction(confirmationText: string) {
   const admin = createAdminClient();
   await Promise.all([
     supabase.from('library_entries').delete().eq('user_id', user.id),
-    supabase.from('wishlist').delete().eq('user_id', user.id),
+    supabase.from('release_follows').delete().eq('user_id', user.id),
     supabase.from('lists').delete().eq('user_id', user.id),
     supabase.from('alerts').delete().eq('user_id', user.id),
     admin.from('telegram_links').delete().eq('user_id', user.id),

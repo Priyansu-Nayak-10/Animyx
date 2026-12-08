@@ -306,6 +306,11 @@ interface RawAniListMedia {
   status?: AniListMediaStatus | null;
   season?: string | null;
   seasonYear?: number | null;
+  startDate?: {
+    year?: number | null;
+    month?: number | null;
+    day?: number | null;
+  } | null;
   genres?: string[] | null;
   studios?: {
     nodes?: Array<{ name: string }> | null;
@@ -391,6 +396,11 @@ const MEDIA_CARD_FRAGMENT = `
   status
   season
   seasonYear
+  startDate {
+    year
+    month
+    day
+  }
   genres
   studios(isMain: true) {
     nodes {
@@ -427,6 +437,13 @@ export function normalizeAnime(raw: RawAniListMedia): Anime {
     rawStatus: raw.status ?? null,
     season: raw.season ?? null,
     year: raw.seasonYear ?? null,
+    startDate: raw.startDate
+      ? {
+          year: raw.startDate.year ?? null,
+          month: raw.startDate.month ?? null,
+          day: raw.startDate.day ?? null,
+        }
+      : null,
     genres: raw.genres ?? [],
     studios: (raw.studios?.nodes ?? []).map((s) => s.name).filter(Boolean),
     nextEpisode: raw.nextAiringEpisode

@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Edit3, Minus, Plus, Star, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Check, Edit3, Minus, Plus, Star, Trash2 } from 'lucide-react';
 import { LIBRARY_STATUSES, StatusBadge, type LibraryStatus } from '@/components/ui/StatusBadge';
-import type { LibraryEntry } from '@/components/providers/LibraryProvider';
+import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { cn } from '@/lib/utils';
 
 interface LibraryRowCardProps {
@@ -26,7 +26,12 @@ export function LibraryRowCard({
   onEdit,
   onConfirmRemove,
 }: LibraryRowCardProps) {
+  const { toggleBell } = useLibrary();
   const [localProgress, setLocalProgress] = useState(entry.progress);
+  const isWatchingAiring =
+    entry.status === 'watching' &&
+    (entry.airing_status === 'Airing' || entry.airing_status === 'RELEASING');
+  const bellOn = entry.notify_episodes ?? true;
   const [askComplete, setAskComplete] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -132,6 +137,22 @@ export function LibraryRowCard({
               <Plus className="h-3.5 w-3.5" />
               <span>+1 ep</span>
             </button>
+            {isWatchingAiring && (
+              <button
+                type="button"
+                aria-label={bellOn ? `Mute episode alerts for ${title}` : `Enable episode alerts for ${title}`}
+                title={bellOn ? 'Episode alerts on' : 'Episode alerts muted'}
+                onClick={() => void toggleBell(entry.anilist_id)}
+                className={cn(
+                  'flex min-h-11 min-w-11 items-center justify-center rounded-xl border cursor-pointer transition-colors',
+                  bellOn
+                    ? 'border-accent/50 bg-accent-tint text-accent'
+                    : 'border-border bg-elevated text-muted hover:text-text',
+                )}
+              >
+                {bellOn ? <Bell className="h-4 w-4 fill-current" /> : <BellOff className="h-4 w-4" />}
+              </button>
+            )}
             <button
               type="button"
               aria-label={`Edit ${title}`}
@@ -242,6 +263,23 @@ export function LibraryRowCard({
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
           </select>
+
+          {isWatchingAiring && (
+            <button
+              type="button"
+              aria-label={bellOn ? `Mute episode alerts for ${title}` : `Enable episode alerts for ${title}`}
+              title={bellOn ? 'Episode alerts on' : 'Episode alerts muted'}
+              onClick={() => void toggleBell(entry.anilist_id)}
+              className={cn(
+                'flex min-h-11 min-w-11 items-center justify-center rounded-xl border cursor-pointer transition-colors',
+                bellOn
+                  ? 'border-accent/50 bg-accent-tint text-accent'
+                  : 'border-[#2A2A38] bg-[#1C1C27] text-[#9A9AB0] hover:text-[#F2F2F7]',
+              )}
+            >
+              {bellOn ? <Bell className="h-4 w-4 fill-current" /> : <BellOff className="h-4 w-4" />}
+            </button>
+          )}
 
           <button
             type="button"

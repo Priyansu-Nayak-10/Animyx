@@ -15,6 +15,7 @@ export async function upsertLibraryEntryAction(input: {
   rating?: number | null;
   tags?: string[];
   notes?: string | null;
+  notify_episodes?: boolean;
   snapshot?: Partial<AnimeSnapshot>;
 }) {
   const supabase = await createClient();
@@ -26,7 +27,7 @@ export async function upsertLibraryEntryAction(input: {
   const { data: existing } = await supabase
     .from('library_entries')
     .select(
-      'mal_id, progress, rating, tags, notes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status',
+      'mal_id, progress, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status',
     )
     .eq('user_id', user.id)
     .eq('anilist_id', input.anilist_id)
@@ -51,6 +52,10 @@ export async function upsertLibraryEntryAction(input: {
     rating: input.rating !== undefined ? input.rating : (existing?.rating ?? null),
     tags: input.tags ?? existing?.tags ?? [],
     notes: input.notes !== undefined ? input.notes : (existing?.notes ?? null),
+    notify_episodes:
+      input.notify_episodes !== undefined
+        ? input.notify_episodes
+        : (existing?.notify_episodes ?? true),
     started_at: nextStartedAt,
     completed_at: nextCompletedAt,
     title: input.snapshot?.title ?? existing?.title ?? resolved?.title ?? null,
@@ -77,6 +82,25 @@ export async function upsertLibraryEntryAction(input: {
   const { data, error } = await supabase
     .from('library_entries')
     .upsert(payload, { onConflict: 'user_id,anilist_id' })
+    .select()
+    .single();
+
+  if (error) return { error: error.message };
+  return { data };
+}
+
+export async function toggleLibraryBellAction(anilistId: number, notifyEpisodes: boolean) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const { data, error } = await supabase
+    .from('library_entries')
+    .update({ notify_episodes: notifyEpisodes, updated_at: new Date().toISOString() })
+    .eq('user_id', user.id)
+    .eq('anilist_id', anilistId)
     .select()
     .single();
 
@@ -125,7 +149,7 @@ export async function backfillMissingSnapshotsAction(anilistIds: number[]) {
         .eq('anilist_id', anilistId)
         .is('title', null),
       supabase
-        .from('wishlist')
+        .from('release_follows')
         .update(snap)
         .eq('user_id', user.id)
         .eq('anilist_id', anilistId)

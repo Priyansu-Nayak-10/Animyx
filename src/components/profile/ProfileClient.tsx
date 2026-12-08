@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Compass,
   Edit3,
-  Heart,
   ListChecks,
   Newspaper,
   Settings,
@@ -19,9 +18,9 @@ import type { ProfileStatsData } from '@/lib/actions/profile';
 import { updateUsernameAction } from '@/lib/actions/profile';
 import { useToast } from '@/components/ui/Toast';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { UpcomingForYouRow } from '@/components/home/UpcomingForYouRow';
 
 const MORE_LINKS = [
-  { href: '/wishlist', label: 'Wishlist', icon: Heart },
   { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/news', label: 'News', icon: Newspaper },
@@ -233,10 +232,13 @@ export function ProfileClient({ initialData }: { initialData: ProfileStatsData }
               </div>
             </section>
           )}
+
+          {/* 5. Upcoming for you */}
+          <UpcomingForYouRow limit={6} />
         </>
       )}
 
-      {/* Mobile "More" Links (Wishlist, Lists, Calendar, News, Settings) */}
+      {/* Mobile "More" Links (Lists, Calendar, News, Settings) */}
       <section aria-label="More pages" className="grid grid-cols-1 gap-2.5 md:hidden">
         {MORE_LINKS.map((item) => {
           const Icon = item.icon;

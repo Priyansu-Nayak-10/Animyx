@@ -3,9 +3,14 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Plus, Star } from 'lucide-react';
+import { Bell, Check, Plus, Star } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
-import { getAnimeTitle, getPosterUrl } from '@/lib/utils';
+import {
+  formatStartDateLabel,
+  formatStartDateString,
+  getAnimeTitle,
+  getPosterUrl,
+} from '@/lib/utils';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 
@@ -37,8 +42,12 @@ export function AnimeCard({
   compact = false,
 }: AnimeCardProps) {
   const prefersReducedMotion = useReducedMotion();
-  const { entries, saveLibraryStatus } = useLibrary();
+  const { entries, follows, saveLibraryStatus, toggleFollow } = useLibrary();
   const entry = entries.get(anime.id);
+  const isUpcoming = anime.rawStatus === 'NOT_YET_RELEASED' || anime.status === 'Not yet aired';
+  const isFollowing = follows.has(anime.id);
+  const startDateStr = formatStartDateString(anime.startDate);
+  const releaseLabel = isUpcoming ? formatStartDateLabel(startDateStr) : null;
   const title = getAnimeTitle(anime);
   const poster = getPosterUrl(anime);
   const nextEpLabel = formatNextEpLabel(anime.nextEpisode);
@@ -83,11 +92,44 @@ export function AnimeCard({
             )
           )}
 
-          {/* Top-right library status or hover/focus Quick Add "+" */}
+          {/* Top-right library status, Follow button (for upcoming), or hover/focus Quick Add "+" */}
           {entry ? (
             <div className="absolute top-2.5 right-2.5">
               <StatusBadge status={entry.status} className="backdrop-blur-md" />
             </div>
+          ) : isUpcoming ? (
+            <button
+              type="button"
+              aria-label={isFollowing ? `Unfollow ${title}` : `Follow ${title} for release alerts`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void toggleFollow(anime.id, {
+                  mal_id: anime.malId ?? null,
+                  title,
+                  image_url: poster || null,
+                  format: anime.format ?? null,
+                  episodes_total: anime.episodes ?? null,
+                  duration_minutes: anime.duration ?? null,
+                  score: anime.score ?? null,
+                  genres: anime.genres ?? [],
+                  airing_status: anime.status ?? 'Not yet aired',
+                  start_date: startDateStr,
+                });
+              }}
+              className={
+                isFollowing
+                  ? 'absolute top-2 right-2 z-10 inline-flex min-h-8 items-center gap-1 rounded-full border border-accent bg-accent-tint px-2.5 text-[11px] font-semibold text-accent backdrop-blur-md cursor-pointer'
+                  : 'absolute top-2 right-2 z-10 inline-flex min-h-8 items-center gap-1 rounded-full border border-white/15 bg-bg/85 px-2.5 text-[11px] font-semibold text-text backdrop-blur-md transition-colors hover:border-accent hover:text-accent cursor-pointer'
+              }
+            >
+              {isFollowing ? (
+                <Check className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <Bell className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>{isFollowing ? 'Following' : 'Follow'}</span>
+            </button>
           ) : (
             showQuickAdd && (
               <button
@@ -134,9 +176,13 @@ export function AnimeCard({
               : anime.format || 'TV'}
             {anime.episodes ? ` · ${anime.episodes} eps` : ''}
           </p>
-          {nextEpLabel && (
+          {nextEpLabel ? (
             <p className="text-[11px] font-medium text-accent tabular-nums">{nextEpLabel}</p>
-          )}
+          ) : releaseLabel ? (
+            <p className="text-[11px] font-medium text-accent tabular-nums">
+              {releaseLabel === 'TBA' ? 'Release: TBA' : `Releases ${releaseLabel}`}
+            </p>
+          ) : null}
         </div>
       </Link>
     </motion.div>

@@ -19,13 +19,12 @@ import {
   backfillMissingSnapshotsAction,
   createListAction,
   deleteListAction,
-  moveWishlistToLibraryAction,
   removeLibraryEntryAction,
   reorderListItemsAction,
+  toggleFollowAction,
+  toggleLibraryBellAction,
   toggleListItemAction,
-  toggleWishlistAction,
   updateListAction,
-  updateWishlistAlertsAction,
   upsertLibraryEntryAction,
   type AnimeSnapshot,
 } from '@/lib/actions';
@@ -38,6 +37,7 @@ export interface LibraryEntry {
   rating: number | null;
   tags: string[];
   notes: string | null;
+  notify_episodes?: boolean;
   started_at: string | null;
   completed_at: string | null;
   updated_at: string;
@@ -51,20 +51,16 @@ export interface LibraryEntry {
   airing_status: string | null;
 }
 
-export interface WishlistEntry {
+export interface ReleaseFollowEntry {
   anilist_id: number;
   mal_id?: number | null;
-  alert_new_release: boolean;
-  alert_next_season: boolean;
-  alert_finished: boolean;
   title: string | null;
   image_url: string | null;
   format: string | null;
   episodes_total: number | null;
-  duration_minutes?: number | null;
-  score: number | null;
   genres?: string[];
   airing_status: string | null;
+  start_date: string | null;
   created_at?: string;
 }
 
@@ -95,7 +91,7 @@ interface LibraryContextValue {
   authLoading: boolean;
   dataLoading: boolean;
   entries: Map<number, LibraryEntry>;
-  wishlist: Map<number, WishlistEntry>;
+  follows: Map<number, ReleaseFollowEntry>;
   lists: CustomList[];
   listItems: CustomListItem[];
   unreadAlertsCount: number;
@@ -111,12 +107,11 @@ interface LibraryContextValue {
     snapshot?: Partial<AnimeSnapshot>,
   ) => Promise<void>;
   removeLibraryEntry: (malId: number) => Promise<void>;
-  toggleWishlist: (malId: number, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
-  updateWishlistAlerts: (
-    malId: number,
-    patch: Partial<Pick<WishlistEntry, 'alert_new_release' | 'alert_next_season' | 'alert_finished'>>,
+  toggleBell: (anilistId: number) => Promise<void>;
+  toggleFollow: (
+    anilistId: number,
+    snapshot?: Partial<AnimeSnapshot> & { start_date?: string | null },
   ) => Promise<void>;
-  moveWishlistToLibrary: (malId: number, status: LibraryStatus) => Promise<void>;
   createList: (input: { name: string; description?: string; tags?: string[] }) => Promise<CustomList | null>;
   updateList: (listId: string, patch: { name?: string; description?: string | null; tags?: string[] }) => Promise<void>;
   deleteList: (listId: string) => Promise<boolean>;
@@ -136,7 +131,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
   const [entries, setEntries] = useState<Map<number, LibraryEntry>>(new Map());
-  const [wishlist, setWishlist] = useState<Map<number, WishlistEntry>>(new Map());
+  const [follows, setFollows] = useState<Map<number, ReleaseFollowEntry>>(new Map());
   const [lists, setLists] = useState<CustomList[]>([]);
   const [listItems, setListItems] = useState<CustomListItem[]>([]);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
@@ -150,9 +145,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (!isSupabaseConfigured()) return;
       setDataLoading(true);
       try {
-        const [libRes, wishRes, listsRes, listItemsRes, alertsCountRes, profileRes] = await Promise.all([
+        const [libRes, followRes, listsRes, listItemsRes, alertsCountRes, profileRes] = await Promise.all([
           supabase.from('library_entries').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
-          supabase.from('wishlist').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
+          supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('lists').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('list_items').select('*').eq('user_id', uid).order('position', { ascending: true }),
           supabase.from('alerts').select('*', { count: 'exact', head: true }).eq('user_id', uid).eq('read', false),
@@ -160,12 +155,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         ]);
 
         const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
-        const wishRows = (!wishRes.error && wishRes.data ? wishRes.data : []) as WishlistEntry[];
+        const followRows = (!followRes.error && followRes.data ? followRes.data : []) as ReleaseFollowEntry[];
         const listRows = (!listsRes.error && listsRes.data ? listsRes.data : []) as CustomList[];
         const itemRows = (!listItemsRes.error && listItemsRes.data ? listItemsRes.data : []) as CustomListItem[];
 
         setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
-        setWishlist(new Map(wishRows.map((r) => [r.anilist_id, r])));
+        setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
         setLists(listRows.map((l) => ({ ...l, tags: l.tags ?? [] })));
         setListItems(itemRows);
         setUnreadAlertsCount(alertsCountRes.count ?? 0);
@@ -176,7 +171,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         // Lazy backfill for rows missing snapshots
         const missingIds = [
           ...libRows.filter((r) => !r.title).map((r) => r.anilist_id),
-          ...wishRows.filter((r) => !r.title).map((r) => r.anilist_id),
+          ...followRows.filter((r) => !r.title).map((r) => r.anilist_id),
           ...itemRows.filter((r) => !r.title).map((r) => r.anilist_id),
         ];
         if (missingIds.length > 0) {
@@ -191,7 +186,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               }
               return next;
             });
-            setWishlist((cur) => {
+            setFollows((cur) => {
               const next = new Map(cur);
               for (const [id, row] of next) {
                 const s = snapMap.get(id);
@@ -237,7 +232,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         void loadUserData(nextUser.id);
       } else {
         setEntries(new Map());
-        setWishlist(new Map());
+        setFollows(new Map());
         setLists([]);
         setListItems([]);
       }
@@ -368,138 +363,86 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [user, entries, showToast],
   );
 
-  const toggleWishlist = useCallback(
-    async (malId: number, snapshot?: Partial<AnimeSnapshot>) => {
+  const toggleBell = useCallback(
+    async (anilistId: number) => {
       if (!user) {
         setPromptOpen(true);
         return;
       }
-      const prev = wishlist.get(malId);
-      if (prev) {
-        setWishlist((cur) => {
-          const next = new Map(cur);
-          next.delete(malId);
-          return next;
-        });
-      } else {
-        setWishlist((cur) =>
-          new Map(cur).set(malId, {
-            anilist_id: malId,
-            alert_new_release: true,
-            alert_next_season: true,
-            alert_finished: true,
-            title: snapshot?.title ?? null,
-            image_url: snapshot?.image_url ?? null,
-            format: snapshot?.format ?? null,
-            episodes_total: snapshot?.episodes_total ?? null,
-            score: snapshot?.score ?? null,
-            airing_status: snapshot?.airing_status ?? null,
-          }),
-        );
-      }
+      const prev = entries.get(anilistId);
+      if (!prev) return;
+      const nextVal = !(prev.notify_episodes ?? true);
+      setEntries((cur) => new Map(cur).set(anilistId, { ...prev, notify_episodes: nextVal }));
 
-      const res = await toggleWishlistAction(malId, snapshot);
+      const res = await toggleLibraryBellAction(anilistId, nextVal);
       if (res.error) {
-        setWishlist((cur) => {
-          const rollback = new Map(cur);
-          if (prev) rollback.set(malId, prev);
-          else rollback.delete(malId);
-          return rollback;
-        });
+        setEntries((cur) => new Map(cur).set(anilistId, prev));
         showToast(res.error, 'error');
         return;
       }
       if (res.data) {
-        setWishlist((cur) => new Map(cur).set(malId, res.data as WishlistEntry));
-        showToast('Added to wishlist', 'success');
-      } else {
-        showToast('Removed from wishlist', 'info');
+        setEntries((cur) =>
+          new Map(cur).set(anilistId, {
+            ...(res.data as LibraryEntry),
+            tags: (res.data as LibraryEntry).tags ?? [],
+          }),
+        );
       }
+      showToast(nextVal ? 'Episode alerts turned on' : 'Episode alerts muted', 'info');
     },
-    [user, wishlist, showToast],
+    [user, entries, showToast],
   );
 
-  const updateWishlistAlerts = useCallback(
+  const toggleFollow = useCallback(
     async (
-      malId: number,
-      patch: Partial<Pick<WishlistEntry, 'alert_new_release' | 'alert_next_season' | 'alert_finished'>>,
+      anilistId: number,
+      snapshot?: Partial<AnimeSnapshot> & { start_date?: string | null },
     ) => {
       if (!user) {
         setPromptOpen(true);
         return;
       }
-      const prev = wishlist.get(malId);
-      const optimistic: WishlistEntry = {
-        anilist_id: malId,
-        alert_new_release: prev?.alert_new_release ?? true,
-        alert_next_season: prev?.alert_next_season ?? true,
-        alert_finished: prev?.alert_finished ?? true,
-        title: prev?.title ?? null,
-        image_url: prev?.image_url ?? null,
-        format: prev?.format ?? null,
-        episodes_total: prev?.episodes_total ?? null,
-        score: prev?.score ?? null,
-        airing_status: prev?.airing_status ?? null,
-        ...patch,
-      };
-      setWishlist((cur) => new Map(cur).set(malId, optimistic));
+      const prev = follows.get(anilistId);
+      if (prev) {
+        setFollows((cur) => {
+          const next = new Map(cur);
+          next.delete(anilistId);
+          return next;
+        });
+      } else {
+        setFollows((cur) =>
+          new Map(cur).set(anilistId, {
+            anilist_id: anilistId,
+            title: snapshot?.title ?? null,
+            image_url: snapshot?.image_url ?? null,
+            format: snapshot?.format ?? null,
+            episodes_total: snapshot?.episodes_total ?? null,
+            genres: snapshot?.genres ?? [],
+            airing_status: snapshot?.airing_status ?? 'Not yet aired',
+            start_date: snapshot?.start_date ?? null,
+          }),
+        );
+      }
 
-      const res = await updateWishlistAlertsAction(malId, patch);
+      const res = await toggleFollowAction(anilistId, snapshot);
       if (res.error) {
-        setWishlist((cur) => {
+        setFollows((cur) => {
           const rollback = new Map(cur);
-          if (prev) rollback.set(malId, prev);
-          else rollback.delete(malId);
+          if (prev) rollback.set(anilistId, prev);
+          else rollback.delete(anilistId);
           return rollback;
         });
         showToast(res.error, 'error');
         return;
       }
-      if (res.data) {
-        setWishlist((cur) => new Map(cur).set(malId, res.data as WishlistEntry));
+      if (res.following && res.data) {
+        setFollows((cur) => new Map(cur).set(anilistId, res.data as ReleaseFollowEntry));
+        showToast('Following for release alerts', 'success');
+      } else {
+        showToast('Unfollowed release alerts', 'info');
       }
-      showToast('Alert preference saved', 'success');
     },
-    [user, wishlist, showToast],
-  );
-
-  const moveWishlistToLibrary = useCallback(
-    async (malId: number, status: LibraryStatus) => {
-      if (!user) {
-        setPromptOpen(true);
-        return;
-      }
-      const prevWish = wishlist.get(malId);
-      const prevLib = entries.get(malId);
-
-      setWishlist((cur) => {
-        const next = new Map(cur);
-        next.delete(malId);
-        return next;
-      });
-
-      const snapshot: Partial<AnimeSnapshot> | undefined = prevWish
-        ? {
-            title: prevWish.title,
-            image_url: prevWish.image_url,
-            format: prevWish.format,
-            episodes_total: prevWish.episodes_total,
-            score: prevWish.score,
-            airing_status: prevWish.airing_status,
-          }
-        : undefined;
-
-      const res = await moveWishlistToLibraryAction(malId, status, snapshot);
-      if (res.error || !res.data) {
-        if (prevWish) setWishlist((cur) => new Map(cur).set(malId, prevWish));
-        if (prevLib) setEntries((cur) => new Map(cur).set(malId, prevLib));
-        showToast(res.error || 'Could not move to library.', 'error');
-        return;
-      }
-      setEntries((cur) => new Map(cur).set(malId, { ...(res.data as LibraryEntry), tags: (res.data as LibraryEntry).tags ?? [] }));
-      showToast('Moved to library', 'success');
-    },
-    [user, wishlist, entries, showToast],
+    [user, follows, showToast],
   );
 
   const createList = useCallback(
@@ -624,7 +567,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
     setUser(null);
     setEntries(new Map());
-    setWishlist(new Map());
+    setFollows(new Map());
     setLists([]);
     setListItems([]);
     showToast('Signed out', 'info');
@@ -637,7 +580,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         authLoading,
         dataLoading,
         entries,
-        wishlist,
+        follows,
         lists,
         listItems,
         unreadAlertsCount,
@@ -649,9 +592,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         saveLibraryStatus,
         updateLibraryEntry,
         removeLibraryEntry,
-        toggleWishlist,
-        updateWishlistAlerts,
-        moveWishlistToLibrary,
+        toggleBell,
+        toggleFollow,
         createList,
         updateList,
         deleteList,
@@ -683,7 +625,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
             <p className="text-sm text-[#9A9AB0]">
-              Create a free Animyx account or sign in to add anime to your library, wishlist, and custom lists.
+              Create a free Animyx account or sign in to add anime to your library, follow upcoming releases, and build custom lists.
             </p>
             <div className="mt-5 flex gap-3">
               <Link

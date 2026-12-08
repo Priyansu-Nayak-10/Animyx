@@ -162,9 +162,7 @@ export async function sendTelegramTestAction() {
   const res = await sendTelegramAlert({
     userId: user.id,
     chatId: link.chat_id,
-    type: 'test',
-    title: 'Animyx Test Alert',
-    message: 'Your Telegram notifications are connected and working!',
+    htmlMessage: '<b>Animyx Test Alert</b>\nYour Telegram notifications are connected and working!',
   });
 
   if (!res.ok) return { error: res.error || 'Failed to send test message' };

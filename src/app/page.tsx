@@ -6,9 +6,9 @@ import { AnimeRowSkeleton, HeroSkeleton, Skeleton } from '@/components/ui/Skelet
 import { SectionError } from '@/components/ui/SectionError';
 import { SectionHeader } from '@/components/home/SectionHeader';
 import { HomeAiringWeek } from '@/components/home/HomeAiringWeek';
-import { HomeLatestAlerts } from '@/components/home/HomeLatestAlerts';
 import { HomeNewsSection } from '@/components/home/HomeNewsSection';
 import { HomeRecommended } from '@/components/home/HomeRecommended';
+import { UpcomingForYouRow } from '@/components/home/UpcomingForYouRow';
 import { HomeImportBanner } from '@/components/home/HomeImportBanner';
 import {
   getCurrentAnimeSeason,
@@ -110,16 +110,16 @@ export default function HomePage() {
         <SeasonNowSection />
       </Suspense>
 
-      {/* 4. Your latest alerts (hidden when NEXT_PUBLIC_ALERTS_ENABLED !== 'true') */}
-      <HomeLatestAlerts />
-
-      {/* 5. Anime news */}
+      {/* 4. Anime news */}
       <Suspense fallback={<Skeleton className="h-56 w-full rounded-2xl" />}>
         <NewsSection />
       </Suspense>
 
       {/* 6. Recommended for you (logged-in users with >= 3 Completed entries) */}
       <HomeRecommended />
+
+      {/* 7. Upcoming for you */}
+      <UpcomingForYouRow limit={6} />
 
       {/* 7. Import banner */}
       <HomeImportBanner />

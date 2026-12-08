@@ -19,6 +19,12 @@ export interface NextEpisodeInfo {
   airingAt: number;
 }
 
+export interface FuzzyDate {
+  year: number | null;
+  month: number | null;
+  day: number | null;
+}
+
 export interface Anime {
   id: number;
   malId: number | null;
@@ -35,6 +41,7 @@ export interface Anime {
   rawStatus: AniListMediaStatus | null;
   season: string | null;
   year: number | null;
+  startDate?: FuzzyDate | null;
   genres: string[];
   studios: string[];
   nextEpisode: NextEpisodeInfo | null;

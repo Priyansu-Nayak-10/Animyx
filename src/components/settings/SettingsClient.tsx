@@ -664,7 +664,7 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
           <div>
             <h2 className="font-heading text-lg font-semibold text-text">Export</h2>
             <p className="text-sm text-muted">
-              Download your library, wishlist, and custom lists as JSON or CSV.
+              Download your library, release follows, and custom lists as JSON or CSV.
             </p>
           </div>
         </div>
@@ -759,8 +759,8 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
 
             <p className="mt-3 text-sm text-muted">
               {dangerModal === 'data'
-                ? 'This will permanently delete your library, wishlist, custom lists, alerts, and Telegram link. Your login account will remain.'
-                : 'This will permanently delete your account and all associated library, wishlist, list, alert, and Telegram data.'}
+                ? 'This will permanently delete your library, release follows, custom lists, alerts, and Telegram link. Your login account will remain.'
+                : 'This will permanently delete your account and all associated library, release follow, list, alert, and Telegram data.'}
             </p>
 
             <div className="mt-4">

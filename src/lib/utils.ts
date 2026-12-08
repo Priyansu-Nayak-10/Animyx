@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import type { Anime } from './anilist/types';
+import type { Anime, FuzzyDate } from './anilist/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -12,4 +12,37 @@ export function getAnimeTitle(anime: Pick<Anime, 'title' | 'titleRomaji'>): stri
 
 export function getPosterUrl(anime: Pick<Anime, 'image'>): string {
   return anime.image || '';
+}
+
+export function formatStartDateString(d?: FuzzyDate | null): string | null {
+  if (!d?.year) return null;
+  const y = String(d.year).padStart(4, '0');
+  if (!d.month) return y;
+  const m = String(d.month).padStart(2, '0');
+  if (!d.day) return `${y}-${m}`;
+  const day = String(d.day).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatStartDateLabel(startDateStr?: string | null): string {
+  if (!startDateStr) return 'TBA';
+  const parts = startDateStr.split('-').map(Number);
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return dt.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  }
+  if (parts.length === 2 && parts.every((n) => Number.isFinite(n))) {
+    const dt = new Date(Date.UTC(parts[0], parts[1] - 1, 1));
+    return dt.toLocaleDateString('en-US', {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  }
+  return startDateStr;
 }

@@ -48,7 +48,7 @@ function formatTime24(unixSec: number, tz: string): string {
 }
 
 export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }) {
-  const { user, entries, wishlist, profileTimezone } = useLibrary();
+  const { user, entries, profileTimezone } = useLibrary();
 
   const userTz = useMemo(() => {
     if (profileTimezone) return profileTimezone;
@@ -80,9 +80,7 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
       if (seenPerDay.has(dedupeKey)) continue;
       seenPerDay.add(dedupeKey);
 
-      const followed = Boolean(
-        user && (entries.has(item.media.id) || wishlist.has(item.media.id)),
-      );
+      const followed = Boolean(user && entries.has(item.media.id));
       grouped[dayKey].push({
         entry: item,
         time: formatTime24(item.airingAt, userTz),
@@ -110,7 +108,7 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
     }
 
     return picked;
-  }, [schedule, user, entries, wishlist, userTz]);
+  }, [schedule, user, entries, userTz]);
 
   return (
     <section className="space-y-4">

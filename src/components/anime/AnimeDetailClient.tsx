@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowRight,
   Bell,
-  Bookmark,
+  BellOff,
   Check,
   Minus,
   Play,
@@ -17,13 +17,18 @@ import {
 } from 'lucide-react';
 import type { AnimeDetail, AnimeRelation } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
-import { createClient } from '@/lib/supabase/client';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
 import { ProgressBar } from '@/components/ui/primitives';
-import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
+import {
+  cn,
+  formatStartDateLabel,
+  formatStartDateString,
+  getAnimeTitle,
+  getPosterUrl,
+} from '@/lib/utils';
 
 type DetailTab = 'overview' | 'characters' | 'relations' | 'recommended';
 
@@ -43,47 +48,31 @@ function formatCompactFans(count: number): string {
 
 export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
   const {
-    user,
     entries,
-    wishlist,
+    follows,
     updateLibraryEntry,
     removeLibraryEntry,
-    toggleWishlist,
-    updateWishlistAlerts,
+    toggleBell,
+    toggleFollow,
   } = useLibrary();
   const { showToast } = useToast();
-  const [supabase] = useState(() => createClient());
 
   const [tab, setTab] = useState<DetailTab>('overview');
   const [synopsisExpanded, setSynopsisExpanded] = useState(false);
   const [trailerLoaded, setTrailerLoaded] = useState(false);
-  const [telegramConnected, setTelegramConnected] = useState(false);
-
-  useEffect(() => {
-    if (!user) {
-      setTelegramConnected(false);
-      return;
-    }
-    let cancelled = false;
-    void supabase
-      .from('telegram_links')
-      .select('chat_id')
-      .eq('user_id', user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled) setTelegramConnected(Boolean(data?.chat_id));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user, supabase]);
 
   const title = getAnimeTitle(anime);
   const poster = getPosterUrl(anime);
   const hasRealBanner = Boolean(anime.banner && anime.banner !== poster);
   const entry = entries.get(anime.id);
-  const wish = wishlist.get(anime.id);
-  const inWishlist = Boolean(wish);
+  const isUpcoming = anime.rawStatus === 'NOT_YET_RELEASED' || anime.status === 'Not yet aired';
+  const isWatchingAiring =
+    entry?.status === 'watching' &&
+    (anime.rawStatus === 'RELEASING' || anime.status === 'Airing');
+  const bellOn = entry?.notify_episodes ?? true;
+  const isFollowing = follows.has(anime.id);
+  const startDateStr = formatStartDateString(anime.startDate);
+  const startDateLabel = formatStartDateLabel(startDateStr);
 
   const snapshot: Partial<AnimeSnapshot> = {
     mal_id: anime.malId ?? null,
@@ -224,23 +213,31 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
 
             {/* Action Row */}
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => void toggleWishlist(anime.id, snapshot)}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-[11px] px-4 text-xs font-semibold transition-opacity cursor-pointer',
-                  inWishlist
-                    ? 'border border-accent bg-accent-tint text-accent'
-                    : 'accent-gradient text-white hover:opacity-95',
-                )}
-              >
-                {inWishlist ? (
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Bookmark className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>{inWishlist ? 'In wishlist' : 'Add to wishlist'}</span>
-              </button>
+              {isUpcoming && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void toggleFollow(anime.id, {
+                      ...snapshot,
+                      start_date: startDateStr,
+                    })
+                  }
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-2 rounded-[11px] px-4 text-xs font-semibold transition-opacity cursor-pointer',
+                    isFollowing
+                      ? 'border border-accent bg-accent-tint text-accent'
+                      : 'accent-gradient text-white hover:opacity-95',
+                  )}
+                >
+                  {isFollowing ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                  <span className="text-[11px] opacity-80">· {startDateLabel}</span>
+                </button>
+              )}
 
               <AddToListMenu anilistId={anime.id} variant="secondary" />
 
@@ -618,23 +615,28 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
               ))}
             </select>
 
-            <button
-              type="button"
-              onClick={() => void toggleWishlist(anime.id, snapshot)}
-              className={cn(
-                'flex min-h-11 w-full items-center justify-center gap-2 rounded-[11px] px-4 text-sm font-semibold transition-opacity cursor-pointer',
-                inWishlist
-                  ? 'border border-accent bg-accent-tint text-accent'
-                  : 'accent-gradient text-white hover:opacity-95',
-              )}
-            >
-              {inWishlist ? (
-                <Check className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Bookmark className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>{inWishlist ? 'In wishlist' : 'Add to wishlist'}</span>
-            </button>
+            {isWatchingAiring && (
+              <button
+                type="button"
+                onClick={() => void toggleBell(anime.id)}
+                className={cn(
+                  'flex min-h-11 w-full items-center justify-between gap-2 rounded-[11px] border px-3.5 text-xs font-medium transition-colors cursor-pointer',
+                  bellOn
+                    ? 'border-accent/60 bg-accent-tint text-accent'
+                    : 'border-border bg-elevated text-muted hover:text-text',
+                )}
+              >
+                <span className="inline-flex items-center gap-2">
+                  {bellOn ? (
+                    <Bell className="h-4 w-4 fill-current" aria-hidden="true" />
+                  ) : (
+                    <BellOff className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>{bellOn ? 'Episode alerts on' : 'Episode alerts muted'}</span>
+                </span>
+                <span className="text-[11px] opacity-80">{bellOn ? 'On' : 'Off'}</span>
+              </button>
+            )}
           </div>
 
           {/* 2. Where to watch (one row per service: name left, Open -> right) */}
@@ -660,52 +662,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
             </div>
           )}
 
-          {/* 3. Alert me for */}
-          <div className="rounded-2xl border border-border bg-card p-[18px] space-y-3">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-accent" aria-hidden="true" />
-              <h2 className="font-heading text-base font-bold text-text">Alert me for</h2>
-            </div>
-
-            <div className="space-y-2">
-              {(
-                [
-                  { key: 'alert_new_release', label: 'New episode' },
-                  { key: 'alert_next_season', label: 'Sequel announced' },
-                  { key: 'alert_finished', label: 'Finished airing' },
-                ] as const
-              ).map((item) => (
-                <label
-                  key={item.key}
-                  className={cn(
-                    'flex min-h-9 items-center gap-2.5 text-xs',
-                    telegramConnected ? 'cursor-pointer text-text' : 'cursor-not-allowed text-muted/70',
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={!telegramConnected}
-                    checked={Boolean(wish?.[item.key])}
-                    onChange={(e) =>
-                      void updateWishlistAlerts(anime.id, { [item.key]: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-border accent-[#7c3aed]"
-                  />
-                  <span>{item.label}</span>
-                </label>
-              ))}
-            </div>
-
-            {!telegramConnected && (
-              <p className="text-[11px] text-muted">
-                <Link href="/settings" className="font-medium text-accent hover:underline">
-                  Connect Telegram to enable
-                </Link>
-              </p>
-            )}
-          </div>
-
-          {/* 4. Relations (max 5) */}
+          {/* 3. Relations (max 5) */}
           {anime.relations.length > 0 && (
             <div className="rounded-2xl border border-border bg-card p-[18px] space-y-3">
               <h2 className="font-heading text-base font-bold text-text">Relations</h2>

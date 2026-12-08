@@ -1,87 +1,177 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 
-export type AlertType = 'new_release' | 'next_season' | 'finished_airing';
+export type AlertType =
+  | 'new_release'
+  | 'next_season'
+  | 'finished_airing'
+  | 'new_episode'
+  | 'release_day_before'
+  | 'release_day'
+  | 'date_confirmed'
+  | 'date_changed';
 
-export function escapeTelegramHtml(text: string): string {
-  return String(text || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+export interface InlineKeyboardButton {
+  text: string;
+  callback_data?: string;
+  url?: string;
 }
 
-function getEmoji(type: AlertType | 'test'): string {
-  if (type === 'new_release') return '🚀';
-  if (type === 'next_season') return '🎬';
-  if (type === 'finished_airing') return '🏁';
-  return '✨';
+export function escapeTelegramHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 export function getAppBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
-  return raw.replace(/\/$/, '');
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (explicit) return explicit.replace(/\/$/, '');
+  const vercel = process.env.VERCEL_URL?.trim();
+  if (vercel) return `https://${vercel.replace(/\/$/, '')}`;
+  return 'http://localhost:3000';
 }
 
-export async function sendTelegramAlert(input: {
-  userId: string;
-  chatId: string;
-  type: AlertType | 'test';
-  anilistId?: number;
-  title: string;
-  message: string;
-}): Promise<{ ok: boolean; unlinked?: boolean; error?: string }> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!token) return { ok: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
-
-  const emoji = getEmoji(input.type);
-  const safeTitle = escapeTelegramHtml(input.title);
-  const safeMsg = escapeTelegramHtml(input.message);
-  const baseUrl = getAppBaseUrl();
-  const link = input.anilistId ? `\n<a href="${escapeTelegramHtml(`${baseUrl}/anime/${input.anilistId}`)}">View on Animyx</a>` : '';
-
-  const text = `${emoji} <b>${safeTitle}</b>\n${safeMsg}${link}`;
-
-  const postMessage = async () =>
-    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+async function callTelegramApi(
+  token: string,
+  method: string,
+  payload: Record<string, unknown>,
+  userIdFor403?: string,
+): Promise<{ ok: boolean; status?: number; description?: string; retryAfter?: number }> {
+  const postOnce = () =>
+    fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: input.chatId,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-      }),
+      body: JSON.stringify(payload),
     });
 
-  let res = await postMessage();
+  let res = await postOnce();
 
-  // Honor Telegram 429 retry_after once
   if (res.status === 429) {
-    const body = (await res.json().catch(() => ({}))) as { parameters?: { retry_after?: number } };
-    const waitSec = Math.min(10, Math.max(1, body.parameters?.retry_after ?? 2));
-    await new Promise((r) => setTimeout(r, waitSec * 1000));
-    res = await postMessage();
+    const body = (await res.json().catch(() => null)) as {
+      parameters?: { retry_after?: number };
+    } | null;
+    const retrySec = Math.min(Number(body?.parameters?.retry_after ?? 2), 10);
+    await new Promise((r) => setTimeout(r, retrySec * 1000));
+    res = await postOnce();
   }
 
   if (res.ok) {
-    // Small delay to stay comfortably under Telegram free rate limits
-    await new Promise((r) => setTimeout(r, 60));
     return { ok: true };
   }
 
-  const errBody = (await res.json().catch(() => ({}))) as { description?: string };
-  const desc = (errBody.description || '').toLowerCase();
-
-  // Unlink dead/blocked chats on 403 or chat not found
-  if (res.status === 403 || desc.includes('blocked') || desc.includes('chat not found')) {
+  const errText = await res.text().catch(() => '');
+  if (
+    userIdFor403 &&
+    (res.status === 403 ||
+      /blocked|deactivated|chat not found/i.test(errText))
+  ) {
     const admin = createAdminClient();
     await admin
       .from('telegram_links')
       .update({ chat_id: null, linked_at: null, send_enabled: false })
-      .eq('user_id', input.userId);
-    return { ok: false, unlinked: true, error: errBody.description || 'Chat unlinked' };
+      .eq('user_id', userIdFor403);
   }
 
-  return { ok: false, error: errBody.description || `Telegram HTTP ${res.status}` };
+  return { ok: false, status: res.status, description: errText };
+}
+
+export async function sendTelegramAlert(params: {
+  userId: string;
+  chatId: string;
+  htmlMessage: string;
+  inlineKeyboard?: InlineKeyboardButton[][];
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return { ok: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
+
+  const payload: Record<string, unknown> = {
+    chat_id: params.chatId,
+    text: params.htmlMessage,
+    parse_mode: 'HTML',
+    disable_web_page_preview: false,
+  };
+  if (params.inlineKeyboard?.length) {
+    payload.reply_markup = { inline_keyboard: params.inlineKeyboard };
+  }
+
+  const result = await callTelegramApi(token, 'sendMessage', payload, params.userId);
+  return result.ok
+    ? { ok: true }
+    : { ok: false, error: `Telegram ${result.status ?? 0}: ${result.description ?? ''}` };
+}
+
+export async function sendTelegramPhoto(params: {
+  userId: string;
+  chatId: string;
+  photoUrl?: string | null;
+  caption: string;
+  inlineKeyboard?: InlineKeyboardButton[][];
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return { ok: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
+
+  if (!params.photoUrl) {
+    return sendTelegramAlert({
+      userId: params.userId,
+      chatId: params.chatId,
+      htmlMessage: params.caption,
+      inlineKeyboard: params.inlineKeyboard,
+    });
+  }
+
+  const payload: Record<string, unknown> = {
+    chat_id: params.chatId,
+    photo: params.photoUrl,
+    caption: params.caption,
+    parse_mode: 'HTML',
+  };
+  if (params.inlineKeyboard?.length) {
+    payload.reply_markup = { inline_keyboard: params.inlineKeyboard };
+  }
+
+  const result = await callTelegramApi(token, 'sendPhoto', payload, params.userId);
+  if (!result.ok && result.status === 400) {
+    // Fallback to plain sendMessage if Telegram rejects the remote image URL
+    return sendTelegramAlert({
+      userId: params.userId,
+      chatId: params.chatId,
+      htmlMessage: params.caption,
+      inlineKeyboard: params.inlineKeyboard,
+    });
+  }
+
+  return result.ok
+    ? { ok: true }
+    : { ok: false, error: `Telegram ${result.status ?? 0}: ${result.description ?? ''}` };
+}
+
+export async function answerCallbackQuery(callbackQueryId: string, text?: string): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return;
+  await callTelegramApi(token, 'answerCallbackQuery', {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
+  });
+}
+
+export async function editTelegramMessage(params: {
+  chatId: string;
+  messageId: number;
+  isPhoto: boolean;
+  htmlText: string;
+}): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return;
+
+  const method = params.isPhoto ? 'editMessageCaption' : 'editMessageText';
+  const payload: Record<string, unknown> = {
+    chat_id: params.chatId,
+    message_id: params.messageId,
+    parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: [] },
+    ...(params.isPhoto ? { caption: params.htmlText } : { text: params.htmlText }),
+  };
+
+  await callTelegramApi(token, method, payload);
 }

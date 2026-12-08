@@ -30,21 +30,19 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    npm run dev
    ```
 
-## Scheduling & Telegram Setup (Vercel + GitHub Actions)
+## Scheduling & Telegram Setup (Vercel + External Scheduler)
 
 1. Add all variables from `.env.example` in **Vercel -> Project Settings -> Environment Variables**.
-2. In **GitHub Repo Settings -> Secrets and variables -> Actions**, add:
-   - `APP_URL`: `https://your-app.vercel.app`
-   - `CRON_SECRET`: same value as Vercel's `CRON_SECRET`
-   *(GitHub Actions runs `.github/workflows/check-alerts.yml` every 30 minutes; `vercel.json` runs a daily backup cron at `06:00 UTC`.)*
-3. After deploying to Vercel, register the Telegram webhook once:
+2. Register the Telegram webhook once after deploying:
    ```bash
    npm run telegram:set-webhook
    ```
+3. Set up two external cron jobs (e.g. **cron-job.org**) with header `Authorization: Bearer <CRON_SECRET>`:
+   - **Episodes & Release-Day Job** (every 30 minutes, `*/30 * * * *`):
+     `POST https://<your-app-domain>/api/cron/check?job=episodes`
+     *(DB-first: only queries AniList for anime whose `next_airing_at` has passed.)*
+   - **Daily Sync & Upcoming Date Job** (once daily, e.g. `0 6 * * *`):
+     `POST https://<your-app-domain>/api/cron/check?job=daily`
+     *(Refreshes `next_airing_at`, `FINISHED` status, and upcoming release dates.)*
 
-## Alerts (Paused)
-
-In-app alerts and Telegram notifications are currently hidden/paused in the UI (the backend tables, `/api/cron/check`, and `src/lib/notifications/` remain in the repo). To re-enable them:
-1. Restore the `schedule` trigger in `.github/workflows/check-alerts.yml` (and optionally add `crons` back to `vercel.json`).
-2. Restore the `/alerts` route and navigation link in `src/components/layout/AppShell.tsx`, plus the Telegram card in `src/components/settings/SettingsClient.tsx`, and set `NEXT_PUBLIC_ALERTS_ENABLED=true`.
-3. Set `CRON_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` in `.env.local` and Vercel.
+*(Manual trigger workflow `.github/workflows/check-alerts.yml` also remains available via `workflow_dispatch`.)*

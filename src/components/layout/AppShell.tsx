@@ -7,7 +7,6 @@ import {
   Bookmark,
   CalendarDays,
   Compass,
-  Heart,
   Home,
   ListChecks,
   LogOut,
@@ -26,7 +25,6 @@ const RAIL_ITEMS = [
   { href: '/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/news', label: 'News', icon: Newspaper },
   { href: '/library', label: 'Library', icon: Bookmark },
-  { href: '/wishlist', label: 'Wishlist', icon: Heart },
   { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -41,7 +39,6 @@ const MOBILE_DOCK = [
 
 const YOU_SHEET_ITEMS = [
   { href: '/news', label: 'News', icon: Newspaper },
-  { href: '/wishlist', label: 'Wishlist', icon: Heart },
   { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -84,7 +81,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const isYouActive =
     pathname.startsWith('/news') ||
-    pathname.startsWith('/wishlist') ||
     pathname.startsWith('/lists') ||
     pathname.startsWith('/profile') ||
     pathname.startsWith('/settings');

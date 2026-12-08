@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Heart, CalendarDays, Radio, Star } from 'lucide-react';
+import { CalendarDays, Radio, Star } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
@@ -91,7 +91,7 @@ export function CalendarClient({
   initialDay: ScheduleDay;
   initialEntries: AiringScheduleEntry[];
 }) {
-  const { user, entries, wishlist, profileTimezone, toggleWishlist, openSignInPrompt } = useLibrary();
+  const { user, entries, profileTimezone, openSignInPrompt } = useLibrary();
 
   const browserTz = useMemo(() => {
     try {
@@ -136,12 +136,12 @@ export function CalendarClient({
   const followedDays = useMemo(() => {
     const set = new Set<ScheduleDay>();
     for (const item of initialEntries) {
-      if (!entries.has(item.media.id) && !wishlist.has(item.media.id)) continue;
+      if (!entries.has(item.media.id)) continue;
       const converted = formatAiringLocal(item.airingAt, userTz);
       if (converted) set.add(converted.dayKey);
     }
     return set;
-  }, [initialEntries, entries, wishlist, userTz]);
+  }, [initialEntries, entries, userTz]);
 
   // Nearest upcoming airing show banner ("Up next in x min")
   const upNext = useMemo(() => {
@@ -165,10 +165,8 @@ export function CalendarClient({
 
   const filtered = useMemo(() => {
     if (!followingOnly) return initialEntries;
-    return initialEntries.filter(
-      (item) => entries.has(item.media.id) || wishlist.has(item.media.id),
-    );
-  }, [initialEntries, followingOnly, entries, wishlist]);
+    return initialEntries.filter((item) => entries.has(item.media.id));
+  }, [initialEntries, followingOnly, entries]);
 
   const { grouped, unknownTime } = useMemo(() => {
     const buckets: Record<TimeBucket, Array<{ anime: Anime; episode: number; localTime: string; sortKey: number }>> = {
@@ -220,8 +218,7 @@ export function CalendarClient({
   const renderEntryCard = (anime: Anime, episode: number, timeLabel: string) => {
     const title = getAnimeTitle(anime);
     const poster = getPosterUrl(anime);
-    const isFollowed = entries.has(anime.id) || wishlist.has(anime.id);
-    const inWish = wishlist.has(anime.id);
+    const isFollowed = entries.has(anime.id);
 
     return (
       <div
@@ -269,31 +266,6 @@ export function CalendarClient({
 
         <div className="flex items-center justify-end gap-2">
           <AddToListMenu anilistId={anime.id} variant="secondary" />
-          <button
-            type="button"
-            aria-label={inWish ? `Remove ${title} from wishlist` : `Add ${title} to wishlist`}
-            onClick={() =>
-              void toggleWishlist(anime.id, {
-                mal_id: anime.malId ?? null,
-                title,
-                image_url: poster || null,
-                format: anime.format ?? null,
-                episodes_total: anime.episodes ?? null,
-                duration_minutes: anime.duration ?? null,
-                score: anime.score ?? null,
-                genres: anime.genres ?? [],
-                airing_status: anime.status ?? null,
-              })
-            }
-            className={cn(
-              'flex min-h-11 min-w-11 items-center justify-center rounded-[11px] border cursor-pointer transition-colors',
-              inWish
-                ? 'border-accent/60 bg-accent-tint text-accent'
-                : 'border-border bg-elevated text-muted hover:text-text',
-            )}
-          >
-            <Heart className={cn('h-4 w-4', inWish && 'fill-current')} aria-hidden="true" />
-          </button>
         </div>
       </div>
     );
