@@ -48,8 +48,13 @@ export function SearchBar({
   const [modalOpen, setModalOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [noCorrect, setNoCorrect] = useState(false);
 
-  const { results, loading, error, hasSearched } = useAnimeSearch(query, modalOpen);
+  const { results, correctedQuery, loading, error, hasSearched } = useAnimeSearch(
+    query,
+    modalOpen,
+    noCorrect,
+  );
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -186,7 +191,7 @@ export function SearchBar({
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate">{placeholder}</span>
         </span>
-        <kbd className="hidden shrink-0 items-center rounded-md border border-border bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-label sm:inline-flex">
+        <kbd className="hidden shrink-0 items-center rounded-md border border-border bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-muted sm:inline-flex">
           Ctrl K
         </kbd>
       </button>
@@ -215,7 +220,10 @@ export function SearchBar({
                 aria-controls="command-search-listbox"
                 aria-autocomplete="list"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setNoCorrect(false);
+                }}
                 onKeyDown={handleInputKeyDown}
                 placeholder="Search any released anime or jump to a page..."
                 aria-label="Search anime or jump to a page"
@@ -259,6 +267,21 @@ export function SearchBar({
                 </div>
               ) : (
                 <div className="space-y-1">
+                  {correctedQuery && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-elevated/70 px-3 py-2 text-xs text-muted">
+                      <span>
+                        Showing results for{' '}
+                        <strong className="font-semibold text-text">{correctedQuery}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNoCorrect(true)}
+                        className="font-medium text-accent hover:underline cursor-pointer"
+                      >
+                        Search instead for &ldquo;{trimmed}&rdquo;
+                      </button>
+                    </div>
+                  )}
                   {paletteItems.map((item, idx) => {
                     const isSelected = idx === activeIndex;
                     if (item.kind === 'page') {
@@ -283,7 +306,7 @@ export function SearchBar({
                             <p className="truncate text-sm font-medium text-text">{item.label}</p>
                             <p className="truncate text-xs text-muted">{item.subtitle}</p>
                           </div>
-                          <span className="text-[11px] text-label">Page</span>
+                          <span className="text-[11px] text-muted">Page</span>
                         </button>
                       );
                     }

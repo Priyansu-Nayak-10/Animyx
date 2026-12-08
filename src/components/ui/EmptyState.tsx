@@ -8,6 +8,8 @@ interface EmptyStateProps {
   actionLabel?: string;
   actionHref?: string;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  secondaryActionHref?: string;
 }
 
 export function EmptyState({
@@ -17,6 +19,8 @@ export function EmptyState({
   actionLabel,
   actionHref,
   onAction,
+  secondaryActionLabel,
+  secondaryActionHref,
 }: EmptyStateProps) {
   return (
     <div className="flex min-h-[36vh] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface p-8 text-center">
@@ -25,23 +29,33 @@ export function EmptyState({
       </div>
       <h2 className="font-heading text-lg font-semibold text-text">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-muted">{message}</p>
-      {actionLabel && actionHref && (
-        <Link
-          href={actionHref}
-          className="accent-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95"
-        >
-          {actionLabel}
-        </Link>
-      )}
-      {actionLabel && !actionHref && onAction && (
-        <button
-          type="button"
-          onClick={onAction}
-          className="accent-gradient mt-5 inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer"
-        >
-          {actionLabel}
-        </button>
-      )}
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        {actionLabel && actionHref && (
+          <Link
+            href={actionHref}
+            className="accent-gradient inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95"
+          >
+            {actionLabel}
+          </Link>
+        )}
+        {actionLabel && !actionHref && onAction && (
+          <button
+            type="button"
+            onClick={onAction}
+            className="accent-gradient inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer"
+          >
+            {actionLabel}
+          </button>
+        )}
+        {secondaryActionLabel && secondaryActionHref && (
+          <Link
+            href={secondaryActionHref}
+            className="inline-flex min-h-11 items-center rounded-xl border border-border bg-elevated px-5 text-sm font-semibold text-text transition-colors hover:border-accent/50"
+          >
+            {secondaryActionLabel}
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

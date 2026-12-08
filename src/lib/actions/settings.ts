@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAnimeByMalIds } from '@/lib/anilist/client';
+import { buildExportCsv } from './exportUtils';
 import { animeToSnapshot } from './snapshot';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 
@@ -217,24 +218,32 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
     };
   }
 
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines: string[] = ['section,anilist_id,title,status_or_list,progress,rating'];
-
-  for (const r of libRes.data ?? []) {
-    lines.push(['library', r.anilist_id, esc(r.title), r.status, r.progress, r.rating ?? ''].join(','));
-  }
-  for (const f of followsRes.data ?? []) {
-    lines.push(['release_follow', f.anilist_id, esc(f.title), f.start_date ?? 'TBA', '', ''].join(','));
-  }
-  const listNameMap = new Map((listsRes.data ?? []).map((l) => [l.id as string, l.name as string]));
-  for (const li of listItemsRes.data ?? []) {
-    lines.push(['list', li.anilist_id, esc(li.title), esc(listNameMap.get(li.list_id) ?? li.list_id), '', ''].join(','));
-  }
-
   return {
     filename: `animyx-export-${dateStr}.csv`,
     mime: 'text/csv',
-    content: lines.join('\n'),
+    content: buildExportCsv({
+      library: (libRes.data ?? []) as Array<{
+        anilist_id: number;
+        mal_id?: number | null;
+        title?: string | null;
+        status: string;
+        progress: number;
+        rating?: number | null;
+      }>,
+      releaseFollows: (followsRes.data ?? []) as Array<{
+        anilist_id: number;
+        mal_id?: number | null;
+        title?: string | null;
+        start_date?: string | null;
+      }>,
+      lists: (listsRes.data ?? []) as Array<{ id: string; name: string }>,
+      listItems: (listItemsRes.data ?? []) as Array<{
+        list_id: string;
+        anilist_id: number;
+        mal_id?: number | null;
+        title?: string | null;
+      }>,
+    }),
   };
 }
 

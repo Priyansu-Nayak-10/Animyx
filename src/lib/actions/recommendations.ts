@@ -1,8 +1,39 @@
 'use server';
 
+import { unstable_cache } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { searchAnime } from '@/lib/anilist/client';
+import { getBatchAnimeRecommendations, searchAnime } from '@/lib/anilist/client';
 import type { Anime } from '@/lib/anilist/types';
+
+export async function getHomeRecommendationsAction(
+  completedIds: number[],
+  excludeIds: number[] = [],
+): Promise<{ data: Anime[]; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { data: [] };
+
+  const top10 = completedIds
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .slice(0, 10);
+  if (top10.length < 3) return { data: [] };
+
+  try {
+    const getCachedForUser = unstable_cache(
+      async () => getBatchAnimeRecommendations(top10),
+      ['home-recommendations', user.id, ...top10.map(String)],
+      { revalidate: 3600 },
+    );
+    const allRecs = await getCachedForUser();
+    const excludeSet = new Set(excludeIds);
+    const filtered = allRecs.filter((a) => !excludeSet.has(a.id)).slice(0, 6);
+    return { data: filtered };
+  } catch {
+    return { data: [], error: 'Failed to load recommendations' };
+  }
+}
 
 /**
  * Returns upcoming (NOT_YET_RELEASED) anime tailored to the user's top genres,

@@ -1,8 +1,30 @@
+import { User } from 'lucide-react';
 import { getProfileDashboardAction } from '@/lib/actions/profile';
 import { ProfileClient } from '@/components/profile/ProfileClient';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 export default async function ProfilePage() {
   const res = await getProfileDashboardAction();
+
+  if (res.error === 'Not authenticated') {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-text">Profile</h1>
+          <p className="text-sm text-muted">Your anime stats, persona, and watch history.</p>
+        </div>
+        <EmptyState
+          icon={User}
+          title="Sign in to view your profile"
+          message="See your watch time, XP level, top genres, and personalized recommendations."
+          actionLabel="Sign in"
+          actionHref="/login?next=/profile"
+          secondaryActionLabel="Create account"
+          secondaryActionHref="/signup"
+        />
+      </div>
+    );
+  }
 
   if (res.error || !res.data) {
     return (

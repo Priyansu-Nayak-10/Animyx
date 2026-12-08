@@ -7,6 +7,15 @@ import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryPro
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
+import {
+  Button,
+  Card,
+  IconButton,
+  Input,
+  SegmentedControl,
+  Select,
+  StatCard,
+} from '@/components/ui/primitives';
 import { LibraryRowCard } from '@/components/tracking/LibraryRowCard';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { cn } from '@/lib/utils';
@@ -115,8 +124,8 @@ function LibraryContent() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#F2F2F7]">Library</h1>
-          <p className="text-sm text-[#9A9AB0]">Track episodes, ratings, and personal notes.</p>
+          <h1 className="font-heading text-2xl font-bold text-text">Library</h1>
+          <p className="text-sm text-muted">Track episodes, ratings, and personal notes.</p>
         </div>
         <EmptyState
           icon={Bookmark}
@@ -124,6 +133,8 @@ function LibraryContent() {
           message="Your tracked anime, episode progress, and ratings are saved to your account."
           actionLabel="Sign in"
           actionHref="/login?next=/library"
+          secondaryActionLabel="Create account"
+          secondaryActionHref="/signup"
         />
       </div>
     );
@@ -134,56 +145,27 @@ function LibraryContent() {
       {/* Header + View Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#F2F2F7]">Library</h1>
-          <p className="text-sm text-[#9A9AB0]">Track episodes, ratings, and personal notes.</p>
+          <h1 className="font-heading text-2xl font-bold text-text">Library</h1>
+          <p className="text-sm text-muted">Track episodes, ratings, and personal notes.</p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-[#2A2A38] bg-[#14141C] p-1">
-          <button
-            type="button"
-            aria-label="List view"
-            aria-pressed={view === 'list'}
-            onClick={() => toggleView('list')}
-            className={cn(
-              'flex min-h-10 min-w-10 items-center justify-center rounded-lg cursor-pointer',
-              view === 'list' ? 'bg-[#1C1C27] text-[#A78BFA]' : 'text-[#9A9AB0]',
-            )}
-          >
-            <List className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Grid view"
-            aria-pressed={view === 'grid'}
-            onClick={() => toggleView('grid')}
-            className={cn(
-              'flex min-h-10 min-w-10 items-center justify-center rounded-lg cursor-pointer',
-              view === 'grid' ? 'bg-[#1C1C27] text-[#A78BFA]' : 'text-[#9A9AB0]',
-            )}
-          >
-            <LayoutGrid className="h-4 w-4" />
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Library view mode"
+          value={view}
+          onChange={toggleView}
+          options={[
+            { value: 'list', label: 'List', icon: <List className="h-4 w-4" aria-hidden="true" /> },
+            { value: 'grid', label: 'Grid', icon: <LayoutGrid className="h-4 w-4" aria-hidden="true" /> },
+          ]}
+        />
       </div>
 
       {/* Stats Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">Total anime</p>
-          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{allEntries.length}</p>
-        </div>
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">Episodes</p>
-          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{totalEpisodesWatched}</p>
-        </div>
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">Mean score</p>
-          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{meanScore ?? '—'}</p>
-        </div>
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">Time watched</p>
-          <p className="mt-1 font-heading text-xl font-bold text-text tabular-nums">{timeWatchedLabel}</p>
-        </div>
+        <StatCard label="Total anime" value={allEntries.length} />
+        <StatCard label="Episodes" value={totalEpisodesWatched} />
+        <StatCard label="Mean score" value={meanScore ?? '—'} />
+        <StatCard label="Time watched" value={timeWatchedLabel} />
       </div>
 
       {/* 4 Status Tabs with Colored Dots & Live Counts */}
@@ -198,10 +180,10 @@ function LibraryContent() {
               aria-selected={active}
               onClick={() => router.replace(`/library?tab=${tab.value}`, { scroll: false })}
               className={cn(
-                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors cursor-pointer tabular-nums',
+                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer tabular-nums',
                 active
                   ? 'accent-gradient border-transparent text-white shadow-md'
-                  : 'border-[#2A2A38] bg-[#14141C] text-[#9A9AB0] hover:text-[#F2F2F7]',
+                  : 'border-border bg-card text-muted hover:text-text',
               )}
             >
               <span className={cn('h-2 w-2 rounded-full', active ? 'bg-white' : STATUS_DOT[tab.value])} />
@@ -213,43 +195,41 @@ function LibraryContent() {
       </div>
 
       {/* Toolbar */}
-      <div className="grid gap-3 rounded-2xl border border-[#2A2A38] bg-[#14141C] p-3 sm:grid-cols-3">
+      <Card className="grid gap-3 p-3 sm:grid-cols-3">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#9A9AB0]" aria-hidden="true" />
-          <input
+          <Search className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-muted" aria-hidden="true" />
+          <Input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search your library..."
             aria-label="Search within library"
-            className="h-11 w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] pr-3 pl-10 text-xs text-[#F2F2F7] placeholder:text-[#9A9AB0]"
+            className="pl-10 text-xs"
           />
         </div>
 
-        <select
+        <Select
           aria-label="Sort library"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as SortKey)}
-          className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-3 text-xs text-[#F2F2F7]"
         >
           <option value="updated">Sort: Recently updated</option>
           <option value="title">Sort: Title</option>
           <option value="rating">Sort: Rating</option>
           <option value="progress">Sort: Progress</option>
-        </select>
+        </Select>
 
-        <select
+        <Select
           aria-label="Filter by tag"
           value={tagFilter}
           onChange={(e) => setTagFilter(e.target.value)}
-          className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-3 text-xs text-[#F2F2F7]"
         >
           <option value="">All tags</option>
           {allTags.map((t) => (
             <option key={t} value={t}>#{t}</option>
           ))}
-        </select>
-      </div>
+        </Select>
+      </Card>
 
       {/* Entries */}
       {filtered.length === 0 ? (
@@ -307,40 +287,30 @@ function LibraryContent() {
           aria-modal="true"
           aria-label="Confirm remove anime"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#2A2A38] bg-[#1C1C27] p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl">
             <div className="mb-3 flex items-start justify-between">
-              <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">Remove from library?</h2>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setRemovingEntry(null)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#9A9AB0] hover:bg-white/5"
-              >
+              <h2 className="font-heading text-lg font-semibold text-text">Remove from library?</h2>
+              <IconButton variant="subtle" aria-label="Close" onClick={() => setRemovingEntry(null)}>
                 <X className="h-4 w-4" />
-              </button>
+              </IconButton>
             </div>
-            <p className="text-sm text-[#9A9AB0]">
-              Remove <span className="font-medium text-[#F2F2F7]">{removingEntry.title || `Anime #${removingEntry.anilist_id}`}</span> from your library?
+            <p className="text-sm text-muted">
+              Remove <span className="font-medium text-text">{removingEntry.title || `Anime #${removingEntry.anilist_id}`}</span> from your library?
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRemovingEntry(null)}
-                className="min-h-11 rounded-xl border border-[#2A2A38] bg-[#14141C] px-4 text-sm text-[#9A9AB0] cursor-pointer"
-              >
+              <Button variant="ghost" onClick={() => setRemovingEntry(null)}>
                 Cancel
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="danger-solid"
                 onClick={() => {
                   const id = removingEntry.anilist_id;
                   setRemovingEntry(null);
                   void removeLibraryEntry(id);
                 }}
-                className="min-h-11 rounded-xl bg-[#F87171] px-4 text-sm font-semibold text-[#0B0B10] cursor-pointer"
               >
                 Remove
-              </button>
+              </Button>
             </div>
           </div>
         </div>

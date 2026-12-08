@@ -27,6 +27,7 @@ import {
   updateTimezoneAction,
 } from '@/lib/actions/settings';
 import { TelegramCard, type TelegramLinkState } from './TelegramCard';
+import { Button, Card, IconButton, Input, Label, Select } from '@/components/ui/primitives';
 
 export interface SettingsInitialData {
   email: string;
@@ -413,7 +414,7 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
         {/* Left Column: Account + Timezone */}
         <div className="space-y-6">
           {/* 1. Account */}
-          <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <Card className="p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <User className="h-5 w-5 text-accent" />
           <h2 className="font-heading text-lg font-semibold text-text">Account</h2>
@@ -421,39 +422,31 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
 
         <form onSubmit={handleSaveUsername} className="mt-4 space-y-4">
           <div>
-            <label htmlFor="settings-email" className="block text-xs font-medium text-muted">
-              Email
-            </label>
-            <input
+            <Label htmlFor="settings-email">Email</Label>
+            <Input
               id="settings-email"
               type="email"
               value={initialData.email}
               readOnly
-              className="mt-1.5 w-full min-h-11 rounded-xl border border-border bg-bg/70 px-3.5 text-sm text-muted focus:outline-none"
+              className="mt-1.5 text-muted"
             />
           </div>
 
           <div>
-            <label htmlFor="settings-username" className="block text-xs font-medium text-muted">
-              Username
-            </label>
+            <Label htmlFor="settings-username">Username</Label>
             <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
-              <input
+              <Input
                 id="settings-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 maxLength={32}
                 placeholder="Your display name"
-                className="min-h-11 flex-1 rounded-xl border border-border bg-elevated px-3.5 text-sm text-text placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                className="flex-1"
               />
-              <button
-                type="submit"
-                disabled={savingUsername}
-                className="accent-gradient inline-flex min-h-11 items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
-              >
+              <Button type="submit" disabled={savingUsername}>
                 {savingUsername ? 'Saving...' : 'Save username'}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
@@ -464,35 +457,31 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
             <span>Change password</span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
+            <Input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="New password (min 6 chars)"
+              aria-label="New password"
               autoComplete="new-password"
-              className="min-h-11 rounded-xl border border-border bg-elevated px-3.5 text-sm text-text placeholder:text-muted/60 focus:border-accent focus:outline-none"
             />
-            <input
+            <Input
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Confirm new password"
+              aria-label="Confirm new password"
               autoComplete="new-password"
-              className="min-h-11 rounded-xl border border-border bg-elevated px-3.5 text-sm text-text placeholder:text-muted/60 focus:border-accent focus:outline-none"
             />
           </div>
-          <button
-            type="submit"
-            disabled={savingPassword || !newPassword}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-elevated px-4 text-sm font-medium text-text transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-50"
-          >
+          <Button type="submit" variant="ghost" disabled={savingPassword || !newPassword}>
             {savingPassword ? 'Updating...' : 'Update password'}
-          </button>
+          </Button>
         </form>
-      </section>
+      </Card>
 
       {/* 2. Timezone */}
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <Card className="p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <Globe className="h-5 w-5 text-accent" />
           <div>
@@ -506,38 +495,35 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
         <form onSubmit={handleSaveTimezone} className="mt-4 space-y-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
+            <Input
               type="text"
               value={tzQuery}
               onChange={(e) => setTzQuery(e.target.value)}
               placeholder="Search IANA timezone (e.g. America/New_York, Asia/Tokyo)"
-              className="min-h-11 w-full rounded-xl border border-border bg-elevated pl-10 pr-3.5 text-sm text-text placeholder:text-muted/60 focus:border-accent focus:outline-none"
+              aria-label="Search timezone"
+              className="pl-10"
             />
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row">
-            <select
+            <Select
               aria-label="Select timezone"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="min-h-11 flex-1 rounded-xl border border-border bg-elevated px-3.5 text-sm text-text focus:border-accent focus:outline-none"
+              className="flex-1 text-sm"
             >
               {filteredTimezones.map((tz) => (
                 <option key={tz} value={tz}>
                   {tz}
                 </option>
               ))}
-            </select>
-            <button
-              type="submit"
-              disabled={savingTz}
-              className="accent-gradient inline-flex min-h-11 items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
-            >
+            </Select>
+            <Button type="submit" disabled={savingTz}>
               {savingTz ? 'Saving...' : 'Save timezone'}
-            </button>
+            </Button>
           </div>
         </form>
-      </section>
+      </Card>
         </div>
 
         {/* Right Column: Telegram + Import + Export + Danger Zone */}
@@ -658,7 +644,7 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
       </section>
 
       {/* 5. Export */}
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <Card className="p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <Download className="h-5 w-5 text-accent" />
           <div>
@@ -670,29 +656,27 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
         </div>
 
         <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={() => handleExport('json')}
             disabled={exportingFormat !== null}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-elevated px-4 py-2 text-sm font-medium text-text transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-50"
           >
             <Download className="h-4 w-4" />
             {exportingFormat === 'json' ? 'Exporting JSON...' : 'Export JSON'}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
             onClick={() => handleExport('csv')}
             disabled={exportingFormat !== null}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-elevated px-4 py-2 text-sm font-medium text-text transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-50"
           >
             <Download className="h-4 w-4" />
             {exportingFormat === 'csv' ? 'Exporting CSV...' : 'Export CSV'}
-          </button>
+          </Button>
         </div>
-      </section>
+      </Card>
 
       {/* 6. Danger zone */}
-      <section className="rounded-2xl border border-status-dropped/35 bg-surface p-5 sm:p-6">
+      <Card className="border-status-dropped/35 p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <AlertTriangle className="h-5 w-5 text-status-dropped" />
           <div>
@@ -704,30 +688,29 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
         </div>
 
         <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            type="button"
+          <Button
+            variant="danger"
             onClick={() => {
               setConfirmInput('');
               setDangerModal('data');
             }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-status-dropped/40 bg-status-dropped/10 px-4 py-2 text-sm font-medium text-status-dropped transition-colors hover:bg-status-dropped/20"
           >
             <Trash2 className="h-4 w-4" />
             Delete my data
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="danger-solid"
             onClick={() => {
               setConfirmInput('');
               setDangerModal('account');
             }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-status-dropped px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            className="text-white"
           >
             <Trash2 className="h-4 w-4" />
             Delete account
-          </button>
+          </Button>
         </div>
-      </section>
+      </Card>
         </div>
       </div>
 
@@ -747,14 +730,9 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
                   {dangerModal === 'data' ? 'Delete all tracking data?' : 'Delete your account?'}
                 </h3>
               </div>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={() => setDangerModal(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-text"
-              >
+              <IconButton variant="subtle" aria-label="Close modal" onClick={() => setDangerModal(null)}>
                 <X className="h-4 w-4" />
-              </button>
+              </IconButton>
             </div>
 
             <p className="mt-3 text-sm text-muted">
@@ -764,36 +742,31 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
             </p>
 
             <div className="mt-4">
-              <label htmlFor="danger-confirm-input" className="block text-xs font-medium text-muted">
+              <Label htmlFor="danger-confirm-input">
                 Type <span className="font-semibold text-text">DELETE</span> to confirm
-              </label>
-              <input
+              </Label>
+              <Input
                 id="danger-confirm-input"
                 type="text"
                 value={confirmInput}
                 onChange={(e) => setConfirmInput(e.target.value)}
                 placeholder="DELETE"
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-elevated px-3.5 text-sm text-text focus:border-status-dropped focus:outline-none"
+                className="mt-1.5"
               />
             </div>
 
             <div className="mt-5 flex justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setDangerModal(null)}
-                disabled={dangerBusy}
-                className="inline-flex min-h-11 items-center rounded-xl border border-border bg-elevated px-4 text-sm font-medium text-text hover:bg-elevated/80"
-              >
+              <Button variant="ghost" onClick={() => setDangerModal(null)} disabled={dangerBusy}>
                 Cancel
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="danger-solid"
                 onClick={handleConfirmDanger}
                 disabled={dangerBusy || confirmInput.trim() !== 'DELETE'}
-                className="inline-flex min-h-11 items-center rounded-xl bg-status-dropped px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="text-white"
               >
                 {dangerBusy ? 'Deleting...' : 'Confirm delete'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -2,42 +2,60 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Anime } from '@/lib/anilist/types';
-import { getProfileDashboardAction } from '@/lib/actions/profile';
+import { getHomeRecommendationsAction } from '@/lib/actions/recommendations';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionHeader } from './SectionHeader';
 
 export function HomeRecommended() {
   const { user, entries } = useLibrary();
   const [recs, setRecs] = useState<Anime[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const completedCount = useMemo(() => {
-    let count = 0;
-    for (const e of entries.values()) {
-      if (e.status === 'completed') count += 1;
-    }
-    return count;
+  const { completedIds, libraryIds } = useMemo(() => {
+    const completed = Array.from(entries.values())
+      .filter((e) => e.status === 'completed')
+      .sort((a, b) =>
+        (b.completed_at ?? b.updated_at).localeCompare(a.completed_at ?? a.updated_at),
+      )
+      .slice(0, 10)
+      .map((e) => e.anilist_id);
+
+    const allIds = Array.from(entries.keys());
+    return { completedIds: completed, libraryIds: allIds };
   }, [entries]);
 
-  const eligible = Boolean(user && completedCount >= 3);
+  const eligible = Boolean(user && completedIds.length >= 3);
 
   useEffect(() => {
     if (!eligible) {
       setRecs([]);
+      setLoading(false);
       return;
     }
     let cancelled = false;
-    void getProfileDashboardAction().then((res) => {
-      if (!cancelled && res.data?.recommendations) {
-        setRecs(res.data.recommendations.slice(0, 6));
-      }
-    });
+    setLoading(true);
+    void getHomeRecommendationsAction(completedIds, libraryIds)
+      .then((res) => {
+        if (!cancelled) {
+          setRecs(res.error ? [] : (res.data ?? []).slice(0, 6));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRecs([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [eligible]);
+  }, [eligible, completedIds, libraryIds]);
 
-  if (!eligible || recs.length === 0) return null;
+  if (!eligible) return null;
+  if (loading) return <AnimeRowSkeleton count={6} />;
+  if (recs.length === 0) return null;
 
   return (
     <section className="space-y-4">

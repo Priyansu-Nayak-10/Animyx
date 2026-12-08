@@ -353,7 +353,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                 <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                   {infoItems.map((item) => (
                     <div key={item.label} className="space-y-0.5">
-                      <dt className="text-[11px] font-medium text-label">{item.label}</dt>
+                      <dt className="text-[11px] font-medium text-muted">{item.label}</dt>
                       <dd className="text-xs font-semibold text-text">{item.value}</dd>
                     </div>
                   ))}

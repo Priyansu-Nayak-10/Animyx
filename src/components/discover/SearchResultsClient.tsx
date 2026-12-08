@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import type { AniListPageInfo, Anime } from '@/lib/anilist/types';
@@ -14,6 +15,7 @@ interface SearchResultsClientProps {
   initialPagination: AniListPageInfo;
   genres: string[];
   initialValues: DiscoverFilterValues;
+  correctedQuery?: string;
 }
 
 export function SearchResultsClient({
@@ -21,6 +23,7 @@ export function SearchResultsClient({
   initialPagination,
   genres,
   initialValues,
+  correctedQuery,
 }: SearchResultsClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -36,6 +39,7 @@ export function SearchResultsClient({
     const trimmed = queryText.trim();
     if (trimmed) next.set('q', trimmed);
     else next.delete('q');
+    next.delete('no_correct');
     next.set('page', '1');
     pushSearchUrl(next);
   };
@@ -63,11 +67,29 @@ export function SearchResultsClient({
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">
-          {initialValues.q ? `Search results for “${initialValues.q}”` : 'Search anime'}
+          {correctedQuery
+            ? `Showing results for “${correctedQuery}”`
+            : initialValues.q
+              ? `Search results for “${initialValues.q}”`
+              : 'Search anime'}
         </h1>
-        <p className="text-sm text-muted">
-          Searching all released anime on AniList ({initialPagination.total.toLocaleString()} matches).
-        </p>
+        {correctedQuery && initialValues.q ? (
+          <p className="text-sm text-muted">
+            Search instead for{' '}
+            <Link
+              href={`/search?q=${encodeURIComponent(initialValues.q)}&no_correct=1`}
+              className="font-medium text-accent hover:underline"
+            >
+              &ldquo;{initialValues.q}&rdquo;
+            </Link>
+            {' · '}
+            {initialPagination.total.toLocaleString()} matches
+          </p>
+        ) : (
+          <p className="text-sm text-muted">
+            Searching all released anime on AniList ({initialPagination.total.toLocaleString()} matches).
+          </p>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-2.5 sm:flex-row">

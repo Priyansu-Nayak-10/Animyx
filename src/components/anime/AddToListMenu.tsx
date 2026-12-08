@@ -28,8 +28,8 @@ export function AddToListMenu({ anilistId, variant = 'primary' }: AddToListMenuP
         className={cn(
           'inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all cursor-pointer',
           variant === 'primary'
-            ? 'accent-gradient text-white shadow-lg shadow-[#7C3AED]/25 hover:opacity-95'
-            : 'border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50',
+            ? 'accent-gradient text-white shadow-lg shadow-accent-from/25 hover:opacity-95'
+            : 'border border-border bg-elevated text-text hover:border-accent/50',
         )}
       >
         {current ? <Check className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
@@ -43,7 +43,7 @@ export function AddToListMenu({ anilistId, variant = 'primary' }: AddToListMenuP
           <div
             role="listbox"
             aria-label="Choose library status"
-            className="absolute left-0 z-40 mt-2 w-52 rounded-2xl border border-[#2A2A38] bg-[#1C1C27] p-1.5 shadow-2xl"
+            className="absolute left-0 z-40 mt-2 w-52 rounded-2xl border border-border bg-elevated p-1.5 shadow-2xl"
           >
             {LIBRARY_STATUSES.map((item) => {
               const selected = current?.status === item.value;
@@ -59,7 +59,7 @@ export function AddToListMenu({ anilistId, variant = 'primary' }: AddToListMenuP
                   }}
                   className={cn(
                     'flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left text-sm transition-colors cursor-pointer',
-                    selected ? 'bg-[#7C3AED]/20 text-[#A78BFA]' : 'text-[#F2F2F7] hover:bg-white/5',
+                    selected ? 'bg-accent-from/20 text-accent' : 'text-text hover:bg-white/5',
                   )}
                 >
                   <span>{item.label}</span>
@@ -74,7 +74,7 @@ export function AddToListMenu({ anilistId, variant = 'primary' }: AddToListMenuP
                   setOpen(false);
                   void removeLibraryEntry(anilistId);
                 }}
-                className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl border-t border-[#2A2A38] px-3 pt-1 text-left text-sm text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
+                className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl border-t border-border px-3 pt-1 text-left text-sm text-status-dropped hover:bg-status-dropped/10 cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Remove</span>

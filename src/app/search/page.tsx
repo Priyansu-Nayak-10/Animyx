@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { getAnimeGenres, searchReleasedAnime } from '@/lib/anilist/client';
+import { getAnimeGenres } from '@/lib/anilist/client';
+import { searchReleasedAnimeWithCorrection } from '@/lib/anilist/searchTypo';
 import { SearchResultsClient } from '@/components/discover/SearchResultsClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -30,13 +31,16 @@ async function SearchResultsSection({
   };
 
   const [searchRes, genresRes] = await Promise.allSettled([
-    searchReleasedAnime({
-      ...initialValues,
-      order_by: initialValues.order_by || undefined,
-      sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
-      page,
-      limit: 21,
-    }),
+    searchReleasedAnimeWithCorrection(
+      {
+        ...initialValues,
+        order_by: initialValues.order_by || undefined,
+        sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
+        page,
+        limit: 21,
+      },
+      readParam(sp.no_correct) !== '1',
+    ),
     getAnimeGenres(),
   ]);
 
@@ -57,6 +61,7 @@ async function SearchResultsSection({
       initialPagination={searchRes.value.pagination}
       genres={genres}
       initialValues={initialValues}
+      correctedQuery={searchRes.value.corrected ? searchRes.value.correctedQuery : undefined}
     />
   );
 }

@@ -1,4 +1,11 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, LabelHTMLAttributes, ReactNode } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  LabelHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react';
 import { cn } from '@/lib/utils';
 
 export function Card({
@@ -16,7 +23,7 @@ export function Card({
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'ghost' | 'danger' | 'danger-solid';
 }
 
 export function Button({
@@ -29,16 +36,92 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex min-h-11 items-center justify-center gap-2 rounded-[11px] px-4 text-sm font-semibold transition-all duration-150 disabled:opacity-50 cursor-pointer',
+        'inline-flex min-h-11 items-center justify-center gap-2 rounded-[11px] px-4 text-sm font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 cursor-pointer',
         variant === 'primary' && 'accent-gradient text-white shadow-sm hover:opacity-95',
         variant === 'ghost' &&
           'border border-border bg-elevated/70 text-text hover:border-accent/50 hover:bg-elevated',
         variant === 'danger' &&
           'border border-danger-border bg-danger-border/20 text-danger hover:bg-danger-border/35',
+        variant === 'danger-solid' && 'bg-status-dropped text-bg hover:opacity-90',
         className,
       )}
       {...props}
     />
+  );
+}
+
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  'aria-label': string;
+  variant?: 'ghost' | 'danger' | 'subtle';
+}
+
+export function IconButton({
+  variant = 'ghost',
+  className,
+  type = 'button',
+  ...props
+}: IconButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cn(
+        'flex min-h-11 min-w-11 items-center justify-center rounded-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-30 cursor-pointer',
+        variant === 'ghost' &&
+          'border border-border bg-elevated text-muted hover:border-accent/50 hover:text-text',
+        variant === 'danger' &&
+          'border border-border bg-elevated text-status-dropped hover:bg-status-dropped/10',
+        variant === 'subtle' && 'text-muted hover:bg-white/5 hover:text-text',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+  icon?: ReactNode;
+}
+
+export function SegmentedControl<T extends string>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  className,
+}: {
+  value: T;
+  onChange: (next: T) => void;
+  options: Array<SegmentedOption<T>>;
+  ariaLabel: string;
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={cn('flex items-center gap-1 rounded-xl border border-border bg-card p-1', className)}
+    >
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer',
+              active ? 'bg-elevated text-accent' : 'text-muted hover:text-text',
+            )}
+          >
+            {opt.icon}
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -51,7 +134,7 @@ export function Pill({ active = false, className, type = 'button', ...props }: P
     <button
       type={type}
       className={cn(
-        'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer',
+        'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer',
         active
           ? 'border-accent/50 bg-accent-tint text-accent'
           : 'border-border bg-card text-muted hover:text-text',
@@ -73,6 +156,30 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
     <input
       className={cn(
         'h-11 w-full rounded-[11px] border border-input-border bg-input-bg px-3.5 text-sm text-text placeholder:text-muted/70 transition-colors focus:border-accent focus:outline-none',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      className={cn(
+        'h-11 rounded-[11px] border border-input-border bg-input-bg px-3 text-xs text-text transition-colors focus:border-accent focus:outline-none',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={cn(
+        'w-full rounded-[11px] border border-input-border bg-input-bg p-3 text-sm text-text placeholder:text-muted/70 transition-colors focus:border-accent focus:outline-none',
         className,
       )}
       {...props}

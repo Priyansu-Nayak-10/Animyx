@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${sora.variable}`}>
-      <body className="min-h-screen bg-[#0B0B10] text-[#F2F2F7] antialiased">
+      <body className="min-h-screen bg-bg text-text antialiased">
         <ToastProvider>
           <LibraryProvider>
             <AppShell>{children}</AppShell>

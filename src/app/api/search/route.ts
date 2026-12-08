@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { AniListError, searchReleasedAnime } from '@/lib/anilist/client';
+import { AniListError } from '@/lib/anilist/client';
+import { searchReleasedAnimeWithCorrection } from '@/lib/anilist/searchTypo';
 
 export async function GET(request: NextRequest) {
   try {
@@ -7,20 +8,24 @@ export async function GET(request: NextRequest) {
     const q = sp.get('q')?.trim() || '';
     const page = Math.max(1, Number(sp.get('page') || '1') || 1);
     const limit = Math.min(50, Math.max(1, Number(sp.get('limit') || '20') || 20));
+    const allowCorrection = sp.get('no_correct') !== '1';
 
-    const result = await searchReleasedAnime({
-      q: q || undefined,
-      genres: sp.get('genres') || undefined,
-      year: sp.get('year') || undefined,
-      season: sp.get('season') || undefined,
-      type: sp.get('type') || undefined,
-      status: sp.get('status') || undefined,
-      min_score: sp.get('min_score') || undefined,
-      order_by: sp.get('order_by') || undefined,
-      sort: sp.get('sort') || 'desc',
-      page,
-      limit,
-    });
+    const result = await searchReleasedAnimeWithCorrection(
+      {
+        q: q || undefined,
+        genres: sp.get('genres') || undefined,
+        year: sp.get('year') || undefined,
+        season: sp.get('season') || undefined,
+        type: sp.get('type') || undefined,
+        status: sp.get('status') || undefined,
+        min_score: sp.get('min_score') || undefined,
+        order_by: sp.get('order_by') || undefined,
+        sort: sp.get('sort') || 'desc',
+        page,
+        limit,
+      },
+      allowCorrection,
+    );
 
     return NextResponse.json(result, {
       headers: {

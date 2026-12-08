@@ -164,15 +164,15 @@ export function LibraryRowCard({
           </div>
 
           {askComplete && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-2.5 py-2 text-xs">
-              <span className="text-[#4ADE80]">Mark Completed?</span>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-status-completed/30 bg-status-completed/10 px-2.5 py-2 text-xs">
+              <span className="text-status-completed">Mark Completed?</span>
               <button
                 type="button"
                 onClick={() => {
                   setAskComplete(false);
                   void onUpdate(entry.anilist_id, { status: 'completed', progress: localProgress });
                 }}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#4ADE80] px-2.5 font-semibold text-[#0B0B10] cursor-pointer"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-status-completed px-2.5 font-semibold text-bg cursor-pointer"
               >
                 <Check className="h-3.5 w-3.5" /> Yes
               </button>
@@ -184,11 +184,11 @@ export function LibraryRowCard({
   }
 
   return (
-    <div className="rounded-2xl border border-[#2A2A38] bg-[#14141C] p-4 transition-colors hover:border-[#2A2A38]/80">
+    <div className="rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-border/80">
       <div className="flex flex-col gap-4 md:flex-row md:items-center">
         {/* Poster + Title */}
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <Link href={`/anime/${entry.anilist_id}`} className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-[#1C1C27]">
+          <Link href={`/anime/${entry.anilist_id}`} className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-elevated">
             {entry.image_url && (
               <Image src={entry.image_url} alt={title} fill sizes="56px" className="object-cover" />
             )}
@@ -196,12 +196,12 @@ export function LibraryRowCard({
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/anime/${entry.anilist_id}`} className="truncate text-sm font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+              <Link href={`/anime/${entry.anilist_id}`} className="truncate text-sm font-semibold text-text hover:text-accent">
                 {title}
               </Link>
               <StatusBadge status={entry.status} />
             </div>
-            <p className="text-xs text-[#9A9AB0] tabular-nums">
+            <p className="text-xs text-muted tabular-nums">
               {entry.format || 'TV'} • {total ? `${total} eps` : 'Ongoing'}
               {entry.tags.length > 0 && ` • ${entry.tags.map((t) => `#${t}`).join(' ')}`}
             </p>
@@ -210,11 +210,11 @@ export function LibraryRowCard({
 
         {/* Progress Bar */}
         <div className="w-full space-y-1.5 md:w-56">
-          <div className="flex items-center justify-between text-xs text-[#9A9AB0] tabular-nums">
+          <div className="flex items-center justify-between text-xs text-muted tabular-nums">
             <span>Episode {localProgress} / {total || '?'}</span>
             {total > 0 && <span>{pct}%</span>}
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#1C1C27]">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
             <div
               className={cn('accent-gradient h-full transition-all duration-200')}
               style={{ width: `${total ? pct : 0}%` }}
@@ -228,7 +228,7 @@ export function LibraryRowCard({
             type="button"
             aria-label="Decrease episode"
             onClick={() => handleStep(-1)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -236,7 +236,7 @@ export function LibraryRowCard({
             type="button"
             aria-label="Increase episode"
             onClick={() => handleStep(1)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] hover:border-[#A78BFA]/50 cursor-pointer"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -245,7 +245,7 @@ export function LibraryRowCard({
             aria-label={`Rating for ${title}`}
             value={entry.rating ?? ''}
             onChange={(e) => void onUpdate(entry.anilist_id, { rating: e.target.value ? Number(e.target.value) : null })}
-            className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-2.5 text-xs text-[#F2F2F7] tabular-nums"
+            className="h-11 rounded-xl border border-border bg-bg px-2.5 text-xs text-text tabular-nums"
           >
             <option value="">★ —</option>
             {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
@@ -257,7 +257,7 @@ export function LibraryRowCard({
             aria-label={`Status for ${title}`}
             value={entry.status}
             onChange={(e) => void onUpdate(entry.anilist_id, { status: e.target.value as LibraryStatus })}
-            className="h-11 rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-2.5 text-xs text-[#F2F2F7]"
+            className="h-11 rounded-xl border border-border bg-bg px-2.5 text-xs text-text"
           >
             {LIBRARY_STATUSES.map((s) => (
               <option key={s.value} value={s.value}>{s.label}</option>
@@ -274,7 +274,7 @@ export function LibraryRowCard({
                 'flex min-h-11 min-w-11 items-center justify-center rounded-xl border cursor-pointer transition-colors',
                 bellOn
                   ? 'border-accent/50 bg-accent-tint text-accent'
-                  : 'border-[#2A2A38] bg-[#1C1C27] text-[#9A9AB0] hover:text-[#F2F2F7]',
+                  : 'border-border bg-elevated text-muted hover:text-text',
               )}
             >
               {bellOn ? <Bell className="h-4 w-4 fill-current" /> : <BellOff className="h-4 w-4" />}
@@ -285,7 +285,7 @@ export function LibraryRowCard({
             type="button"
             aria-label={`Edit notes and tags for ${title}`}
             onClick={() => onEdit(entry)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#9A9AB0] hover:text-[#F2F2F7] cursor-pointer"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-muted hover:text-text cursor-pointer"
           >
             <Edit3 className="h-4 w-4" />
           </button>
@@ -294,7 +294,7 @@ export function LibraryRowCard({
             type="button"
             aria-label={`Remove ${title}`}
             onClick={() => onConfirmRemove(entry)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-status-dropped hover:bg-status-dropped/10 cursor-pointer"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -302,15 +302,15 @@ export function LibraryRowCard({
       </div>
 
       {askComplete && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-4 py-2.5 text-xs">
-          <span className="font-medium text-[#4ADE80]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-completed/30 bg-status-completed/10 px-4 py-2.5 text-xs">
+          <span className="font-medium text-status-completed">
             You reached episode {total}. Mark {title} as Completed?
           </span>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setAskComplete(false)}
-              className="min-h-9 rounded-lg border border-[#2A2A38] bg-[#14141C] px-3 text-[#9A9AB0] cursor-pointer"
+              className="min-h-9 rounded-lg border border-border bg-surface px-3 text-muted cursor-pointer"
             >
               Keep Watching
             </button>
@@ -320,7 +320,7 @@ export function LibraryRowCard({
                 setAskComplete(false);
                 void onUpdate(entry.anilist_id, { status: 'completed', progress: localProgress });
               }}
-              className="min-h-9 rounded-lg bg-[#4ADE80] px-3 font-semibold text-[#0B0B10] cursor-pointer"
+              className="min-h-9 rounded-lg bg-status-completed px-3 font-semibold text-bg cursor-pointer"
             >
               Mark Completed
             </button>

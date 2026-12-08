@@ -1,6 +1,7 @@
-import Link from 'next/link';
+import { Settings } from 'lucide-react';
 import { SettingsClient } from '@/components/settings/SettingsClient';
 import { getSettingsInitialDataAction } from '@/lib/actions/settings';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,21 +10,20 @@ export default async function SettingsPage() {
 
   if (res.error || !res.data) {
     return (
-      <div className="mx-auto max-w-[760px] py-8">
-        <div className="rounded-2xl border border-border bg-surface p-6 text-center">
-          <h1 className="font-heading text-xl font-bold text-text">Settings</h1>
-          <p className="mt-2 text-sm text-muted">
-            {res.error || 'Please sign in to manage your account settings.'}
-          </p>
-          <div className="mt-5 flex justify-center gap-3">
-            <Link
-              href="/login"
-              className="accent-gradient inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95"
-            >
-              Sign in
-            </Link>
-          </div>
+      <div className="mx-auto max-w-[760px] space-y-6">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-text">Settings</h1>
+          <p className="text-sm text-muted">Manage your account, timezone, Telegram link, and exports.</p>
         </div>
+        <EmptyState
+          icon={Settings}
+          title="Sign in to manage settings"
+          message="Connect Telegram, set your timezone, import from MyAnimeList, or export your data."
+          actionLabel="Sign in"
+          actionHref="/login?next=/settings"
+          secondaryActionLabel="Create account"
+          secondaryActionHref="/signup"
+        />
       </div>
     );
   }

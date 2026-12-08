@@ -612,19 +612,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           aria-modal="true"
           aria-label="Sign in required"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#2A2A38] bg-[#1C1C27] p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl">
             <div className="mb-3 flex items-start justify-between">
-              <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">Sign in to save anime</h2>
+              <h2 className="font-heading text-lg font-semibold text-text">Sign in to save anime</h2>
               <button
                 type="button"
                 aria-label="Close sign-in prompt"
                 onClick={() => setPromptOpen(false)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#9A9AB0] hover:bg-white/5 hover:text-[#F2F2F7]"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-white/5 hover:text-text"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-sm text-[#9A9AB0]">
+            <p className="text-sm text-muted">
               Create a free Animyx account or sign in to add anime to your library, follow upcoming releases, and build custom lists.
             </p>
             <div className="mt-5 flex gap-3">
@@ -639,7 +639,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               <Link
                 href="/signup"
                 onClick={() => setPromptOpen(false)}
-                className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#14141C] px-4 text-sm font-medium text-[#F2F2F7] hover:border-[#A78BFA]/50"
+                className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-surface px-4 text-sm font-medium text-text hover:border-accent/50"
               >
                 Sign Up
               </Link>

@@ -9,10 +9,10 @@ import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
 
 const POSTER_SHOWCASE = [
-  { title: 'Frieren', tone: 'from-[#7C3AED]/40 via-[#1C1C27] to-[#C026D3]/30' },
-  { title: 'Dandadan', tone: 'from-[#60A5FA]/35 via-[#1C1C27] to-[#7C3AED]/30' },
-  { title: 'Solo Leveling', tone: 'from-[#C026D3]/35 via-[#1C1C27] to-[#14141C]' },
-  { title: 'Apothecary', tone: 'from-[#4ADE80]/30 via-[#1C1C27] to-[#7C3AED]/25' },
+  { title: 'Frieren', tone: 'from-accent-from/40 via-elevated to-accent-to/30' },
+  { title: 'Dandadan', tone: 'from-status-watching/35 via-elevated to-accent-from/30' },
+  { title: 'Solo Leveling', tone: 'from-accent-to/35 via-elevated to-surface' },
+  { title: 'Apothecary', tone: 'from-status-completed/30 via-elevated to-accent-from/25' },
 ];
 
 function getPasswordStrength(pw: string): { label: string; colorClass: string; pct: number } {

@@ -9,11 +9,18 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import {
+  Button,
+  Card,
+  IconButton,
+  Input,
+  Textarea,
+} from '@/components/ui/primitives';
 
 export default function ListDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const { lists, listItems, dataLoading, updateList, deleteList, toggleListItem, reorderListItems } = useLibrary();
+  const { user, authLoading, lists, listItems, dataLoading, updateList, deleteList, toggleListItem, reorderListItems } = useLibrary();
 
   const list = lists.find((l) => l.id === id);
   const items = listItems
@@ -33,8 +40,28 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
     setTagsRaw((list.tags ?? []).join(', '));
   }, [list]);
 
-  if (dataLoading && !list) {
+  if ((authLoading || dataLoading) && !list) {
     return <AnimeRowSkeleton count={6} />;
+  }
+
+  if (!user) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-text">Custom Lists</h1>
+          <p className="text-sm text-muted">Organize anime into curated collections.</p>
+        </div>
+        <EmptyState
+          icon={ListPlus}
+          title="Sign in to see your lists"
+          message="Create custom collections for comfort rewatches or seasonal picks."
+          actionLabel="Sign in"
+          actionHref={`/login?next=/lists/${id}`}
+          secondaryActionLabel="Create account"
+          secondaryActionHref="/signup"
+        />
+      </div>
+    );
   }
 
   if (!list) {
@@ -79,48 +106,43 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="space-y-6">
-      <Link href="/lists" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[#9A9AB0] hover:text-[#F2F2F7]">
+      <Link href="/lists" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted hover:text-text">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to Custom Lists
       </Link>
 
       {/* Header */}
-      <div className="rounded-2xl border border-[#2A2A38] bg-[#14141C] p-6">
+      <Card className="p-6">
         {editing ? (
           <form onSubmit={handleSaveHeader} className="space-y-3">
-            <input
+            <Input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               aria-label="List name"
-              className="h-11 w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-3.5 text-base font-semibold text-[#F2F2F7]"
+              className="text-base font-semibold"
             />
-            <textarea
+            <Textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               aria-label="List description"
               placeholder="Description..."
-              className="w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] p-3 text-sm text-[#F2F2F7]"
             />
-            <input
+            <Input
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
               aria-label="List tags"
               placeholder="Tags (comma-separated)"
-              className="h-11 w-full rounded-xl border border-[#2A2A38] bg-[#0B0B10] px-3.5 text-xs text-[#F2F2F7]"
+              className="text-xs"
             />
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                className="min-h-11 rounded-xl border border-[#2A2A38] px-4 text-xs text-[#9A9AB0] cursor-pointer"
-              >
+              <Button variant="ghost" onClick={() => setEditing(false)}>
                 Cancel
-              </button>
-              <button type="submit" className="accent-gradient min-h-11 rounded-xl px-5 text-xs font-semibold text-white cursor-pointer">
+              </Button>
+              <Button type="submit">
                 Save Changes
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -136,7 +158,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
               {list.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {list.tags.map((t) => (
-                    <span key={t} className="rounded-full border border-[#2A2A38] bg-[#1C1C27] px-2.5 py-0.5 text-xs text-[#A78BFA]">
+                    <span key={t} className="rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs text-accent">
                       #{t}
                     </span>
                   ))}
@@ -145,26 +167,18 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
             </div>
 
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#2A2A38] bg-[#1C1C27] px-3.5 text-xs font-medium text-[#F2F2F7] cursor-pointer"
-              >
+              <Button variant="ghost" onClick={() => setEditing(true)} className="text-xs">
                 <Edit3 className="h-4 w-4" aria-hidden="true" />
                 Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#F87171]/35 bg-[#F87171]/10 px-3.5 text-xs font-medium text-[#F87171] cursor-pointer"
-              >
+              </Button>
+              <Button variant="danger" onClick={() => setConfirmDelete(true)} className="text-xs">
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Delete
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Poster Grid */}
       {items.length === 0 ? (
@@ -181,44 +195,41 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
             const title = item.title || `Anime #${item.anilist_id}`;
             return (
               <div key={item.anilist_id} className="flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface">
-                <Link href={`/anime/${item.anilist_id}`} className="relative aspect-[2/3] w-full bg-[#1C1C27]">
+                <Link href={`/anime/${item.anilist_id}`} className="relative aspect-[2/3] w-full bg-elevated">
                   {item.image_url && (
                     <Image src={item.image_url} alt={title} fill sizes="200px" className="object-cover" />
                   )}
                 </Link>
                 <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-                  <Link href={`/anime/${item.anilist_id}`} className="line-clamp-2 text-xs font-semibold text-[#F2F2F7] hover:text-[#A78BFA]">
+                  <Link href={`/anime/${item.anilist_id}`} className="line-clamp-2 text-xs font-semibold text-text hover:text-accent">
                     {title}
                   </Link>
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex gap-1">
-                      <button
-                        type="button"
+                      <IconButton
                         aria-label={`Move ${title} up`}
                         disabled={idx === 0}
                         onClick={() => moveItem(idx, -1)}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] disabled:opacity-30 cursor-pointer"
+                        className="text-text"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
+                      </IconButton>
+                      <IconButton
                         aria-label={`Move ${title} down`}
                         disabled={idx === items.length - 1}
                         onClick={() => moveItem(idx, 1)}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F2F2F7] disabled:opacity-30 cursor-pointer"
+                        className="text-text"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
-                      </button>
+                      </IconButton>
                     </div>
-                    <button
-                      type="button"
+                    <IconButton
+                      variant="danger"
                       aria-label={`Remove ${title} from list`}
                       onClick={() => void toggleListItem(list.id, item.anilist_id)}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#2A2A38] bg-[#1C1C27] text-[#F87171] hover:bg-[#F87171]/10 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               </div>
@@ -235,39 +246,29 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
           aria-modal="true"
           aria-label="Confirm delete list"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#2A2A38] bg-[#1C1C27] p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl">
             <div className="mb-3 flex items-start justify-between">
-              <h2 className="font-heading text-lg font-semibold text-[#F2F2F7]">Delete list?</h2>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setConfirmDelete(false)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#9A9AB0]"
-              >
+              <h2 className="font-heading text-lg font-semibold text-text">Delete list?</h2>
+              <IconButton variant="subtle" aria-label="Close" onClick={() => setConfirmDelete(false)}>
                 <X className="h-4 w-4" />
-              </button>
+              </IconButton>
             </div>
-            <p className="text-sm text-[#9A9AB0]">
-              Delete <span className="font-medium text-[#F2F2F7]">{list.name}</span>? This cannot be undone.
+            <p className="text-sm text-muted">
+              Delete <span className="font-medium text-text">{list.name}</span>? This cannot be undone.
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="min-h-11 rounded-xl border border-[#2A2A38] bg-[#14141C] px-4 text-sm text-[#9A9AB0] cursor-pointer"
-              >
+              <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
                 Cancel
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="danger-solid"
                 onClick={async () => {
                   const ok = await deleteList(list.id);
                   if (ok) router.push('/lists');
                 }}
-                className="min-h-11 rounded-xl bg-[#F87171] px-4 text-sm font-semibold text-[#0B0B10] cursor-pointer"
               >
                 Delete
-              </button>
+              </Button>
             </div>
           </div>
         </div>

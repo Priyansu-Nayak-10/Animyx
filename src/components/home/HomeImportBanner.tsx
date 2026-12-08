@@ -37,7 +37,7 @@ export function HomeImportBanner() {
             </Link>
             <Link
               href="/signup"
-              className="inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-[#0B0B10] transition-opacity hover:opacity-90"
+              className="inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-bg transition-opacity hover:opacity-90"
             >
               Create free account
             </Link>

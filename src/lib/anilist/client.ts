@@ -50,7 +50,18 @@ export class AniListError extends Error {
   }
 }
 
+const MAX_STALE_CACHE = 200;
 const staleCache = new Map<string, unknown>();
+
+function setStaleCache(key: string, value: unknown) {
+  if (staleCache.has(key)) staleCache.delete(key);
+  while (staleCache.size >= MAX_STALE_CACHE) {
+    const oldest = staleCache.keys().next().value;
+    if (oldest === undefined) break;
+    staleCache.delete(oldest);
+  }
+  staleCache.set(key, value);
+}
 
 let startGate: Promise<void> = Promise.resolve();
 let lastStartAt = 0;
@@ -218,7 +229,7 @@ async function anilistQuery<T>(
       didExecuteFetch = true;
       const res = await executeAniListPost<T>(operationName, query, variables);
       retriesUsed = res.retriesUsed;
-      staleCache.set(cacheKey, res.data);
+      setStaleCache(cacheKey, res.data);
       return res.data;
     },
     ['anilist', operationName, query, JSON.stringify(variables)],
@@ -227,7 +238,7 @@ async function anilistQuery<T>(
 
   try {
     const data = await cachedFn();
-    staleCache.set(cacheKey, data);
+    setStaleCache(cacheKey, data);
     if (process.env.DEBUG_LOGS === 'true') {
       console.log(
         `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} ${didExecuteFetch ? 'MISS' : 'HIT'}`,
@@ -1271,6 +1282,95 @@ export async function getAnimeRecommendationsCached(id: number): Promise<AnimeRe
           : null,
       format: m.format ?? null,
     }));
+}
+
+export async function getBatchAnimeRecommendations(ids: number[]): Promise<Anime[]> {
+  const cleanIds = ids.slice(0, 10).filter((id) => Number.isInteger(id) && id > 0);
+  if (cleanIds.length === 0) return [];
+
+  const query = `
+    query BatchAnimeRecommendations($ids: [Int]) {
+      Page(page: 1, perPage: 10) {
+        media(id_in: $ids, type: ANIME) {
+          id
+          recommendations(sort: RATING_DESC, perPage: 6) {
+            nodes {
+              mediaRecommendation {
+                id
+                format
+                averageScore
+                episodes
+                genres
+                status
+                title {
+                  english
+                  romaji
+                }
+                coverImage {
+                  extraLarge
+                  large
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const data = await anilistQuery<{
+    Page: {
+      media: Array<{
+        id: number;
+        recommendations?: {
+          nodes?: Array<{
+            mediaRecommendation?: {
+              id: number;
+              format?: string | null;
+              averageScore?: number | null;
+              episodes?: number | null;
+              genres?: string[] | null;
+              status?: AniListMediaStatus | null;
+              title?: { english?: string | null; romaji?: string | null } | null;
+              coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+            } | null;
+          }> | null;
+        } | null;
+      }>;
+    };
+  }>('BatchAnimeRecommendations', query, { ids: cleanIds }, ANILIST_REVALIDATE.TRENDING_SEASON);
+
+  const recMap = new Map<number, Anime>();
+  for (const media of data.Page?.media ?? []) {
+    for (const node of media.recommendations?.nodes ?? []) {
+      const m = node.mediaRecommendation;
+      if (!m || recMap.has(m.id)) continue;
+      recMap.set(m.id, {
+        id: m.id,
+        malId: null,
+        title: m.title?.english || m.title?.romaji || 'Unknown',
+        titleRomaji: m.title?.romaji || m.title?.english || '',
+        image: m.coverImage?.extraLarge || m.coverImage?.large || '',
+        banner: null,
+        synopsis: '',
+        score:
+          typeof m.averageScore === 'number' && m.averageScore > 0
+            ? Math.round((m.averageScore / 10) * 10) / 10
+            : null,
+        format: m.format ?? null,
+        episodes: m.episodes ?? null,
+        duration: null,
+        status: mapAniListStatus(m.status),
+        rawStatus: m.status ?? null,
+        season: null,
+        year: null,
+        genres: m.genres ?? [],
+        studios: [],
+        nextEpisode: null,
+      });
+    }
+  }
+  return Array.from(recMap.values());
 }
 
 export async function checkAniListHealth(): Promise<{
