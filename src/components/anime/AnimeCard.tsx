@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Bell, Check, Star } from 'lucide-react';
+import { Bell, Star } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
@@ -168,45 +168,19 @@ export function AnimeCard({
             )}
           </div>
 
-          {/* Top-right library status or Follow button (hidden when overlay is active) */}
-          <div
-            className={cn(
-              'transition-opacity duration-200 group-hover:opacity-0',
-              overlayActive && 'opacity-0',
-            )}
-          >
-            {entry ? (
+          {/* Top-right library status (hidden when overlay is active) */}
+          {entry && (
+            <div
+              className={cn(
+                'transition-opacity duration-200 group-hover:opacity-0',
+                overlayActive && 'opacity-0',
+              )}
+            >
               <div className="absolute top-2.5 right-2.5">
                 <StatusBadge status={entry.status} className="backdrop-blur-md" />
               </div>
-            ) : isUpcoming ? (
-              <button
-                type="button"
-                aria-label={isFollowing ? `Unfollow ${title}` : `Follow ${title} for release alerts`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  void toggleFollow(anime.id, {
-                    ...snapshot,
-                    airing_status: anime.status ?? 'Not yet aired',
-                    start_date: startDateStr,
-                  });
-                }}
-                className={
-                  isFollowing
-                    ? 'absolute top-2 right-2 z-10 inline-flex min-h-8 items-center gap-1 rounded-full border border-accent bg-accent-tint px-2.5 text-[11px] font-semibold text-accent backdrop-blur-md cursor-pointer'
-                    : 'absolute top-2 right-2 z-10 inline-flex min-h-8 items-center gap-1 rounded-full border border-white/15 bg-bg/85 px-2.5 text-[11px] font-semibold text-text backdrop-blur-md transition-colors hover:border-accent hover:text-accent cursor-pointer'
-                }
-              >
-                {isFollowing ? (
-                  <Check className="h-3 w-3" aria-hidden="true" />
-                ) : (
-                  <Bell className="h-3 w-3" aria-hidden="true" />
-                )}
-                <span>{isFollowing ? 'Following' : 'Follow'}</span>
-              </button>
-            ) : null}
-          </div>
+            </div>
+          )}
 
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-bg/90 via-bg/30 to-transparent" />
 
@@ -220,7 +194,12 @@ export function AnimeCard({
             )}
           >
             <div className="space-y-1.5 overflow-hidden">
-              <p className="font-heading line-clamp-2 text-xs font-semibold leading-snug text-text sm:text-[13px]">
+              <p
+                className={cn(
+                  'font-heading line-clamp-2 text-xs font-semibold leading-snug text-text sm:text-[13px]',
+                  !entry && isUpcoming && 'pr-24',
+                )}
+              >
                 {title}
               </p>
               {overlayMeta && (
@@ -256,6 +235,33 @@ export function AnimeCard({
             </div>
           </div>
         </Link>
+
+        {/* Top-right Follow button (sibling above Link and hover overlay) */}
+        {!entry && isUpcoming && (
+          <button
+            type="button"
+            aria-label={isFollowing ? `Unfollow ${title}` : `Follow ${title}`}
+            aria-pressed={isFollowing}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void toggleFollow(anime.id, {
+                ...snapshot,
+                airing_status: anime.status ?? 'Not yet aired',
+                start_date: startDateStr,
+              });
+            }}
+            className={cn(
+              'absolute top-2 right-2 z-30 inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
+              isFollowing
+                ? 'border-accent bg-accent-tint text-accent'
+                : 'border-white/15 bg-bg/85 text-text transition-colors hover:border-accent hover:text-accent',
+            )}
+          >
+            <Bell className={cn('h-3 w-3', isFollowing && 'fill-current')} aria-hidden="true" />
+            <span>{isFollowing ? 'Following' : 'Follow'}</span>
+          </button>
+        )}
       </div>
 
       {/* Persistent title + metadata below poster */}

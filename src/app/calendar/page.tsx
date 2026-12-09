@@ -16,15 +16,26 @@ const DAY_LIST: ScheduleDay[] = [
   'saturday',
 ];
 
-function getNowSec() {
-  return Math.floor(Date.now() / 1000);
+function getCurrentWeekRangeSec() {
+  const now = new Date();
+  const utcDay = now.getUTCDay(); // 0 = Sun, 1 = Mon, ...
+  const diffToMon = (utcDay + 6) % 7;
+  const mondayUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() - diffToMon,
+    0,
+    0,
+    0,
+  );
+  // +/- 1 day buffer around Monday 00:00 UTC .. Sunday 23:59 UTC for all user timezones
+  const startUnix = Math.floor(mondayUtc / 1000) - 86400;
+  const endUnix = Math.floor(mondayUtc / 1000) + 8 * 86400;
+  return { startUnix, endUnix };
 }
 
 async function CalendarSection({ day }: { day: ScheduleDay }) {
-  // Fetch a 7-day window centered around today (1 day back, 6 days forward)
-  const nowSec = getNowSec();
-  const startUnix = nowSec - 86400;
-  const endUnix = nowSec + 6 * 86400;
+  const { startUnix, endUnix } = getCurrentWeekRangeSec();
 
   const [scheduleRes, upcomingRes] = await Promise.allSettled([
     getWeeklyAiringSchedule(startUnix, endUnix),
