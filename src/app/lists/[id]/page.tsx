@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useState, type FormEvent } from 'react';
+import { use, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -32,13 +32,6 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
   const [description, setDescription] = useState('');
   const [tagsRaw, setTagsRaw] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  useEffect(() => {
-    if (!list) return;
-    setName(list.name);
-    setDescription(list.description ?? '');
-    setTagsRaw((list.tags ?? []).join(', '));
-  }, [list]);
 
   if ((authLoading || dataLoading) && !list) {
     return <AnimeRowSkeleton count={6} />;
@@ -167,7 +160,16 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
             </div>
 
             <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => setEditing(true)} className="text-xs">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setName(list.name);
+                  setDescription(list.description ?? '');
+                  setTagsRaw((list.tags ?? []).join(', '));
+                  setEditing(true);
+                }}
+                className="text-xs"
+              >
                 <Edit3 className="h-4 w-4" aria-hidden="true" />
                 Edit
               </Button>

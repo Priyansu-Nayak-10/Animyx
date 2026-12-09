@@ -10,15 +10,16 @@ interface AnimeDetailPageProps {
 }
 
 async function AnimeDetailCore({ anilistId }: { anilistId: number }) {
+  let anime = null;
   try {
-    const anime = await getAnimeDetail(anilistId);
-    return <AnimeDetailClient anime={anime} />;
+    anime = await getAnimeDetail(anilistId);
   } catch (err) {
     if (err instanceof AniListError && err.status === 404) {
       notFound();
     }
     return <SectionError message="Can't reach the anime service right now" />;
   }
+  return <AnimeDetailClient anime={anime} />;
 }
 
 export default async function AnimeDetailPage({ params }: AnimeDetailPageProps) {

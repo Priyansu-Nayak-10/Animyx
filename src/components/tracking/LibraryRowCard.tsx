@@ -28,6 +28,7 @@ export function LibraryRowCard({
 }: LibraryRowCardProps) {
   const { toggleBell } = useLibrary();
   const [localProgress, setLocalProgress] = useState(entry.progress);
+  const [prevEntryProgress, setPrevEntryProgress] = useState(entry.progress);
   const isWatchingAiring =
     entry.status === 'watching' &&
     (entry.airing_status === 'Airing' || entry.airing_status === 'RELEASING');
@@ -35,9 +36,10 @@ export function LibraryRowCard({
   const [askComplete, setAskComplete] = useState(false);
   const timerRef = useRef<number | null>(null);
 
-  useEffect(() => {
+  if (entry.progress !== prevEntryProgress) {
+    setPrevEntryProgress(entry.progress);
     setLocalProgress(entry.progress);
-  }, [entry.progress]);
+  }
 
   useEffect(() => {
     return () => {

@@ -14,18 +14,23 @@ const DAY_LIST: ScheduleDay[] = [
   'saturday',
 ];
 
+function getNowSec() {
+  return Math.floor(Date.now() / 1000);
+}
+
 async function CalendarSection({ day }: { day: ScheduleDay }) {
   // Fetch a 7-day window centered around today (1 day back, 6 days forward)
-  const nowSec = Math.floor(Date.now() / 1000);
+  const nowSec = getNowSec();
   const startUnix = nowSec - 86400;
   const endUnix = nowSec + 6 * 86400;
 
+  let entries = null;
   try {
-    const entries = await getWeeklyAiringSchedule(startUnix, endUnix);
-    return <CalendarClient initialDay={day} initialEntries={entries} />;
+    entries = await getWeeklyAiringSchedule(startUnix, endUnix);
   } catch {
     return <SectionError title="Airing Calendar" />;
   }
+  return <CalendarClient initialDay={day} initialEntries={entries} />;
 }
 
 export default function CalendarPage() {

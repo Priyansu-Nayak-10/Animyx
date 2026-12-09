@@ -141,10 +141,6 @@ export function SearchBar({
     return list;
   }, [trimmed, results]);
 
-  useEffect(() => {
-    setActiveIndex(-1);
-  }, [trimmed]);
-
   const navigateItem = (item: PaletteItem) => {
     closeModal();
     if (item.kind === 'page') {
@@ -223,6 +219,7 @@ export function SearchBar({
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setNoCorrect(false);
+                  setActiveIndex(-1);
                 }}
                 onKeyDown={handleInputKeyDown}
                 placeholder="Search any released anime or jump to a page..."

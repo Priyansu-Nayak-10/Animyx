@@ -19,72 +19,81 @@ import {
 } from '@/lib/anilist/client';
 import { fetchAllAnimeNews } from '@/lib/news/fetchNews';
 
+function getNowSec() {
+  return Math.floor(Date.now() / 1000);
+}
+
 async function HeroSection() {
+  let heroItems = null;
   try {
-    const heroItems = await getHeroTrendingAnime(5);
-    return <HeroCarousel items={heroItems} />;
+    heroItems = await getHeroTrendingAnime(5);
   } catch {
     return <SectionError message="Can't reach the anime service right now" />;
   }
+  return <HeroCarousel items={heroItems} />;
 }
 
 async function TrendingSection() {
+  let trending = null;
   try {
-    const trending = await getTrendingAnime(20);
-    return (
-      <section className="space-y-4">
-        <SectionHeader
-          title="Trending now"
-          subtitle="Most popular anime right now."
-          href="/discover?order_by=trending"
-          linkLabel="View all"
-        />
-        <HorizontalAnimeRow items={trending} showRank />
-      </section>
-    );
+    trending = await getTrendingAnime(20);
   } catch {
     return <SectionError title="Trending now" />;
   }
+  return (
+    <section className="space-y-4">
+      <SectionHeader
+        title="Trending now"
+        subtitle="Most popular anime right now."
+        href="/discover?order_by=trending"
+        linkLabel="View all"
+      />
+      <HorizontalAnimeRow items={trending} showRank />
+    </section>
+  );
 }
 
 async function AiringWeekSection() {
-  const nowSec = Math.floor(Date.now() / 1000);
+  const nowSec = getNowSec();
+  let schedule = null;
   try {
-    const schedule = await getWeeklyAiringSchedule(nowSec - 86400, nowSec + 6 * 86400);
-    return <HomeAiringWeek schedule={schedule} />;
+    schedule = await getWeeklyAiringSchedule(nowSec - 86400, nowSec + 6 * 86400);
   } catch {
     return <SectionError title="Airing this week" />;
   }
+  return <HomeAiringWeek schedule={schedule} />;
 }
 
 async function SeasonNowSection() {
   const { season, year } = getCurrentAnimeSeason();
   const seasonLabel = season.charAt(0) + season.slice(1).toLowerCase();
+  let items = null;
   try {
-    const items = await getSeasonNowAnime(20);
-    return (
-      <section className="space-y-4">
-        <SectionHeader
-          title="This season"
-          subtitle={`${seasonLabel} ${year} new releases`}
-          href={`/discover?season=${season.toLowerCase()}&year=${year}&order_by=members`}
-          linkLabel="View all"
-        />
-        <HorizontalAnimeRow items={items} />
-      </section>
-    );
+    items = await getSeasonNowAnime(20);
   } catch {
     return <SectionError title="This season" />;
   }
+  return (
+    <section className="space-y-4">
+      <SectionHeader
+        title="This season"
+        subtitle={`${seasonLabel} ${year} new releases`}
+        href={`/discover?season=${season.toLowerCase()}&year=${year}&order_by=members`}
+        linkLabel="View all"
+      />
+      <HorizontalAnimeRow items={items} />
+    </section>
+  );
 }
 
 async function NewsSection() {
+  let news = null;
   try {
-    const { items } = await fetchAllAnimeNews();
-    return <HomeNewsSection items={items} />;
+    news = await fetchAllAnimeNews();
   } catch {
     return <SectionError title="Anime news" message="Could not load anime news headlines." />;
   }
+  return <HomeNewsSection items={news.items} />;
 }
 
 export default function HomePage() {

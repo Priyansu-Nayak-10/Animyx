@@ -143,9 +143,10 @@ export function CalendarClient({
     return set;
   }, [initialEntries, entries, userTz]);
 
+  const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
+
   // Nearest upcoming airing show banner ("Up next in x min")
   const upNext = useMemo(() => {
-    const nowSec = Math.floor(Date.now() / 1000);
     const future = initialEntries
       .filter((e) => e.airingAt > nowSec)
       .sort((a, b) => a.airingAt - b.airingAt);
@@ -161,7 +162,7 @@ export function CalendarClient({
       episode: nearest.episode,
       inLabel: label,
     };
-  }, [initialEntries]);
+  }, [initialEntries, nowSec]);
 
   const filtered = useMemo(() => {
     if (!followingOnly) return initialEntries;

@@ -5,12 +5,13 @@ import { SectionError } from '@/components/ui/SectionError';
 import { ListRowsSkeleton } from '@/components/ui/Skeletons';
 
 async function NewsSection() {
+  let news = null;
   try {
-    const { items, fetchedAt } = await fetchAllAnimeNews();
-    return <NewsClient items={items} fetchedAt={fetchedAt} />;
+    news = await fetchAllAnimeNews();
   } catch {
     return <SectionError title="Anime News" message="Can't reach the anime news feeds right now" />;
   }
+  return <NewsClient items={news.items} fetchedAt={news.fetchedAt} />;
 }
 
 export default function NewsPage() {

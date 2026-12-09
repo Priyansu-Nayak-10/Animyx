@@ -40,7 +40,10 @@ function LibraryContent() {
 
   useEffect(() => {
     const saved = window.localStorage.getItem('animyx:library-view');
-    if (saved === 'grid' || saved === 'list') setView(saved);
+    if (saved === 'grid' || saved === 'list') {
+      const raf = window.requestAnimationFrame(() => setView(saved));
+      return () => window.cancelAnimationFrame(raf);
+    }
   }, []);
 
   const toggleView = (next: 'list' | 'grid') => {

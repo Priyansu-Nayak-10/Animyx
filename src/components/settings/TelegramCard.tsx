@@ -27,13 +27,10 @@ export function TelegramCard({ initialTelegram }: TelegramCardProps) {
   const { showToast } = useToast();
   const [supabase] = useState(() => createClient());
 
-  const [tgLink, setTgLink] = useState<TelegramLinkState | null>(initialTelegram);
+  const [polledLink, setPolledLink] = useState<TelegramLinkState | null>(null);
+  const tgLink = polledLink ?? initialTelegram;
   const [deepLink, setDeepLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setTgLink(initialTelegram);
-  }, [initialTelegram]);
 
   // Poll telegram_links while awaiting bot /start completion
   useEffect(() => {
@@ -45,7 +42,7 @@ export function TelegramCard({ initialTelegram }: TelegramCardProps) {
         .eq('user_id', user.id)
         .maybeSingle();
       if (data?.chat_id) {
-        setTgLink(data as TelegramLinkState);
+        setPolledLink(data as TelegramLinkState);
         setDeepLink(null);
         showToast('Telegram connected!', 'success');
       }
@@ -70,10 +67,10 @@ export function TelegramCard({ initialTelegram }: TelegramCardProps) {
   const handleToggleSend = async () => {
     if (!tgLink) return;
     const next = !tgLink.send_enabled;
-    setTgLink({ ...tgLink, send_enabled: next });
+    setPolledLink({ ...tgLink, send_enabled: next });
     const res = await toggleTelegramSendAction(next);
     if (res.error) {
-      setTgLink({ ...tgLink, send_enabled: !next });
+      setPolledLink({ ...tgLink, send_enabled: !next });
       showToast(res.error, 'error');
     } else {
       showToast(next ? 'Telegram alerts enabled' : 'Telegram alerts paused', 'success');
@@ -98,7 +95,7 @@ export function TelegramCard({ initialTelegram }: TelegramCardProps) {
     if (res.error) {
       showToast(res.error, 'error');
     } else {
-      setTgLink(null);
+      setPolledLink(null);
       setDeepLink(null);
       showToast('Telegram disconnected', 'info');
     }

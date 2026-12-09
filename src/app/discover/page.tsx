@@ -12,6 +12,10 @@ function readParam(val: string | string[] | undefined): string {
   return Array.isArray(val) ? (val[0] ?? '') : (val ?? '');
 }
 
+function generateSeed(): string {
+  return Math.random().toString(36).slice(2, 8);
+}
+
 async function DiscoverSection({
   sp,
 }: {
@@ -21,7 +25,7 @@ async function DiscoverSection({
   const orderByRaw = readParam(sp.order_by);
   const page = Math.max(1, Number.parseInt(readParam(sp.page) || '1', 10) || 1);
   const isShuffle = (!orderByRaw || orderByRaw === 'shuffle') && !q;
-  const seed = readParam(sp.seed) || Math.random().toString(36).slice(2, 8);
+  const seed = readParam(sp.seed) || generateSeed();
 
   const initialValues = {
     q,

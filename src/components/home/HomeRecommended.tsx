@@ -29,13 +29,9 @@ export function HomeRecommended() {
   const eligible = Boolean(user && completedIds.length >= 3);
 
   useEffect(() => {
-    if (!eligible) {
-      setRecs([]);
-      setLoading(false);
-      return;
-    }
+    if (!eligible) return;
     let cancelled = false;
-    setLoading(true);
+    const timer = window.setTimeout(() => setLoading(true), 0);
     void getHomeRecommendationsAction(completedIds, libraryIds)
       .then((res) => {
         if (!cancelled) {
@@ -46,10 +42,12 @@ export function HomeRecommended() {
         if (!cancelled) setRecs([]);
       })
       .finally(() => {
+        window.clearTimeout(timer);
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [eligible, completedIds, libraryIds]);
 

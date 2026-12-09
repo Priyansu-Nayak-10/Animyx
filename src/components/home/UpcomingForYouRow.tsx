@@ -12,10 +12,7 @@ export function UpcomingForYouRow({ limit = 6 }: { limit?: number }) {
   const [items, setItems] = useState<Anime[]>([]);
 
   useEffect(() => {
-    if (!user) {
-      setItems([]);
-      return;
-    }
+    if (!user) return;
     let cancelled = false;
     void getUpcomingForYouAction(limit).then((res) => {
       if (!cancelled) setItems(res.data ?? []);

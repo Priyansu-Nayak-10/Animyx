@@ -22,40 +22,49 @@ function setSearchCache(key: string, value: SearchCacheEntry) {
 }
 
 export function useAnimeSearch(query: string, enabled = true, noCorrect = false) {
-  const [results, setResults] = useState<Anime[]>([]);
-  const [correctedQuery, setCorrectedQuery] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [state, setState] = useState<{
+    key: string;
+    results: Anime[];
+    correctedQuery: string | null;
+    loading: boolean;
+    error: string | null;
+    hasSearched: boolean;
+  }>({
+    key: '',
+    results: [],
+    correctedQuery: null,
+    loading: false,
+    error: null,
+    hasSearched: false,
+  });
+
+  const trimmed = query.trim();
+  const activeKey = enabled && trimmed.length >= 2 ? `${trimmed.toLowerCase()}|${noCorrect ? '1' : '0'}` : '';
 
   useEffect(() => {
-    if (!enabled) return;
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setResults([]);
-      setCorrectedQuery(null);
-      setLoading(false);
-      setError(null);
-      setHasSearched(false);
-      return;
-    }
+    if (!activeKey) return;
 
-    const cacheKey = `${trimmed.toLowerCase()}|${noCorrect ? '1' : '0'}`;
-    const cached = searchMemoryCache.get(cacheKey);
+    const cached = searchMemoryCache.get(activeKey);
     if (cached) {
-      searchMemoryCache.delete(cacheKey);
-      searchMemoryCache.set(cacheKey, cached);
-      setResults(cached.data);
-      setCorrectedQuery(cached.correctedQuery);
-      setLoading(false);
-      setError(null);
-      setHasSearched(true);
-      return;
+      searchMemoryCache.delete(activeKey);
+      searchMemoryCache.set(activeKey, cached);
+      const raf = window.requestAnimationFrame(() => {
+        setState({
+          key: activeKey,
+          results: cached.data,
+          correctedQuery: cached.correctedQuery,
+          loading: false,
+          error: null,
+          hasSearched: true,
+        });
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
 
     const controller = new AbortController();
-    setLoading(true);
-    setError(null);
+    const loadingTimer = window.setTimeout(() => {
+      setState((prev) => ({ ...prev, key: activeKey, loading: true, error: null }));
+    }, 0);
 
     const timer = window.setTimeout(async () => {
       try {
@@ -74,28 +83,50 @@ export function useAnimeSearch(query: string, enabled = true, noCorrect = false)
         }
         const list = (json.data ?? []).slice(0, 8);
         const corr = json.corrected && json.correctedQuery ? json.correctedQuery : null;
-        setSearchCache(cacheKey, { data: list, correctedQuery: corr });
-        setResults(list);
-        setCorrectedQuery(corr);
-        setHasSearched(true);
+        setSearchCache(activeKey, { data: list, correctedQuery: corr });
+        setState({
+          key: activeKey,
+          results: list,
+          correctedQuery: corr,
+          loading: false,
+          error: null,
+          hasSearched: true,
+        });
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
-        setResults([]);
-        setCorrectedQuery(null);
-        setHasSearched(true);
-        setError(err instanceof Error ? err.message : 'Search temporarily unavailable.');
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        setState({
+          key: activeKey,
+          results: [],
+          correctedQuery: null,
+          loading: false,
+          error: err instanceof Error ? err.message : 'Search temporarily unavailable.',
+          hasSearched: true,
+        });
       }
     }, 250);
 
     return () => {
+      window.clearTimeout(loadingTimer);
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, enabled, noCorrect]);
+  }, [activeKey, trimmed, noCorrect]);
 
-  return { results, correctedQuery, loading, error, hasSearched };
+  if (!activeKey || state.key !== activeKey) {
+    return {
+      results: [] as Anime[],
+      correctedQuery: null as string | null,
+      loading: Boolean(activeKey),
+      error: null as string | null,
+      hasSearched: false,
+    };
+  }
+
+  return {
+    results: state.results,
+    correctedQuery: state.correctedQuery,
+    loading: state.loading,
+    error: state.error,
+    hasSearched: state.hasSearched,
+  };
 }
