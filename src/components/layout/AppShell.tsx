@@ -276,42 +276,44 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* MAIN CONTENT AREA (offset by 14px + 84px rail + 14px gap = 112px on md+) */}
-      <div className="flex min-h-screen min-w-0 flex-col px-4 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-[14px] md:pb-6 md:pl-[112px]">
-        {/* TOP BAR (md and up) */}
-        <header className="sticky top-[14px] z-20 mb-[14px] hidden h-16 items-center justify-between gap-4 overflow-hidden rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex">
-          {/* Faint screentone dots in right 380px */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-[380px]"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle, rgba(167,139,250,.3) 1.2px, transparent 1.7px)',
-              backgroundSize: '9px 9px',
-              maskImage: 'linear-gradient(to right, transparent, black 75%)',
-              WebkitMaskImage: 'linear-gradient(to right, transparent, black 75%)',
-            }}
-          />
+      {/* MAIN CONTENT AREA (offset by 14px + 84px rail + 32px gap = 130px on md+, 32px right/mobile padding) */}
+      <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[130px]">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
+          {/* TOP BAR (md and up) */}
+          <header className="sticky top-[14px] z-20 mb-[14px] hidden h-16 items-center justify-between gap-4 overflow-hidden rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex">
+            {/* Faint screentone dots in right 380px */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-[380px]"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle, rgba(167,139,250,.3) 1.2px, transparent 1.7px)',
+                backgroundSize: '9px 9px',
+                maskImage: 'linear-gradient(to right, transparent, black 75%)',
+                WebkitMaskImage: 'linear-gradient(to right, transparent, black 75%)',
+              }}
+            />
 
-          {/* Left: Eyebrow + Page Name */}
-          <div className="relative z-10 min-w-[140px] shrink-0">
-            <p className="font-sans text-[11px] font-semibold tracking-[0.12em] text-[#9d97bd] uppercase">
-              {routeMeta.eyebrow}
-            </p>
-            <p className="font-heading text-[22px] leading-tight font-bold text-[#f3f0ff]">
-              {routeMeta.title}
-            </p>
-          </div>
+            {/* Left: Eyebrow + Page Name */}
+            <div className="relative z-10 min-w-[140px] shrink-0">
+              <p className="font-sans text-[11px] font-semibold tracking-[0.12em] text-[#9d97bd] uppercase">
+                {routeMeta.eyebrow}
+              </p>
+              <p className="font-heading text-[22px] leading-tight font-bold text-[#f3f0ff]">
+                {routeMeta.title}
+              </p>
+            </div>
 
-          {/* Middle: Anime Search */}
-          <div className="relative z-10 flex flex-1 justify-end">
-            <SearchBar enableGlobalShortcut />
-          </div>
-        </header>
+            {/* Middle: Anime Search */}
+            <div className="relative z-10 flex flex-1 justify-end">
+              <SearchBar enableGlobalShortcut />
+            </div>
+          </header>
 
-        <main className="animate-page-fade w-full max-w-[1680px] flex-1">
-          {children}
-        </main>
+          <main className="animate-page-fade w-full flex-1">
+            {children}
+          </main>
+        </div>
       </div>
 
       {/* MOBILE BOTTOM DOCK (below md) */}
