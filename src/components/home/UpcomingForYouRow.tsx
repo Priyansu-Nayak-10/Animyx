@@ -34,7 +34,7 @@ export function UpcomingForYouRow({ limit = 6 }: { limit?: number }) {
       />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {items.map((anime, idx) => (
-          <AnimeCard key={anime.id} anime={anime} index={idx} metaMode="genre" showQuickAdd={false} />
+          <AnimeCard key={anime.id} anime={anime} index={idx} metaMode="genre" />
         ))}
       </div>
     </section>

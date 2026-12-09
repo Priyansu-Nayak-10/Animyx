@@ -7,6 +7,7 @@ import {
   type AnimeSnapshot,
 } from './snapshot';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
+import { isStatusAllowed } from '@/lib/libraryStatus';
 
 export async function upsertLibraryEntryAction(input: {
   anilist_id: number;
@@ -33,11 +34,32 @@ export async function upsertLibraryEntryAction(input: {
     .eq('anilist_id', input.anilist_id)
     .maybeSingle();
 
-  const needsSnapshot = !existing?.title && !input.snapshot?.title;
+  const needsSnapshot =
+    (!existing?.title && !input.snapshot?.title) ||
+    (!existing?.airing_status && !input.snapshot?.airing_status);
   const resolved = needsSnapshot ? await fetchAnimeSnapshot(input.anilist_id) : null;
 
+  const resolvedAiringStatus =
+    input.snapshot?.airing_status ?? existing?.airing_status ?? resolved?.airing_status ?? null;
+  if (!isStatusAllowed(resolvedAiringStatus, input.status)) {
+    return {
+      error: `Cannot set status to "${input.status}" while anime is ${resolvedAiringStatus || 'in its current airing state'}.`,
+    };
+  }
+
+  const resolvedEpisodesTotal =
+    input.snapshot?.episodes_total ?? existing?.episodes_total ?? resolved?.episodes_total ?? null;
+
   const now = new Date().toISOString();
-  const nextProgress = input.progress ?? existing?.progress ?? 0;
+  let nextProgress = input.progress ?? existing?.progress ?? 0;
+  if (
+    input.status === 'completed' &&
+    input.progress === undefined &&
+    typeof resolvedEpisodesTotal === 'number' &&
+    resolvedEpisodesTotal > 0
+  ) {
+    nextProgress = resolvedEpisodesTotal;
+  }
   const nextStartedAt =
     existing?.started_at || (nextProgress > 0 || input.status === 'watching' ? now : null);
   const nextCompletedAt =

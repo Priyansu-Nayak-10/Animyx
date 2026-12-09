@@ -784,9 +784,10 @@ export async function searchReleasedAnime(
       ? seasonUpper
       : undefined;
 
-  const sort = params.order_by
-    ? mapSortToAniList(params.order_by, params.sort)
-    : ['SEARCH_MATCH'];
+  const sort =
+    params.order_by && params.order_by !== 'shuffle'
+      ? mapSortToAniList(params.order_by, params.sort)
+      : ['SEARCH_MATCH', 'POPULARITY_DESC'];
 
   const variables: Record<string, unknown> = {
     page: params.page ?? 1,

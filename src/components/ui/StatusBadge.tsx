@@ -1,6 +1,10 @@
 import { cn } from '@/lib/utils';
+import {
+  ACTIVE_LIBRARY_STATUSES,
+  type LibraryStatus,
+} from '@/lib/libraryStatus';
 
-export type LibraryStatus = 'watching' | 'completed' | 'plan_to_watch' | 'dropped';
+export type { LibraryStatus };
 
 const STATUS_META: Record<LibraryStatus, { label: string; colorClass: string }> = {
   watching: {
@@ -36,9 +40,4 @@ export function StatusBadge({ status, className }: { status: LibraryStatus; clas
   );
 }
 
-export const LIBRARY_STATUSES: Array<{ value: LibraryStatus; label: string }> = [
-  { value: 'watching', label: 'Watching' },
-  { value: 'plan_to_watch', label: 'Plan to Watch' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'dropped', label: 'Dropped' },
-];
+export const LIBRARY_STATUSES = ACTIVE_LIBRARY_STATUSES;

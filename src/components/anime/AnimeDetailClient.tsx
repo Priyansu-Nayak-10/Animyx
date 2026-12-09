@@ -20,7 +20,8 @@ import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
-import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
+import { type LibraryStatus } from '@/components/ui/StatusBadge';
+import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
 import { ProgressBar } from '@/components/ui/primitives';
 import {
   cn,
@@ -239,7 +240,12 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                 </button>
               )}
 
-              <AddToListMenu anilistId={anime.id} variant="secondary" />
+              <AddToListMenu
+                anilistId={anime.id}
+                airingStatus={anime.rawStatus ?? anime.status}
+                snapshot={snapshot}
+                variant="secondary"
+              />
 
               <button
                 type="button"
@@ -524,16 +530,16 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {LIBRARY_STATUSES.map((s) => {
-                const selected = entry?.status === s.value;
+              {getAllowedStatuses(anime.rawStatus ?? anime.status).map((statusVal) => {
+                const selected = entry?.status === statusVal;
                 return (
                   <button
-                    key={s.value}
+                    key={statusVal}
                     type="button"
                     onClick={() =>
                       void updateLibraryEntry(
                         anime.id,
-                        { status: s.value as LibraryStatus },
+                        { status: statusVal as LibraryStatus },
                         snapshot,
                       )
                     }
@@ -544,7 +550,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                         : 'border-border bg-input-bg text-muted hover:text-text',
                     )}
                   >
-                    {s.label}
+                    {getStatusLabel(statusVal)}
                   </button>
                 );
               })}

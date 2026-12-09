@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { getAnimeGenres, getShufflePoolAnime, searchAnime } from '@/lib/anilist/client';
+import { getAnimeGenres, getShufflePoolAnime } from '@/lib/anilist/client';
+import { searchReleasedAnimeWithCorrection } from '@/lib/anilist/searchTypo';
 import { DiscoverClient } from '@/components/discover/DiscoverClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -51,14 +52,18 @@ async function DiscoverSection({
           },
           seed,
           page,
-          21,
+          18,
         )
-      : searchAnime({
-          ...initialValues,
-          sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
-          page,
-          limit: 21,
-        }),
+      : searchReleasedAnimeWithCorrection(
+          {
+            ...initialValues,
+            order_by: q && initialValues.order_by === 'shuffle' ? undefined : initialValues.order_by,
+            sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
+            page,
+            limit: 18,
+          },
+          true,
+        ),
     getAnimeGenres(),
   ]);
 

@@ -227,7 +227,7 @@ export function ProfileClient({ initialData }: { initialData: ProfileStatsData }
               <h2 className="font-heading text-lg font-semibold text-text">Recommended for you</h2>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {initialData.recommendations.map((anime, idx) => (
-                  <AnimeCard key={anime.id} anime={anime} index={idx} showQuickAdd />
+                  <AnimeCard key={anime.id} anime={anime} index={idx} />
                 ))}
               </div>
             </section>

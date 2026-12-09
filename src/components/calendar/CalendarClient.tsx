@@ -266,7 +266,22 @@ export function CalendarClient({
         </div>
 
         <div className="flex items-center justify-end gap-2">
-          <AddToListMenu anilistId={anime.id} variant="secondary" />
+          <AddToListMenu
+            anilistId={anime.id}
+            airingStatus={anime.rawStatus ?? anime.status}
+            snapshot={{
+              mal_id: anime.malId ?? null,
+              title,
+              image_url: anime.image || null,
+              format: anime.format ?? null,
+              episodes_total: anime.episodes ?? null,
+              duration_minutes: anime.duration ?? null,
+              score: anime.score ?? null,
+              genres: anime.genres ?? [],
+              airing_status: anime.status ?? null,
+            }}
+            variant="secondary"
+          />
         </div>
       </div>
     );

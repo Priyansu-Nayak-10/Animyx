@@ -283,7 +283,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const prev = entries.get(malId);
       const now = new Date().toISOString();
       const nextStatus = patch.status ?? prev?.status ?? 'plan_to_watch';
-      const nextProgress = Math.max(0, patch.progress ?? prev?.progress ?? 0);
+      const resolvedEpisodesTotal = snapshot?.episodes_total ?? prev?.episodes_total ?? null;
+      let nextProgress = Math.max(0, patch.progress ?? prev?.progress ?? 0);
+      if (
+        patch.status === 'completed' &&
+        patch.progress === undefined &&
+        typeof resolvedEpisodesTotal === 'number' &&
+        resolvedEpisodesTotal > 0
+      ) {
+        nextProgress = resolvedEpisodesTotal;
+      }
 
       const optimistic: LibraryEntry = {
         anilist_id: malId,

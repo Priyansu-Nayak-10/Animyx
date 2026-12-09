@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Bell, BellOff, Check, Edit3, Minus, Plus, Star, Trash2 } from 'lucide-react';
-import { LIBRARY_STATUSES, StatusBadge, type LibraryStatus } from '@/components/ui/StatusBadge';
+import { Bell, BellOff, Edit3, Minus, Plus, Trash2 } from 'lucide-react';
+import { StatusBadge, type LibraryStatus } from '@/components/ui/StatusBadge';
+import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { cn } from '@/lib/utils';
 
 interface LibraryRowCardProps {
   entry: LibraryEntry;
-  view: 'list' | 'grid';
   onUpdate: (
     malId: number,
     patch: Partial<Pick<LibraryEntry, 'status' | 'progress' | 'rating' | 'tags' | 'notes'>>,
@@ -21,7 +21,6 @@ interface LibraryRowCardProps {
 
 export function LibraryRowCard({
   entry,
-  view,
   onUpdate,
   onEdit,
   onConfirmRemove,
@@ -74,116 +73,6 @@ export function LibraryRowCard({
 
     scheduleProgressSave(nextEp, nextStatus);
   };
-
-  if (view === 'grid') {
-    const statusDotColor: Record<LibraryStatus, string> = {
-      watching: 'bg-status-watching',
-      completed: 'bg-status-completed',
-      plan_to_watch: 'bg-status-plan',
-      dropped: 'bg-status-dropped',
-    };
-
-    return (
-      <div className="flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface transition-colors hover:border-accent/50">
-        <Link href={`/anime/${entry.anilist_id}`} className="relative aspect-[2/3] w-full bg-elevated">
-          {entry.image_url ? (
-            <Image
-              src={entry.image_url}
-              alt={title}
-              fill
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 18vw"
-              className="object-cover"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-xs text-muted">No poster</div>
-          )}
-          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-bg/85 px-2.5 py-1 backdrop-blur-md">
-            <span
-              className={cn('h-2 w-2 rounded-full', statusDotColor[entry.status])}
-              aria-label={`Status: ${entry.status}`}
-            />
-            <span className="text-[11px] font-medium text-text">
-              {LIBRARY_STATUSES.find((s) => s.value === entry.status)?.label}
-            </span>
-          </div>
-          {entry.rating && (
-            <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-bg/85 px-2.5 py-1 text-[11px] font-semibold text-text tabular-nums backdrop-blur-md">
-              <Star className="h-3 w-3 fill-status-plan text-status-plan" aria-hidden="true" />
-              {entry.rating}
-            </div>
-          )}
-        </Link>
-
-        {/* Progress bar directly under poster */}
-        <div className="h-1.5 w-full bg-elevated">
-          <div className="accent-gradient h-full transition-all" style={{ width: `${total ? pct : 0}%` }} />
-        </div>
-
-        <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
-          <div className="space-y-1">
-            <Link href={`/anime/${entry.anilist_id}`} className="line-clamp-2 text-sm font-semibold text-text hover:text-accent">
-              {title}
-            </Link>
-            <p className="text-[11px] text-muted tabular-nums">
-              Ep {localProgress}{total ? ` / ${total}` : ''}{total > 0 ? ` • ${pct}%` : ''}
-            </p>
-          </div>
-
-          <div className="flex items-center justify-between gap-1.5 pt-1">
-            <button
-              type="button"
-              aria-label={`Add 1 episode to ${title}`}
-              onClick={() => handleStep(1)}
-              className="accent-gradient inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>+1 ep</span>
-            </button>
-            {isWatchingAiring && (
-              <button
-                type="button"
-                aria-label={bellOn ? `Mute episode alerts for ${title}` : `Enable episode alerts for ${title}`}
-                title={bellOn ? 'Episode alerts on' : 'Episode alerts muted'}
-                onClick={() => void toggleBell(entry.anilist_id)}
-                className={cn(
-                  'flex min-h-11 min-w-11 items-center justify-center rounded-xl border cursor-pointer transition-colors',
-                  bellOn
-                    ? 'border-accent/50 bg-accent-tint text-accent'
-                    : 'border-border bg-elevated text-muted hover:text-text',
-                )}
-              >
-                {bellOn ? <Bell className="h-4 w-4 fill-current" /> : <BellOff className="h-4 w-4" />}
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label={`Edit ${title}`}
-              onClick={() => onEdit(entry)}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-muted hover:text-text cursor-pointer"
-            >
-              <Edit3 className="h-4 w-4" />
-            </button>
-          </div>
-
-          {askComplete && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-status-completed/30 bg-status-completed/10 px-2.5 py-2 text-xs">
-              <span className="text-status-completed">Mark Completed?</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setAskComplete(false);
-                  void onUpdate(entry.anilist_id, { status: 'completed', progress: localProgress });
-                }}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-status-completed px-2.5 font-semibold text-bg cursor-pointer"
-              >
-                <Check className="h-3.5 w-3.5" /> Yes
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-border/80">
@@ -261,8 +150,8 @@ export function LibraryRowCard({
             onChange={(e) => void onUpdate(entry.anilist_id, { status: e.target.value as LibraryStatus })}
             className="h-11 rounded-xl border border-border bg-bg px-2.5 text-xs text-text"
           >
-            {LIBRARY_STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
+            {getAllowedStatuses(entry.airing_status).map((s) => (
+              <option key={s} value={s}>{getStatusLabel(s)}</option>
             ))}
           </select>
 

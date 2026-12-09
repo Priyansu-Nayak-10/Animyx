@@ -132,7 +132,22 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <AddToListMenu anilistId={current.id} variant="primary" />
+            <AddToListMenu
+              anilistId={current.id}
+              airingStatus={current.rawStatus ?? current.status}
+              snapshot={{
+                mal_id: current.malId ?? null,
+                title: current.title,
+                image_url: current.image || null,
+                format: current.format ?? null,
+                episodes_total: current.episodes ?? null,
+                duration_minutes: current.duration ?? null,
+                score: current.score ?? null,
+                genres: current.genres ?? [],
+                airing_status: current.status ?? null,
+              }}
+              variant="primary"
+            />
             <Link
               href={`/anime/${current.id}`}
               className="inline-flex min-h-11 items-center gap-2 rounded-[11px] border border-border bg-elevated/90 px-4 text-sm font-medium text-text transition-colors hover:border-accent/50"

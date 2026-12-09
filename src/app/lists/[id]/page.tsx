@@ -1,10 +1,11 @@
 'use client';
 
 import { use, useState, type FormEvent } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, ListPlus, Trash2, X } from 'lucide-react';
+import type { Anime, AnimeStatus } from '@/lib/anilist/types';
+import { AnimeCard } from '@/components/anime/AnimeCard';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -192,27 +193,44 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
           actionHref="/discover"
         />
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {items.map((item, idx) => {
             const title = item.title || `Anime #${item.anilist_id}`;
+            const anime: Anime = {
+              id: item.anilist_id,
+              malId: item.mal_id ?? null,
+              title,
+              titleRomaji: title,
+              image: item.image_url || '',
+              banner: null,
+              synopsis: '',
+              score: item.score ?? null,
+              format: item.format ?? null,
+              episodes: item.episodes_total ?? null,
+              duration: null,
+              status: (item.airing_status as AnimeStatus | null) || 'Finished',
+              rawStatus: null,
+              season: null,
+              year: null,
+              genres: [],
+              studios: [],
+              nextEpisode: null,
+            };
+
             return (
-              <div key={item.anilist_id} className="flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface">
-                <Link href={`/anime/${item.anilist_id}`} className="relative aspect-[2/3] w-full bg-elevated">
-                  {item.image_url && (
-                    <Image src={item.image_url} alt={title} fill sizes="200px" className="object-cover" />
-                  )}
-                </Link>
-                <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-                  <Link href={`/anime/${item.anilist_id}`} className="line-clamp-2 text-xs font-semibold text-text hover:text-accent">
-                    {title}
-                  </Link>
-                  <div className="flex items-center justify-between gap-1">
+              <AnimeCard
+                key={item.anilist_id}
+                anime={anime}
+                index={idx}
+                compact
+                footerSlot={
+                  <div className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
                     <div className="flex gap-1">
                       <IconButton
                         aria-label={`Move ${title} up`}
                         disabled={idx === 0}
                         onClick={() => moveItem(idx, -1)}
-                        className="text-text"
+                        className="h-8 w-8 text-text"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </IconButton>
@@ -220,7 +238,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                         aria-label={`Move ${title} down`}
                         disabled={idx === items.length - 1}
                         onClick={() => moveItem(idx, 1)}
-                        className="text-text"
+                        className="h-8 w-8 text-text"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </IconButton>
@@ -229,12 +247,13 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                       variant="danger"
                       aria-label={`Remove ${title} from list`}
                       onClick={() => void toggleListItem(list.id, item.anilist_id)}
+                      className="h-8 w-8"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </IconButton>
                   </div>
-                </div>
-              </div>
+                }
+              />
             );
           })}
         </div>

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Compass, Shuffle } from 'lucide-react';
+import { Compass, Shuffle, X } from 'lucide-react';
 import type { AniListPageInfo, Anime } from '@/lib/anilist/types';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -80,14 +80,37 @@ export function DiscoverClient({
     router.push(`/discover?${next.toString()}`);
   };
 
+  const clearQuery = () => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete('q');
+    next.set('page', '1');
+    router.push(`/discover?${next.toString()}`, { scroll: false });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Discover</h1>
-          <p className="text-sm text-muted">
-            Browse and filter anime across seasons, genres, formats, and scores.
-          </p>
+        <div className="space-y-1">
+          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">
+            {initialValues.q ? `Results for “${initialValues.q}”` : 'Discover'}
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <p>
+              {initialValues.q
+                ? 'Showing matching released anime across all formats.'
+                : 'Browse and filter anime across seasons, genres, formats, and scores.'}
+            </p>
+            {initialValues.q && (
+              <button
+                type="button"
+                onClick={clearQuery}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:text-accent cursor-pointer"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                Clear search
+              </button>
+            )}
+          </div>
         </div>
 
         <button
@@ -123,7 +146,7 @@ export function DiscoverClient({
         />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+          <div className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-6">
             {initialItems.map((anime, idx) => (
               <AnimeCard key={`${anime.id}-${idx}`} anime={anime} index={idx} compact />
             ))}

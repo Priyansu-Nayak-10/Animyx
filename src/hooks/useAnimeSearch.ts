@@ -69,7 +69,7 @@ export function useAnimeSearch(query: string, enabled = true, noCorrect = false)
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/search?q=${encodeURIComponent(trimmed)}&limit=8${noCorrect ? '&no_correct=1' : ''}`,
+          `/api/search?q=${encodeURIComponent(trimmed)}&limit=6${noCorrect ? '&no_correct=1' : ''}`,
           { signal: controller.signal },
         );
         const json = (await res.json()) as {
@@ -81,7 +81,7 @@ export function useAnimeSearch(query: string, enabled = true, noCorrect = false)
         if (!res.ok) {
           throw new Error(json.error || 'Search temporarily unavailable.');
         }
-        const list = (json.data ?? []).slice(0, 8);
+        const list = (json.data ?? []).slice(0, 6);
         const corr = json.corrected && json.correctedQuery ? json.correctedQuery : null;
         setSearchCache(activeKey, { data: list, correctedQuery: corr });
         setState({
@@ -103,7 +103,7 @@ export function useAnimeSearch(query: string, enabled = true, noCorrect = false)
           hasSearched: true,
         });
       }
-    }, 250);
+    }, 300);
 
     return () => {
       window.clearTimeout(loadingTimer);
