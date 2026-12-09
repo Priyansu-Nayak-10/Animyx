@@ -137,8 +137,6 @@ function parseMalXml(xmlText: string): ParsedMalPreviewRow[] {
     if (!mapped) continue;
 
     const title = node.querySelector('series_title')?.textContent?.trim() || `Anime #${mal_id}`;
-    const episodesText = node.querySelector('my_watched_episodes')?.textContent?.trim() ?? '0';
-    const progress = Math.max(0, Number.parseInt(episodesText, 10) || 0);
     const scoreText = node.querySelector('my_score')?.textContent?.trim() ?? '0';
     const parsedScore = Number.parseInt(scoreText, 10);
     const rating = parsedScore >= 1 && parsedScore <= 10 ? parsedScore : null;
@@ -146,7 +144,6 @@ function parseMalXml(xmlText: string): ParsedMalPreviewRow[] {
     rows.push({
       mal_id,
       status: mapped.status,
-      progress,
       rating,
       tags: mapped.tags,
       title,
@@ -319,7 +316,6 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
       const chunk = parsedRows.slice(i, i + batchSize).map((r) => ({
         mal_id: r.mal_id,
         status: r.status,
-        progress: r.progress,
         rating: r.rating,
         tags: r.tags,
       }));
@@ -586,7 +582,6 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
                   <tr>
                     <th className="px-3 py-2 font-medium">Title (first 10)</th>
                     <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Ep</th>
                     <th className="px-3 py-2 font-medium">Score</th>
                   </tr>
                 </thead>
@@ -595,7 +590,6 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
                     <tr key={row.mal_id} className="text-text">
                       <td className="max-w-[260px] truncate px-3 py-2">{row.title}</td>
                       <td className="px-3 py-2 text-muted">{row.rawStatus}</td>
-                      <td className="px-3 py-2">{row.progress}</td>
                       <td className="px-3 py-2">{row.rating ?? '—'}</td>
                     </tr>
                   ))}

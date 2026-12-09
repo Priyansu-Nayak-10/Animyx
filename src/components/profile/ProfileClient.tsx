@@ -27,14 +27,6 @@ const MORE_LINKS = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
-function formatWatchTime(totalMinutes: number): string {
-  const totalHours = Math.floor(totalMinutes / 60);
-  const days = Math.floor(totalHours / 24);
-  const hours = totalHours % 24;
-  if (days > 0) return `${days}d ${hours}h`;
-  return `${hours}h ${totalMinutes % 60}m`;
-}
-
 export function ProfileClient({ initialData }: { initialData: ProfileStatsData }) {
   const { showToast } = useToast();
   const [username, setUsername] = useState(initialData.username || '');
@@ -163,9 +155,9 @@ export function ProfileClient({ initialData }: { initialData: ProfileStatsData }
           {/* 2. Stats Row */}
           <section aria-label="Library statistics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-border bg-surface p-5">
-              <p className="text-xs text-muted">Episodes watched</p>
+              <p className="text-xs text-muted">Total tracked</p>
               <p className="mt-1 font-heading text-2xl font-bold text-text tabular-nums">
-                {initialData.episodesWatched.toLocaleString()}
+                {initialData.totalEntries.toLocaleString()}
               </p>
             </div>
             <div className="rounded-2xl border border-border bg-surface p-5">
@@ -181,9 +173,9 @@ export function ProfileClient({ initialData }: { initialData: ProfileStatsData }
               </p>
             </div>
             <div className="rounded-2xl border border-border bg-surface p-5">
-              <p className="text-xs text-muted">Time watched</p>
+              <p className="text-xs text-muted">Rated</p>
               <p className="mt-1 font-heading text-2xl font-bold text-accent tabular-nums">
-                {formatWatchTime(initialData.totalMinutes)}
+                {initialData.ratedCount}
               </p>
             </div>
           </section>

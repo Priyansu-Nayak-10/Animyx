@@ -12,7 +12,6 @@ import { isStatusAllowed } from '@/lib/libraryStatus';
 export async function upsertLibraryEntryAction(input: {
   anilist_id: number;
   status: LibraryStatus;
-  progress?: number;
   rating?: number | null;
   tags?: string[];
   notes?: string | null;
@@ -28,7 +27,7 @@ export async function upsertLibraryEntryAction(input: {
   const { data: existing } = await supabase
     .from('library_entries')
     .select(
-      'mal_id, progress, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status',
+      'mal_id, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status',
     )
     .eq('user_id', user.id)
     .eq('anilist_id', input.anilist_id)
@@ -47,21 +46,9 @@ export async function upsertLibraryEntryAction(input: {
     };
   }
 
-  const resolvedEpisodesTotal =
-    input.snapshot?.episodes_total ?? existing?.episodes_total ?? resolved?.episodes_total ?? null;
-
   const now = new Date().toISOString();
-  let nextProgress = input.progress ?? existing?.progress ?? 0;
-  if (
-    input.status === 'completed' &&
-    input.progress === undefined &&
-    typeof resolvedEpisodesTotal === 'number' &&
-    resolvedEpisodesTotal > 0
-  ) {
-    nextProgress = resolvedEpisodesTotal;
-  }
   const nextStartedAt =
-    existing?.started_at || (nextProgress > 0 || input.status === 'watching' ? now : null);
+    existing?.started_at || (input.status === 'watching' ? now : null);
   const nextCompletedAt =
     input.status === 'completed' ? existing?.completed_at || now : null;
 
@@ -70,7 +57,6 @@ export async function upsertLibraryEntryAction(input: {
     anilist_id: input.anilist_id,
     mal_id: input.snapshot?.mal_id ?? existing?.mal_id ?? resolved?.mal_id ?? null,
     status: input.status,
-    progress: Math.max(0, nextProgress),
     rating: input.rating !== undefined ? input.rating : (existing?.rating ?? null),
     tags: input.tags ?? existing?.tags ?? [],
     notes: input.notes !== undefined ? input.notes : (existing?.notes ?? null),

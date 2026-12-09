@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Bell, BellOff, Bookmark, Edit3, LayoutGrid, List, Search, X } from 'lucide-react';
+import { Bookmark, LayoutGrid, List, Search, X } from 'lucide-react';
 import type { Anime, AnimeStatus } from '@/lib/anilist/types';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
@@ -22,7 +22,7 @@ import { LibraryRowCard } from '@/components/tracking/LibraryRowCard';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { cn } from '@/lib/utils';
 
-type SortKey = 'updated' | 'title' | 'rating' | 'progress';
+type SortKey = 'updated' | 'title' | 'rating';
 
 function entryToAnime(entry: LibraryEntry): Anime {
   const status = (entry.airing_status as AnimeStatus | null) || 'Finished';
@@ -51,7 +51,7 @@ function entryToAnime(entry: LibraryEntry): Anime {
 function LibraryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, authLoading, entries, dataLoading, updateLibraryEntry, removeLibraryEntry, toggleBell } = useLibrary();
+  const { user, authLoading, entries, dataLoading, updateLibraryEntry, removeLibraryEntry } = useLibrary();
 
   const rawTab = searchParams.get('tab') as LibraryStatus | null;
   const activeTab: LibraryStatus =
@@ -98,26 +98,11 @@ function LibraryContent() {
     return Array.from(set).sort();
   }, [allEntries]);
 
-  const totalEpisodesWatched = useMemo(
-    () => allEntries.reduce((sum, e) => sum + (e.progress || 0), 0),
-    [allEntries],
-  );
-
   const meanScore = useMemo(() => {
     const rated = allEntries.filter((e) => typeof e.rating === 'number' && e.rating > 0);
     if (rated.length === 0) return null;
     const sum = rated.reduce((acc, e) => acc + (e.rating ?? 0), 0);
     return (sum / rated.length).toFixed(1);
-  }, [allEntries]);
-
-  const timeWatchedLabel = useMemo(() => {
-    const totalMins = allEntries.reduce(
-      (sum, e) => sum + (e.progress || 0) * (e.duration_minutes || 24),
-      0,
-    );
-    const hours = Math.floor(totalMins / 60);
-    const mins = totalMins % 60;
-    return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   }, [allEntries]);
 
   const STATUS_DOT: Record<LibraryStatus, string> = {
@@ -139,7 +124,6 @@ function LibraryContent() {
     list.sort((a, b) => {
       if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
       if (sortBy === 'rating') return (b.rating ?? 0) - (a.rating ?? 0);
-      if (sortBy === 'progress') return (b.progress ?? 0) - (a.progress ?? 0);
       return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
     });
     return list;
@@ -159,7 +143,7 @@ function LibraryContent() {
         <EmptyState
           icon={Bookmark}
           title="Sign in to view your library"
-          message="Your tracked anime, episode progress, and ratings are saved to your account."
+          message="Your tracked anime, ratings, and notes are saved to your account."
           actionLabel="Sign in"
           actionHref="/login?next=/library"
           secondaryActionLabel="Create account"
@@ -192,9 +176,9 @@ function LibraryContent() {
       {/* Stats Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Total anime" value={allEntries.length} />
-        <StatCard label="Episodes" value={totalEpisodesWatched} />
+        <StatCard label="Watching" value={counts.watching} />
+        <StatCard label="Completed" value={counts.completed} />
         <StatCard label="Mean score" value={meanScore ?? '—'} />
-        <StatCard label="Time watched" value={timeWatchedLabel} />
       </div>
 
       {/* 4 Status Tabs with Colored Dots & Live Counts */}
@@ -245,7 +229,6 @@ function LibraryContent() {
           <option value="updated">Sort: Recently updated</option>
           <option value="title">Sort: Title</option>
           <option value="rating">Sort: Rating</option>
-          <option value="progress">Sort: Progress</option>
         </Select>
 
         <Select
@@ -271,65 +254,14 @@ function LibraryContent() {
         />
       ) : view === 'grid' ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {filtered.map((entry, idx) => {
-            const total = entry.episodes_total || 0;
-            const pct = total > 0 ? Math.min(100, Math.round((entry.progress / total) * 100)) : 0;
-            const isWatchingAiring =
-              entry.status === 'watching' &&
-              (entry.airing_status === 'Airing' || entry.airing_status === 'RELEASING');
-            const bellOn = entry.notify_episodes ?? true;
-            const title = entry.title || `Anime #${entry.anilist_id}`;
-
-            return (
-              <AnimeCard
-                key={entry.anilist_id}
-                anime={entryToAnime(entry)}
-                index={idx}
-                compact
-                footerSlot={
-                  <div className="mt-1.5 space-y-1.5 px-0.5">
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-elevated">
-                      <div
-                        className="accent-gradient h-full transition-all"
-                        style={{ width: `${total ? pct : 0}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] text-muted tabular-nums">
-                        Ep {entry.progress}
-                        {total ? ` / ${total}` : ''}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {isWatchingAiring && (
-                          <button
-                            type="button"
-                            aria-label={bellOn ? `Mute episode alerts for ${title}` : `Enable episode alerts for ${title}`}
-                            onClick={() => void toggleBell(entry.anilist_id)}
-                            className={cn(
-                              'flex h-7 w-7 items-center justify-center rounded-lg border transition-colors cursor-pointer',
-                              bellOn
-                                ? 'border-accent/50 bg-accent-tint text-accent'
-                                : 'border-border bg-elevated text-muted hover:text-text',
-                            )}
-                          >
-                            {bellOn ? <Bell className="h-3.5 w-3.5 fill-current" /> : <BellOff className="h-3.5 w-3.5" />}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`Edit ${title}`}
-                          onClick={() => setEditingEntry(entry)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-elevated text-muted hover:text-text cursor-pointer"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                }
-              />
-            );
-          })}
+          {filtered.map((entry, idx) => (
+            <AnimeCard
+              key={entry.anilist_id}
+              anime={entryToAnime(entry)}
+              index={idx}
+              compact
+            />
+          ))}
         </div>
       ) : (
         <div className="space-y-3">

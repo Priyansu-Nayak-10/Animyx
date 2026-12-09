@@ -187,26 +187,6 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
   );
 }
 
-export function ProgressBar({
-  value,
-  max = 100,
-  className,
-}: {
-  value: number;
-  max?: number;
-  className?: string;
-}) {
-  const pct = max > 0 ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : 0;
-  return (
-    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-elevated', className)}>
-      <div
-        className="accent-gradient h-full transition-all duration-200"
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  );
-}
-
 export function StatCard({
   label,
   value,

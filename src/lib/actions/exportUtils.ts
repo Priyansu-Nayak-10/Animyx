@@ -3,7 +3,6 @@ export interface ExportLibraryRow {
   mal_id?: number | null;
   title?: string | null;
   status: string;
-  progress: number;
   rating?: number | null;
 }
 
@@ -33,7 +32,7 @@ export function buildExportCsv(params: {
   listItems: ExportListItemRow[];
 }): string {
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines: string[] = ['section,anilist_id,mal_id,title,status_or_list,progress,rating'];
+  const lines: string[] = ['section,anilist_id,mal_id,title,status_or_list,rating'];
 
   for (const r of params.library) {
     lines.push(
@@ -43,7 +42,6 @@ export function buildExportCsv(params: {
         r.mal_id ?? '',
         esc(r.title),
         r.status,
-        r.progress,
         r.rating ?? '',
       ].join(','),
     );
@@ -57,7 +55,6 @@ export function buildExportCsv(params: {
         f.mal_id ?? '',
         esc(f.title),
         f.start_date ?? 'TBA',
-        '',
         '',
       ].join(','),
     );

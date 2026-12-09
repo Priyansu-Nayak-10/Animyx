@@ -120,7 +120,6 @@ async function handleCallbackQuery(
         anilist_id: anilistId,
         mal_id: followRow?.mal_id ?? null,
         status: 'watching',
-        progress: 0,
         notify_episodes: true,
         started_at: now,
         title: followRow?.title ?? null,

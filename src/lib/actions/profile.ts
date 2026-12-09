@@ -7,13 +7,13 @@ import { fetchAnimeSnapshotsBatch } from './snapshot';
 
 /**
  * XP & Level Rules (computed server-side from library_entries):
- * - 10 XP per episode watched
+ * - 25 XP per tracked anime
  * - +100 XP per completed anime
  * - +25 XP per rated anime
  * - Level = floor(sqrt(xp / 50)) + 1
  */
-function computeXpAndLevel(episodesWatched: number, completedCount: number, ratedCount: number) {
-  const xp = Math.max(0, episodesWatched * 10 + completedCount * 100 + ratedCount * 25);
+function computeXpAndLevel(totalEntries: number, completedCount: number, ratedCount: number) {
+  const xp = Math.max(0, totalEntries * 25 + completedCount * 100 + ratedCount * 25);
   const level = Math.floor(Math.sqrt(xp / 50)) + 1;
   const currentLevelFloorXp = 50 * Math.pow(level - 1, 2);
   const nextLevelXp = 50 * Math.pow(level, 2);
@@ -23,11 +23,10 @@ function computeXpAndLevel(episodesWatched: number, completedCount: number, rate
 /**
  * Persona Rules:
  * - Fewer than 5 library entries -> "Not enough data yet"
- * - Otherwise combines top genre + completion/binge pace.
+ * - Otherwise combines top genre + completion/curation style.
  */
 function derivePersona(params: {
   totalEntries: number;
-  episodesWatched: number;
   completedCount: number;
   topGenre: string | null;
 }): { ready: boolean; title: string; subtitle: string } {
@@ -40,7 +39,6 @@ function derivePersona(params: {
   }
 
   const completionRatio = params.completedCount / Math.max(1, params.totalEntries);
-  const avgEpsPerShow = params.episodesWatched / Math.max(1, params.totalEntries);
   const genre = params.topGenre || 'Anime';
 
   let archetype = 'Explorer';
@@ -48,9 +46,6 @@ function derivePersona(params: {
   if (completionRatio >= 0.65) {
     archetype = 'Completionist';
     paceDesc = 'consistently finishing series from start to end';
-  } else if (avgEpsPerShow >= 18) {
-    archetype = 'Binge Watcher';
-    paceDesc = 'tearing through long-running episode arcs';
   } else if (params.totalEntries >= 15) {
     archetype = 'Curator';
     paceDesc = 'building a diverse, high-taste watchlist';
@@ -67,11 +62,9 @@ export interface ProfileStatsData {
   username: string | null;
   email: string | null;
   totalEntries: number;
-  episodesWatched: number;
   completedCount: number;
   ratedCount: number;
   meanRating: number | null;
-  totalMinutes: number;
   xp: number;
   level: number;
   currentLevelFloorXp: number;
@@ -93,7 +86,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     supabase.from('profiles').select('username, xp, level').eq('id', user.id).maybeSingle(),
     supabase
       .from('library_entries')
-      .select('anilist_id, status, progress, rating, genres, duration_minutes')
+      .select('anilist_id, status, rating, genres')
       .eq('user_id', user.id),
     supabase.from('release_follows').select('anilist_id').eq('user_id', user.id),
   ]);
@@ -103,15 +96,13 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
   const libRows = (libRes.data ?? []) as Array<{
     anilist_id: number;
     status: string;
-    progress: number;
     rating: number | null;
     genres: string[] | null;
-    duration_minutes: number | null;
   }>;
 
-  // 2. Lazy batch backfill for genres & duration_minutes (capped at 25 per call, batched via AniList)
+  // 2. Lazy batch backfill for genres (capped at 25 per call, batched via AniList)
   const needsBackfill = libRows
-    .filter((r) => !r.duration_minutes || !r.genres || r.genres.length === 0)
+    .filter((r) => !r.genres || r.genres.length === 0)
     .slice(0, 25);
 
   if (needsBackfill.length > 0) {
@@ -120,14 +111,11 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
       const snap = snapMap.get(row.anilist_id);
       if (!snap) continue;
       const nextGenres = snap.genres ?? [];
-      const nextDuration = snap.duration_minutes ?? 24;
       row.genres = nextGenres;
-      row.duration_minutes = nextDuration;
       await supabase
         .from('library_entries')
         .update({
           genres: nextGenres,
-          duration_minutes: nextDuration,
           ...(snap.title ? { title: snap.title } : {}),
           ...(snap.image_url ? { image_url: snap.image_url } : {}),
         })
@@ -136,45 +124,27 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     }
   }
 
-  // 3. Compute stats via SQL RPC (with clean fallback)
-  let totalEntries = libRows.length;
-  let episodesWatched = 0;
+  // 3. Compute stats from library_entries
+  const totalEntries = libRows.length;
   let completedCount = 0;
   let ratedCount = 0;
-  let meanRating: number | null = null;
-  let totalMinutes = 0;
-  let genreCountsMap: Record<string, number> = {};
+  let ratingSum = 0;
+  const genreCountsMap: Record<string, number> = {};
 
-  const { data: rpcRows } = await supabase.rpc('get_user_profile_stats', { p_user_id: user.id });
-  const rpcRow = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
-
-  if (rpcRow) {
-    totalEntries = Number(rpcRow.total_entries ?? 0);
-    episodesWatched = Number(rpcRow.episodes_watched ?? 0);
-    completedCount = Number(rpcRow.completed_count ?? 0);
-    ratedCount = Number(rpcRow.rated_count ?? 0);
-    meanRating = rpcRow.mean_rating !== null ? Number(rpcRow.mean_rating) : null;
-    totalMinutes = Number(rpcRow.total_minutes ?? 0);
-    genreCountsMap = (rpcRow.genre_counts as Record<string, number>) ?? {};
-  } else {
-    let ratingSum = 0;
-    for (const r of libRows) {
-      episodesWatched += r.progress || 0;
-      if (r.status === 'completed') completedCount += 1;
-      if (typeof r.rating === 'number') {
-        ratedCount += 1;
-        ratingSum += r.rating;
-      }
-      totalMinutes += (r.progress || 0) * (r.duration_minutes || 24);
-      for (const g of r.genres ?? []) {
-        genreCountsMap[g] = (genreCountsMap[g] || 0) + 1;
-      }
+  for (const r of libRows) {
+    if (r.status === 'completed') completedCount += 1;
+    if (typeof r.rating === 'number') {
+      ratedCount += 1;
+      ratingSum += r.rating;
     }
-    meanRating = ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(2)) : null;
+    for (const g of r.genres ?? []) {
+      genreCountsMap[g] = (genreCountsMap[g] || 0) + 1;
+    }
   }
+  const meanRating: number | null = ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(2)) : null;
 
   // 4. Server-side XP & Level computation + sync to profiles
-  const xpData = computeXpAndLevel(episodesWatched, completedCount, ratedCount);
+  const xpData = computeXpAndLevel(totalEntries, completedCount, ratedCount);
   if (profileRes.data?.xp !== xpData.xp || profileRes.data?.level !== xpData.level) {
     await supabase
       .from('profiles')
@@ -195,7 +165,6 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
 
   const persona = derivePersona({
     totalEntries,
-    episodesWatched,
     completedCount,
     topGenre: topGenres[0]?.name ?? null,
   });
@@ -249,11 +218,9 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
       username: (profileRes.data?.username as string | null) ?? (user.user_metadata?.username as string | null) ?? null,
       email: user.email ?? null,
       totalEntries,
-      episodesWatched,
       completedCount,
       ratedCount,
       meanRating,
-      totalMinutes,
       ...xpData,
       topGenres,
       persona,

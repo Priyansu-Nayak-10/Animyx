@@ -8,9 +8,7 @@ import {
   Bell,
   BellOff,
   Check,
-  Minus,
   Play,
-  Plus,
   Share2,
   Star,
   Trash2,
@@ -22,7 +20,6 @@ import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { type LibraryStatus } from '@/components/ui/StatusBadge';
 import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
-import { ProgressBar } from '@/components/ui/primitives';
 import {
   cn,
   formatStartDateLabel,
@@ -130,8 +127,6 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
     return map;
   }, [anime.relations]);
 
-  const totalEps = anime.episodes ?? 0;
-  const progress = entry?.progress ?? 0;
   const synopsisText = anime.synopsis || 'No synopsis available.';
   const isLongSynopsis = synopsisText.length > 300;
   const youtubeId = anime.trailer?.site === 'youtube' ? anime.trailer.id : null;
@@ -554,48 +549,6 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                   </button>
                 );
               })}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-muted tabular-nums">
-                <span>
-                  Episodes - {progress} / {totalEps || '?'}
-                </span>
-              </div>
-              <ProgressBar value={progress} max={totalEps || 1} />
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  aria-label="Decrease episode"
-                  onClick={() =>
-                    void updateLibraryEntry(
-                      anime.id,
-                      { progress: Math.max(0, progress - 1) },
-                      snapshot,
-                    )
-                  }
-                  className="flex min-h-10 items-center justify-center rounded-[11px] border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Increase episode"
-                  onClick={() =>
-                    void updateLibraryEntry(
-                      anime.id,
-                      {
-                        progress: totalEps > 0 ? Math.min(totalEps, progress + 1) : progress + 1,
-                        status: entry?.status ?? 'watching',
-                      },
-                      snapshot,
-                    )
-                  }
-                  className="flex min-h-10 items-center justify-center rounded-[11px] border border-border bg-elevated text-text hover:border-accent/50 cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
             </div>
 
             <select

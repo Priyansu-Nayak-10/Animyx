@@ -10,7 +10,6 @@ import type { LibraryStatus } from '@/components/ui/StatusBadge';
 export interface MalImportRowInput {
   mal_id: number;
   status: LibraryStatus;
-  progress: number;
   rating: number | null;
   tags: string[];
 }
@@ -84,7 +83,6 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
     .map((r) => ({
       mal_id: r.mal_id,
       status: r.status,
-      progress: Math.max(0, Math.floor(Number(r.progress) || 0)),
       rating:
         typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 10
           ? Math.round(r.rating)
@@ -116,35 +114,30 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
   const unmatched = cleanRows.length - matchedRows.length;
   const anilistIds = matchedRows.map((m) => m.anime.id);
 
-  const existingMap = new Map<number, { anilist_id: number; progress: number; tags: string[] | null }>();
+  const existingMap = new Map<number, { anilist_id: number; tags: string[] | null }>();
   if (anilistIds.length > 0) {
     const { data: existingRows, error: fetchErr } = await supabase
       .from('library_entries')
-      .select('anilist_id, progress, tags')
+      .select('anilist_id, tags')
       .eq('user_id', user.id)
       .in('anilist_id', anilistIds);
 
     if (fetchErr) return { error: fetchErr.message };
     for (const e of existingRows ?? []) {
-      existingMap.set(e.anilist_id as number, e as { anilist_id: number; progress: number; tags: string[] | null });
+      existingMap.set(e.anilist_id as number, e as { anilist_id: number; tags: string[] | null });
     }
   }
 
   const toUpsert: Array<Record<string, unknown>> = [];
   let added = 0;
   let updated = 0;
-  let skipped = rows.length - cleanRows.length;
+  const skipped = rows.length - cleanRows.length;
   const now = new Date().toISOString();
 
   for (const { row, anime } of matchedRows) {
     const existing = existingMap.get(anime.id);
     const snap = animeToSnapshot(anime);
     if (existing) {
-      // Never overwrite an existing entry that has more progress
-      if ((existing.progress ?? 0) > row.progress) {
-        skipped += 1;
-        continue;
-      }
       updated += 1;
       const mergedTags = Array.from(new Set([...(existing.tags ?? []), ...row.tags]));
       toUpsert.push({
@@ -152,7 +145,6 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
         anilist_id: anime.id,
         mal_id: row.mal_id,
         status: row.status,
-        progress: row.progress,
         rating: row.rating,
         tags: mergedTags,
         ...snap,
@@ -166,11 +158,10 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
         anilist_id: anime.id,
         mal_id: row.mal_id,
         status: row.status,
-        progress: row.progress,
         rating: row.rating,
         tags: row.tags,
         ...snap,
-        ...(row.progress > 0 || row.status === 'watching' ? { started_at: now } : {}),
+        ...(row.status === 'watching' ? { started_at: now } : {}),
         ...(row.status === 'completed' ? { completed_at: now } : {}),
         updated_at: now,
       });
@@ -227,7 +218,6 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
         mal_id?: number | null;
         title?: string | null;
         status: string;
-        progress: number;
         rating?: number | null;
       }>,
       releaseFollows: (followsRes.data ?? []) as Array<{

@@ -33,7 +33,6 @@ export interface LibraryEntry {
   anilist_id: number;
   mal_id?: number | null;
   status: LibraryStatus;
-  progress: number;
   rating: number | null;
   tags: string[];
   notes: string | null;
@@ -103,7 +102,7 @@ interface LibraryContextValue {
   saveLibraryStatus: (malId: number, status: LibraryStatus, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
   updateLibraryEntry: (
     malId: number,
-    patch: Partial<Pick<LibraryEntry, 'status' | 'progress' | 'rating' | 'tags' | 'notes'>>,
+    patch: Partial<Pick<LibraryEntry, 'status' | 'rating' | 'tags' | 'notes'>>,
     snapshot?: Partial<AnimeSnapshot>,
   ) => Promise<void>;
   removeLibraryEntry: (malId: number) => Promise<void>;
@@ -272,7 +271,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const updateLibraryEntry = useCallback(
     async (
       malId: number,
-      patch: Partial<Pick<LibraryEntry, 'status' | 'progress' | 'rating' | 'tags' | 'notes'>>,
+      patch: Partial<Pick<LibraryEntry, 'status' | 'rating' | 'tags' | 'notes'>>,
       snapshot?: Partial<AnimeSnapshot>,
     ) => {
       if (!user) {
@@ -283,25 +282,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const prev = entries.get(malId);
       const now = new Date().toISOString();
       const nextStatus = patch.status ?? prev?.status ?? 'plan_to_watch';
-      const resolvedEpisodesTotal = snapshot?.episodes_total ?? prev?.episodes_total ?? null;
-      let nextProgress = Math.max(0, patch.progress ?? prev?.progress ?? 0);
-      if (
-        patch.status === 'completed' &&
-        patch.progress === undefined &&
-        typeof resolvedEpisodesTotal === 'number' &&
-        resolvedEpisodesTotal > 0
-      ) {
-        nextProgress = resolvedEpisodesTotal;
-      }
 
       const optimistic: LibraryEntry = {
         anilist_id: malId,
         status: nextStatus,
-        progress: nextProgress,
         rating: patch.rating !== undefined ? patch.rating : (prev?.rating ?? null),
         tags: patch.tags ?? prev?.tags ?? [],
         notes: patch.notes !== undefined ? patch.notes : (prev?.notes ?? null),
-        started_at: prev?.started_at ?? (nextProgress > 0 || nextStatus === 'watching' ? now : null),
+        started_at: prev?.started_at ?? (nextStatus === 'watching' ? now : null),
         completed_at: nextStatus === 'completed' ? (prev?.completed_at ?? now) : null,
         updated_at: now,
         title: snapshot?.title ?? prev?.title ?? null,
@@ -317,7 +305,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const res = await upsertLibraryEntryAction({
         anilist_id: malId,
         status: nextStatus,
-        progress: nextProgress,
         rating: optimistic.rating,
         tags: optimistic.tags,
         notes: optimistic.notes,
