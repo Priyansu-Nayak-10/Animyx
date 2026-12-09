@@ -16,6 +16,7 @@ coverage/
 .turbo/
 .vercel/
 *.tsbuildinfo
+next-env.d.ts
 
 # Logs
 *.log
