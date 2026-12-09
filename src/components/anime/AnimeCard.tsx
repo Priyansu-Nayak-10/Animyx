@@ -50,6 +50,7 @@ export function AnimeCard({
   const { entries, follows, toggleFollow } = useLibrary();
   const [menuOpen, setMenuOpen] = useState(false);
   const [touchRevealed, setTouchRevealed] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -123,21 +124,24 @@ export function AnimeCard({
               setTouchRevealed(true);
             }
           }}
-          className="block h-full w-full focus-visible:outline-2 focus-visible:outline-accent"
+          className="relative block h-full w-full focus-visible:outline-2 focus-visible:outline-accent"
         >
-          {poster ? (
+          {poster && !imgError ? (
             <Image
               src={poster}
               alt={title}
               fill
+              unoptimized
+              priority={index < 4}
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 18vw"
+              onError={() => setImgError(true)}
               className={cn(
                 'object-cover transition-transform duration-200 group-hover:scale-105',
                 overlayActive && 'scale-105',
               )}
             />
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-muted">
+            <div className="flex h-full items-center justify-center bg-elevated text-xs text-muted">
               No poster
             </div>
           )}

@@ -86,6 +86,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
               alt=""
               fill
               priority
+              unoptimized
               sizes="100vw"
               className={cn(
                 'object-cover object-center transition-opacity duration-500',

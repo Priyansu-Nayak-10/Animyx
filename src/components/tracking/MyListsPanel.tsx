@@ -87,6 +87,7 @@ export function MyListsPanel() {
                           src={posters[idx]!}
                           alt=""
                           fill
+                          unoptimized
                           sizes="200px"
                           className="object-cover transition-transform duration-300 group-hover:scale-105"
                         />

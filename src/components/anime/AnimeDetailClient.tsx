@@ -143,6 +143,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
               alt=""
               fill
               priority
+              unoptimized
               sizes="100vw"
               className="object-cover opacity-55"
             />
@@ -155,7 +156,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
         <div className="relative z-10 -mt-14 flex flex-col gap-5 px-5 pb-5 sm:flex-row sm:items-end sm:px-6">
           <div className="relative aspect-[2/3] w-[120px] shrink-0 overflow-hidden rounded-[14px] border border-border bg-elevated shadow-2xl">
             {poster ? (
-              <Image src={poster} alt={title} fill priority sizes="120px" className="object-cover" />
+              <Image src={poster} alt={title} fill priority unoptimized sizes="120px" className="object-cover" />
             ) : (
               <div className="accent-gradient h-full w-full opacity-50" />
             )}
@@ -393,6 +394,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                               src={c.image}
                               alt={c.name}
                               fill
+                              unoptimized
                               sizes="64px"
                               className="object-cover"
                             />
@@ -429,6 +431,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                             src={c.image}
                             alt={c.name}
                             fill
+                            unoptimized
                             sizes="80px"
                             className="object-cover"
                           />
@@ -491,6 +494,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                             src={rec.image}
                             alt={rec.title}
                             fill
+                            unoptimized
                             sizes="(max-width: 768px) 50vw, 20vw"
                             className="object-cover transition-transform duration-300 group-hover:scale-105"
                           />
@@ -635,7 +639,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                   >
                     <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-elevated">
                       {rel.image && (
-                        <Image src={rel.image} alt="" fill sizes="36px" className="object-cover" />
+                        <Image src={rel.image} alt="" fill unoptimized sizes="36px" className="object-cover" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">

@@ -43,7 +43,7 @@ export function LibraryRowCard({
             className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-elevated"
           >
             {entry.image_url && (
-              <Image src={entry.image_url} alt={title} fill sizes="56px" className="object-cover" />
+              <Image src={entry.image_url} alt={title} fill sizes="56px" unoptimized className="object-cover" />
             )}
           </Link>
 

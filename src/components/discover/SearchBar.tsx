@@ -242,7 +242,7 @@ export function SearchBar({
                     >
                       <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-elevated">
                         {poster && (
-                          <Image src={poster} alt="" fill sizes="36px" className="object-cover" />
+                          <Image src={poster} alt="" fill sizes="36px" unoptimized className="object-cover" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
