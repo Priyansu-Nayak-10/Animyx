@@ -73,7 +73,7 @@ export function HorizontalAnimeRow({ items, showRank = false }: HorizontalAnimeR
         tabIndex={0}
         onKeyDown={handleKeyDown}
         aria-label="Anime horizontal list"
-        className="no-scrollbar flex snap-x snap-mandatory gap-[14px] overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-accent"
+        className="no-scrollbar flex snap-x snap-mandatory gap-[14px] overflow-x-auto py-5 -my-5 focus-visible:outline-2 focus-visible:outline-accent"
       >
         {items.map((anime, idx) => (
           <div key={anime.id} className="w-[176px] shrink-0 snap-start">

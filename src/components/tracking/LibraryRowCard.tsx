@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Bell, BellOff, Edit3, Trash2 } from 'lucide-react';
 import { StatusBadge, type LibraryStatus } from '@/components/ui/StatusBadge';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { cn } from '@/lib/utils';
@@ -65,38 +66,36 @@ export function LibraryRowCard({
 
         {/* Rating + Status + Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label={`Rating for ${title}`}
-            value={entry.rating ?? ''}
-            onChange={(e) =>
+          <Dropdown
+            ariaLabel={`Rating for ${title}`}
+            value={entry.rating ? String(entry.rating) : ''}
+            onChange={(val) =>
               void onUpdate(entry.anilist_id, {
-                rating: e.target.value ? Number(e.target.value) : null,
+                rating: val ? Number(val) : null,
               })
             }
-            className="h-11 rounded-xl border border-border bg-bg px-2.5 text-xs text-text tabular-nums"
-          >
-            <option value="">★ —</option>
-            {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
-              <option key={n} value={n}>
-                ★ {n}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: '★ —' },
+              ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({
+                value: String(n),
+                label: `★ ${n}`,
+              })),
+            ]}
+            triggerClassName="h-11 rounded-xl border-border bg-bg px-3 text-xs tabular-nums"
+          />
 
-          <select
-            aria-label={`Status for ${title}`}
+          <Dropdown
+            ariaLabel={`Status for ${title}`}
             value={entry.status}
-            onChange={(e) =>
-              void onUpdate(entry.anilist_id, { status: e.target.value as LibraryStatus })
+            onChange={(val) =>
+              void onUpdate(entry.anilist_id, { status: val as LibraryStatus })
             }
-            className="h-11 rounded-xl border border-border bg-bg px-2.5 text-xs text-text"
-          >
-            {getAllowedStatuses(entry.airing_status).map((s) => (
-              <option key={s} value={s}>
-                {getStatusLabel(s)}
-              </option>
-            ))}
-          </select>
+            options={getAllowedStatuses(entry.airing_status).map((s) => ({
+              value: s,
+              label: getStatusLabel(s),
+            }))}
+            triggerClassName="h-11 rounded-xl border-border bg-bg px-3 text-xs"
+          />
 
           {isWatchingAiring && (
             <button

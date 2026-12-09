@@ -18,6 +18,7 @@ import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { type LibraryStatus } from '@/components/ui/StatusBadge';
 import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
 import {
@@ -551,28 +552,28 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
               })}
             </div>
 
-            <select
-              aria-label="Your rating"
-              value={entry?.rating ?? ''}
-              onChange={(e) =>
+            <Dropdown
+              ariaLabel="Your rating"
+              value={entry?.rating ? String(entry.rating) : ''}
+              onChange={(val) =>
                 void updateLibraryEntry(
                   anime.id,
                   {
-                    rating: e.target.value ? Number(e.target.value) : null,
+                    rating: val ? Number(val) : null,
                     status: entry?.status ?? 'watching',
                   },
                   snapshot,
                 )
               }
-              className="h-11 w-full rounded-[11px] border border-input-border bg-input-bg px-3 text-xs text-text tabular-nums"
-            >
-              <option value="">Not rated</option>
-              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
-                <option key={n} value={n}>
-                  ★ {n} / 10
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: 'Not rated' },
+                ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({
+                  value: String(n),
+                  label: `★ ${n} / 10`,
+                })),
+              ]}
+              triggerClassName="h-11 w-full rounded-[11px] border-input-border bg-input-bg px-3 text-xs tabular-nums"
+            />
 
             {isWatchingAiring && (
               <button

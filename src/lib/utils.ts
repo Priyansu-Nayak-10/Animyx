@@ -14,6 +14,18 @@ export function getPosterUrl(anime: Pick<Anime, 'image'>): string {
   return anime.image || '';
 }
 
+export function getAnimeSynopsis(anime: Anime): string {
+  const clean = anime.synopsis?.trim();
+  if (clean) return clean;
+  const parts = [
+    anime.format || 'Anime',
+    anime.year ? String(anime.year) : null,
+    anime.studios?.[0] || null,
+    ...(anime.genres ?? []).slice(0, 2),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : 'Anime series on Animyx.';
+}
+
 export function formatStartDateString(d?: FuzzyDate | null): string | null {
   if (!d?.year) return null;
   const y = String(d.year).padStart(4, '0');

@@ -7,7 +7,9 @@ import { CalendarDays, Radio, Star } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Tabs } from '@/components/ui/Tabs';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 
 export type ScheduleDay =
@@ -87,9 +89,11 @@ function formatAiringLocal(
 export function CalendarClient({
   initialDay,
   initialEntries,
+  initialUpcoming = [],
 }: {
   initialDay: ScheduleDay;
   initialEntries: AiringScheduleEntry[];
+  initialUpcoming?: Anime[];
 }) {
   const { user, entries, profileTimezone, openSignInPrompt } = useLibrary();
 
@@ -105,6 +109,7 @@ export function CalendarClient({
 
   const [selectedDay, setSelectedDay] = useState<ScheduleDay>(initialDay);
   const [followingOnly, setFollowingOnly] = useState(false);
+  const [activeTab, setActiveTab] = useState<'schedule' | 'upcoming'>('schedule');
 
   // Build day tiles for the 7-day window starting today
   const dayTiles = useMemo(() => {
@@ -299,29 +304,61 @@ export function CalendarClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setSelectedDay(todayKey)}
-            className="min-h-11 rounded-xl border border-border bg-elevated px-3.5 text-xs font-medium text-text hover:border-accent/50 cursor-pointer"
-          >
-            Today
-          </button>
+          <Tabs
+            ariaLabel="Calendar views"
+            items={[
+              { key: 'schedule', label: 'Weekly Schedule' },
+              { key: 'upcoming', label: 'Upcoming', count: initialUpcoming.length },
+            ]}
+            activeKey={activeTab}
+            onChange={setActiveTab}
+            className="pb-0"
+          />
 
-          <button
-            type="button"
-            aria-pressed={followingOnly}
-            onClick={handleToggleFollowing}
-            className={cn(
-              'min-h-11 rounded-xl border px-3.5 text-xs font-medium transition-colors cursor-pointer',
-              followingOnly
-                ? 'accent-gradient border-transparent text-white'
-                : 'border-border bg-surface text-muted hover:text-text',
-            )}
-          >
-            Following only
-          </button>
+          {activeTab === 'schedule' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSelectedDay(todayKey)}
+                className="min-h-11 rounded-xl border border-border bg-elevated px-3.5 text-xs font-medium text-text hover:border-accent/50 cursor-pointer"
+              >
+                Today
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={followingOnly}
+                onClick={handleToggleFollowing}
+                className={cn(
+                  'min-h-11 rounded-xl border px-3.5 text-xs font-medium transition-colors cursor-pointer',
+                  followingOnly
+                    ? 'accent-gradient border-transparent text-white'
+                    : 'border-border bg-surface text-muted hover:text-text',
+                )}
+              >
+                Following only
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {activeTab === 'upcoming' ? (
+        initialUpcoming.length === 0 ? (
+          <EmptyState
+            icon={CalendarDays}
+            title="No upcoming anime found"
+            message="Check back soon for newly announced seasonal releases."
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {initialUpcoming.map((anime, idx) => (
+              <AnimeCard key={anime.id} anime={anime} index={idx} compact />
+            ))}
+          </div>
+        )
+      ) : (
+        <>
 
       {/* Up Next Banner */}
       {upNext && (
@@ -424,6 +461,8 @@ export function CalendarClient({
             </section>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

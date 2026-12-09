@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Bookmark, LayoutGrid, List, Search, X } from 'lucide-react';
 import type { Anime, AnimeStatus } from '@/lib/anilist/types';
+import { getBatchedAnimeCardsAction } from '@/lib/actions/library';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
@@ -15,14 +16,31 @@ import {
   IconButton,
   Input,
   SegmentedControl,
-  Select,
   StatCard,
 } from '@/components/ui/primitives';
+import { Dropdown } from '@/components/ui/Dropdown';
+import { Tabs, type TabItem } from '@/components/ui/Tabs';
 import { LibraryRowCard } from '@/components/tracking/LibraryRowCard';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
-import { cn } from '@/lib/utils';
+import { MyListsPanel } from '@/components/tracking/MyListsPanel';
 
 type SortKey = 'updated' | 'title' | 'rating';
+type LibraryTab = 'watching' | 'plan_to_watch' | 'completed' | 'lists';
+
+const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'lists'>, { title: string; message: string }> = {
+  watching: {
+    title: 'Nothing in Watching yet',
+    message: 'Find something airing or finished in Discover to start tracking.',
+  },
+  plan_to_watch: {
+    title: 'Nothing in Plan to Watch yet',
+    message: 'Save upcoming or future picks from Discover and Calendar.',
+  },
+  completed: {
+    title: 'Nothing in Completed yet',
+    message: 'Mark finished anime as Completed to build your history and insights.',
+  },
+};
 
 function entryToAnime(entry: LibraryEntry): Anime {
   const status = (entry.airing_status as AnimeStatus | null) || 'Finished';
@@ -51,11 +69,16 @@ function entryToAnime(entry: LibraryEntry): Anime {
 function LibraryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, authLoading, entries, dataLoading, updateLibraryEntry, removeLibraryEntry } = useLibrary();
+  const { user, authLoading, entries, lists, dataLoading, updateLibraryEntry, removeLibraryEntry } =
+    useLibrary();
 
-  const rawTab = searchParams.get('tab') as LibraryStatus | null;
-  const activeTab: LibraryStatus =
-    rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab) ? rawTab : 'watching';
+  const rawTab = searchParams.get('tab');
+  const activeTab: LibraryTab =
+    rawTab === 'lists'
+      ? 'lists'
+      : rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab)
+        ? (rawTab as Exclude<LibraryTab, 'lists'>)
+        : 'watching';
 
   const [view, setView] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
@@ -63,6 +86,7 @@ function LibraryContent() {
   const [tagFilter, setTagFilter] = useState('');
   const [editingEntry, setEditingEntry] = useState<LibraryEntry | null>(null);
   const [removingEntry, setRemovingEntry] = useState<LibraryEntry | null>(null);
+  const [enrichedMap, setEnrichedMap] = useState<Record<number, Anime>>({});
 
   useEffect(() => {
     const saved = window.localStorage.getItem('animyx:library-view');
@@ -105,14 +129,14 @@ function LibraryContent() {
     return (sum / rated.length).toFixed(1);
   }, [allEntries]);
 
-  const STATUS_DOT: Record<LibraryStatus, string> = {
+  const STATUS_DOT: Record<Exclude<LibraryTab, 'lists'>, string> = {
     watching: 'bg-status-watching',
     completed: 'bg-status-completed',
     plan_to_watch: 'bg-status-plan',
-    dropped: 'bg-status-dropped',
   };
 
   const filtered = useMemo(() => {
+    if (activeTab === 'lists') return [];
     const q = search.trim().toLowerCase();
     const list = allEntries.filter((e) => {
       if (e.status !== activeTab) return false;
@@ -129,6 +153,34 @@ function LibraryContent() {
     return list;
   }, [allEntries, activeTab, search, tagFilter, sortBy]);
 
+  const filteredIdsKey = filtered.map((e) => e.anilist_id).join(',');
+
+  useEffect(() => {
+    if (activeTab === 'lists' || !filteredIdsKey) return;
+    let cancelled = false;
+    const ids = filteredIdsKey.split(',').map(Number).filter(Boolean);
+    void getBatchedAnimeCardsAction(ids).then((map) => {
+      if (!cancelled) setEnrichedMap((prev) => ({ ...prev, ...map }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, filteredIdsKey]);
+
+  const tabItems: Array<TabItem<LibraryTab>> = [
+    ...LIBRARY_STATUSES.map((s) => ({
+      key: s.value as Exclude<LibraryTab, 'lists'>,
+      label: s.label,
+      count: counts[s.value],
+      dotClassName: STATUS_DOT[s.value as Exclude<LibraryTab, 'lists'>],
+    })),
+    {
+      key: 'lists',
+      label: 'My Lists',
+      count: lists.length,
+    },
+  ];
+
   if ((authLoading || dataLoading) && allEntries.length === 0) {
     return <AnimeRowSkeleton count={6} />;
   }
@@ -138,12 +190,12 @@ function LibraryContent() {
       <div className="space-y-6">
         <div>
           <h1 className="font-heading text-2xl font-bold text-text">Library</h1>
-          <p className="text-sm text-muted">Track episodes, ratings, and personal notes.</p>
+          <p className="text-sm text-muted">Track anime, ratings, personal notes, and custom lists.</p>
         </div>
         <EmptyState
           icon={Bookmark}
           title="Sign in to view your library"
-          message="Your tracked anime, ratings, and notes are saved to your account."
+          message="Your tracked anime, ratings, and custom lists are saved to your account."
           actionLabel="Sign in"
           actionHref="/login?next=/library"
           secondaryActionLabel="Create account"
@@ -158,19 +210,21 @@ function LibraryContent() {
       {/* Header + View Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-text">Library</h1>
-          <p className="text-sm text-muted">Track episodes, ratings, and personal notes.</p>
+          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Library</h1>
+          <p className="text-sm text-muted">Track anime, ratings, personal notes, and custom lists.</p>
         </div>
 
-        <SegmentedControl
-          ariaLabel="Library view mode"
-          value={view}
-          onChange={toggleView}
-          options={[
-            { value: 'list', label: 'List', icon: <List className="h-4 w-4" aria-hidden="true" /> },
-            { value: 'grid', label: 'Grid', icon: <LayoutGrid className="h-4 w-4" aria-hidden="true" /> },
-          ]}
-        />
+        {activeTab !== 'lists' && (
+          <SegmentedControl
+            ariaLabel="Library view mode"
+            value={view}
+            onChange={toggleView}
+            options={[
+              { value: 'list', label: 'List', icon: <List className="h-4 w-4" aria-hidden="true" /> },
+              { value: 'grid', label: 'Grid', icon: <LayoutGrid className="h-4 w-4" aria-hidden="true" /> },
+            ]}
+          />
+        )}
       </div>
 
       {/* Stats Strip */}
@@ -181,100 +235,90 @@ function LibraryContent() {
         <StatCard label="Mean score" value={meanScore ?? '—'} />
       </div>
 
-      {/* 4 Status Tabs with Colored Dots & Live Counts */}
-      <div role="tablist" aria-label="Library status tabs" className="flex gap-2 overflow-x-auto pb-1">
-        {LIBRARY_STATUSES.map((tab) => {
-          const active = tab.value === activeTab;
-          return (
-            <button
-              key={tab.value}
-              role="tab"
-              type="button"
-              aria-selected={active}
-              onClick={() => router.replace(`/library?tab=${tab.value}`, { scroll: false })}
-              className={cn(
-                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer tabular-nums',
-                active
-                  ? 'accent-gradient border-transparent text-white shadow-md'
-                  : 'border-border bg-card text-muted hover:text-text',
-              )}
-            >
-              <span className={cn('h-2 w-2 rounded-full', active ? 'bg-white' : STATUS_DOT[tab.value])} />
-              <span>{tab.label}</span>
-              <span className="rounded-full bg-black/25 px-2 py-0.5 text-xs">{counts[tab.value]}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Shared Tabs */}
+      <Tabs
+        ariaLabel="Library tabs"
+        items={tabItems}
+        activeKey={activeTab}
+        onChange={(tab) => router.replace(`/library?tab=${tab}`, { scroll: false })}
+      />
 
-      {/* Toolbar */}
-      <Card className="grid gap-3 p-3 sm:grid-cols-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-muted" aria-hidden="true" />
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search your library..."
-            aria-label="Search within library"
-            className="pl-10 text-xs"
-          />
-        </div>
-
-        <Select
-          aria-label="Sort library"
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as SortKey)}
-        >
-          <option value="updated">Sort: Recently updated</option>
-          <option value="title">Sort: Title</option>
-          <option value="rating">Sort: Rating</option>
-        </Select>
-
-        <Select
-          aria-label="Filter by tag"
-          value={tagFilter}
-          onChange={(e) => setTagFilter(e.target.value)}
-        >
-          <option value="">All tags</option>
-          {allTags.map((t) => (
-            <option key={t} value={t}>#{t}</option>
-          ))}
-        </Select>
-      </Card>
-
-      {/* Entries */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={Bookmark}
-          title={`No anime in ${LIBRARY_STATUSES.find((s) => s.value === activeTab)?.label}`}
-          message="Discover new series and add them to your library."
-          actionLabel="Browse Discover"
-          actionHref="/discover"
-        />
-      ) : view === 'grid' ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {filtered.map((entry, idx) => (
-            <AnimeCard
-              key={entry.anilist_id}
-              anime={entryToAnime(entry)}
-              index={idx}
-              compact
-            />
-          ))}
-        </div>
+      {activeTab === 'lists' ? (
+        <MyListsPanel />
       ) : (
-        <div className="space-y-3">
-          {filtered.map((entry) => (
-            <LibraryRowCard
-              key={entry.anilist_id}
-              entry={entry}
-              onUpdate={updateLibraryEntry}
-              onEdit={setEditingEntry}
-              onConfirmRemove={setRemovingEntry}
+        <>
+          {/* Toolbar */}
+          <Card className="grid gap-3 p-3 sm:grid-cols-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-muted" aria-hidden="true" />
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search your library..."
+                aria-label="Search within library"
+                className="pl-10 text-xs"
+              />
+            </div>
+
+            <Dropdown
+              ariaLabel="Sort library"
+              value={sortBy}
+              onChange={(val) => setSortBy(val as SortKey)}
+              options={[
+                { value: 'updated', label: 'Sort: Recently updated' },
+                { value: 'title', label: 'Sort: Title' },
+                { value: 'rating', label: 'Sort: Rating' },
+              ]}
+              triggerClassName="h-11 w-full rounded-[11px]"
             />
-          ))}
-        </div>
+
+            <Dropdown
+              ariaLabel="Filter by tag"
+              value={tagFilter}
+              onChange={setTagFilter}
+              options={[
+                { value: '', label: 'All tags' },
+                ...allTags.map((t) => ({ value: t, label: `#${t}` })),
+              ]}
+              triggerClassName="h-11 w-full rounded-[11px]"
+            />
+          </Card>
+
+          {/* Entries */}
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={Bookmark}
+              title={EMPTY_MESSAGES[activeTab].title}
+              message={EMPTY_MESSAGES[activeTab].message}
+              actionLabel="Find something in Discover"
+              actionHref="/discover"
+            />
+          ) : view === 'grid' ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {filtered.map((entry, idx) => (
+                <AnimeCard
+                  key={entry.anilist_id}
+                  anime={enrichedMap[entry.anilist_id] ?? entryToAnime(entry)}
+                  index={idx}
+                  compact
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filtered.map((entry) => (
+                <LibraryRowCard
+                  key={entry.anilist_id}
+                  entry={entry}
+                  onUpdate={updateLibraryEntry}
+                  onEdit={setEditingEntry}
+                  onConfirmRemove={setRemovingEntry}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {/* Edit Notes / Tags Sheet */}
@@ -288,13 +332,13 @@ function LibraryContent() {
         />
       )}
 
-      {/* In-app Remove Confirmation */}
+      {/* Confirm Remove Dialog */}
       {removingEntry && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label="Confirm remove anime"
+          aria-label="Confirm removal"
         >
           <div className="w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl">
             <div className="mb-3 flex items-start justify-between">
@@ -304,7 +348,7 @@ function LibraryContent() {
               </IconButton>
             </div>
             <p className="text-sm text-muted">
-              Remove <span className="font-medium text-text">{removingEntry.title || `Anime #${removingEntry.anilist_id}`}</span> from your library?
+              Remove <span className="font-medium text-text">{removingEntry.title || 'this anime'}</span> from your library?
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setRemovingEntry(null)}>
@@ -312,10 +356,10 @@ function LibraryContent() {
               </Button>
               <Button
                 variant="danger-solid"
-                onClick={() => {
-                  const id = removingEntry.anilist_id;
+                onClick={async () => {
+                  const target = removingEntry;
                   setRemovingEntry(null);
-                  void removeLibraryEntry(id);
+                  await removeLibraryEntry(target.anilist_id);
                 }}
               >
                 Remove

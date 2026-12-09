@@ -5,74 +5,6 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendTelegramAlert } from '@/lib/notifications/telegram';
 
-export async function markAlertReadAction(alertId: number) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const { error } = await supabase
-    .from('alerts')
-    .update({ read: true })
-    .eq('id', alertId)
-    .eq('user_id', user.id);
-
-  if (error) return { error: error.message };
-  return { ok: true };
-}
-
-export async function markAllAlertsReadAction() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const { error } = await supabase
-    .from('alerts')
-    .update({ read: true })
-    .eq('user_id', user.id)
-    .eq('read', false);
-
-  if (error) return { error: error.message };
-  return { ok: true };
-}
-
-export async function deleteAlertAction(alertId: number) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const { error } = await supabase
-    .from('alerts')
-    .delete()
-    .eq('id', alertId)
-    .eq('user_id', user.id);
-
-  if (error) return { error: error.message };
-  return { ok: true };
-}
-
-export async function clearReadAlertsAction() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const { error } = await supabase
-    .from('alerts')
-    .delete()
-    .eq('user_id', user.id)
-    .eq('read', true);
-
-  if (error) return { error: error.message };
-  return { ok: true };
-}
-
 export async function createTelegramLinkAction() {
   const supabase = await createClient();
   const {
@@ -167,35 +99,4 @@ export async function sendTelegramTestAction() {
 
   if (!res.ok) return { error: res.error || 'Failed to send test message' };
   return { ok: true };
-}
-
-export async function simulateSampleAlertDevAction() {
-  if (process.env.NODE_ENV === 'production') {
-    return { error: 'Disabled in production' };
-  }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const admin = createAdminClient();
-  const { data, error } = await admin
-    .from('alerts')
-    .insert({
-      user_id: user.id,
-      type: 'new_release',
-      anilist_id: 154587,
-      title: "Frieren: Beyond Journey's End",
-      image_url: null,
-      message: 'Sample alert: Frieren is now airing!',
-      dedupe_key: `dev-${Date.now()}`,
-      read: false,
-    })
-    .select()
-    .single();
-
-  if (error) return { error: error.message };
-  return { data };
 }

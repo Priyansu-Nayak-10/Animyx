@@ -10,6 +10,7 @@ import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
   formatStartDateLabel,
   formatStartDateString,
+  getAnimeSynopsis,
   getAnimeTitle,
   getPosterUrl,
   cn,
@@ -97,7 +98,7 @@ export function AnimeCard({
     .join(' • ');
 
   const overlayGenres = (anime.genres ?? []).slice(0, 3);
-  const overlaySynopsis = anime.synopsis?.trim() || 'No synopsis available.';
+  const overlaySynopsis = getAnimeSynopsis(anime);
   const overlayActive = menuOpen || touchRevealed;
 
   return (
@@ -286,5 +287,3 @@ export function AnimeCard({
     </motion.div>
   );
 }
-
-export { AnimeCard as PosterCard };

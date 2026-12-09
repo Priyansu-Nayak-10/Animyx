@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { getAnimeRecommendationsCached } from '@/lib/anilist/client';
+import { getAnimeByIds, getAnimeRecommendationsCached } from '@/lib/anilist/client';
 import type { Anime } from '@/lib/anilist/types';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
 
@@ -65,6 +65,14 @@ export interface ProfileStatsData {
   completedCount: number;
   ratedCount: number;
   meanRating: number | null;
+  completedWatchMinutes: number;
+  statusCounts: {
+    watching: number;
+    plan_to_watch: number;
+    completed: number;
+  };
+  topFormats: Array<{ name: string; count: number }>;
+  completedByYear: Array<{ year: number; count: number }>;
   xp: number;
   level: number;
   currentLevelFloorXp: number;
@@ -86,7 +94,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     supabase.from('profiles').select('username, xp, level').eq('id', user.id).maybeSingle(),
     supabase
       .from('library_entries')
-      .select('anilist_id, status, rating, genres')
+      .select('anilist_id, status, rating, genres, format, episodes_total, duration_minutes, completed_at')
       .eq('user_id', user.id),
     supabase.from('release_follows').select('anilist_id').eq('user_id', user.id),
   ]);
@@ -98,6 +106,10 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     status: string;
     rating: number | null;
     genres: string[] | null;
+    format: string | null;
+    episodes_total: number | null;
+    duration_minutes: number | null;
+    completed_at: string | null;
   }>;
 
   // 2. Lazy batch backfill for genres (capped at 25 per call, batched via AniList)
@@ -124,24 +136,54 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     }
   }
 
-  // 3. Compute stats from library_entries
+  // 3. Compute stats from library_entries (without progress dependency)
   const totalEntries = libRows.length;
   let completedCount = 0;
   let ratedCount = 0;
   let ratingSum = 0;
+  let completedWatchMinutes = 0;
+  const statusCounts = { watching: 0, plan_to_watch: 0, completed: 0 };
   const genreCountsMap: Record<string, number> = {};
+  const formatCountsMap: Record<string, number> = {};
+  const yearCountsMap: Record<number, number> = {};
 
   for (const r of libRows) {
-    if (r.status === 'completed') completedCount += 1;
+    if (r.status === 'watching') statusCounts.watching += 1;
+    else if (r.status === 'plan_to_watch') statusCounts.plan_to_watch += 1;
+    else if (r.status === 'completed') {
+      statusCounts.completed += 1;
+      completedCount += 1;
+      const eps = r.episodes_total && r.episodes_total > 0 ? r.episodes_total : 12;
+      const dur = r.duration_minutes && r.duration_minutes > 0 ? r.duration_minutes : 24;
+      completedWatchMinutes += eps * dur;
+      if (r.completed_at) {
+        const y = new Date(r.completed_at).getUTCFullYear();
+        if (Number.isFinite(y) && y > 1990) {
+          yearCountsMap[y] = (yearCountsMap[y] || 0) + 1;
+        }
+      }
+    }
     if (typeof r.rating === 'number') {
       ratedCount += 1;
       ratingSum += r.rating;
     }
+    const fmt = r.format || 'TV';
+    formatCountsMap[fmt] = (formatCountsMap[fmt] || 0) + 1;
     for (const g of r.genres ?? []) {
       genreCountsMap[g] = (genreCountsMap[g] || 0) + 1;
     }
   }
   const meanRating: number | null = ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(2)) : null;
+
+  const topFormats = Object.entries(formatCountsMap)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, count]) => ({ name, count }));
+
+  const completedByYear = Object.entries(yearCountsMap)
+    .map(([y, count]) => ({ year: Number(y), count }))
+    .sort((a, b) => b.year - a.year)
+    .slice(0, 6);
 
   // 4. Server-side XP & Level computation + sync to profiles
   const xpData = computeXpAndLevel(totalEntries, completedCount, ratedCount);
@@ -213,6 +255,18 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     if (recMap.size >= 12) break;
   }
 
+  // Enrich recommendations in one batched AniList call so cards have synopsis/genres/episodes
+  let enrichedRecs = Array.from(recMap.values());
+  if (enrichedRecs.length > 0) {
+    try {
+      const fullList = await getAnimeByIds(enrichedRecs.map((r) => r.id));
+      const fullById = new Map(fullList.map((a) => [a.id, a]));
+      enrichedRecs = enrichedRecs.map((r) => fullById.get(r.id) ?? r);
+    } catch {
+      // keep fallback recs
+    }
+  }
+
   return {
     data: {
       username: (profileRes.data?.username as string | null) ?? (user.user_metadata?.username as string | null) ?? null,
@@ -221,10 +275,14 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
       completedCount,
       ratedCount,
       meanRating,
+      completedWatchMinutes,
+      statusCounts,
+      topFormats,
+      completedByYear,
       ...xpData,
       topGenres,
       persona,
-      recommendations: Array.from(recMap.values()),
+      recommendations: enrichedRecs,
     },
   };
 }

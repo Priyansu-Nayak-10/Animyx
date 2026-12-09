@@ -268,14 +268,19 @@ async function anilistQuery<T>(
 export function stripHtml(html: string | null | undefined): string {
   if (!html) return '';
   return html
-    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
+    .replace(/&rsquo;|&lsquo;/gi, "'")
+    .replace(/&rdquo;|&ldquo;/gi, '"')
+    .replace(/&mdash;|&ndash;/gi, '—')
+    .replace(/&hellip;/gi, '...')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -845,12 +850,29 @@ export async function getShufflePoolAnime(
   params: Omit<DiscoverParams, 'page' | 'limit' | 'order_by' | 'sort'>,
   seed: string,
   page = 1,
-  perPage = 15,
+  perPage = 18,
 ): Promise<{ data: Anime[]; pagination: AniListPageInfo }> {
+  const rng = mulberry32(hashSeed(seed || 'animyx'));
+  const p1 = 1 + Math.floor(rng() * 6);
+  const p2 = ((p1 + 1 + Math.floor(rng() * 4)) % 6) + 1;
+
   const poolPages = await Promise.allSettled([
-    searchAnime({ ...params, order_by: 'members', sort: 'desc', page: 1, limit: 50 }),
-    searchAnime({ ...params, order_by: 'members', sort: 'desc', page: 2, limit: 50 }),
-    searchAnime({ ...params, order_by: 'members', sort: 'desc', page: 3, limit: 50 }),
+    searchReleasedAnime({
+      ...params,
+      min_score: params.min_score || '6.5',
+      order_by: 'members',
+      sort: 'desc',
+      page: p1,
+      limit: 50,
+    }),
+    searchReleasedAnime({
+      ...params,
+      min_score: params.min_score || '6.5',
+      order_by: 'members',
+      sort: 'desc',
+      page: p2,
+      limit: 50,
+    }),
   ]);
 
   const seen = new Set<number>();
@@ -865,7 +887,6 @@ export async function getShufflePoolAnime(
     }
   }
 
-  const rng = mulberry32(hashSeed(seed || 'animyx'));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -886,6 +907,54 @@ export async function getShufflePoolAnime(
       perPage,
     },
   };
+}
+
+export async function getUpcomingAnime(limit = 18): Promise<Anime[]> {
+  const query = `
+    query UpcomingAnime($perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: POPULARITY_DESC) {
+          id
+          idMal
+          title {
+            english
+            romaji
+            native
+          }
+          coverImage {
+            extraLarge
+            large
+          }
+          description(asHtml: false)
+          averageScore
+          format
+          episodes
+          status
+          season
+          seasonYear
+          startDate {
+            year
+            month
+            day
+          }
+          genres
+          studios(isMain: true) {
+            nodes {
+              name
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(
+    'UpcomingAnime',
+    query,
+    { perPage: limit },
+    10800,
+  );
+  return (data.Page?.media ?? []).map(normalizeAnime);
 }
 
 export async function getAnimeGenres(): Promise<string[]> {

@@ -25,7 +25,6 @@ async function DiscoverSection({
   const q = readParam(sp.q);
   const orderByRaw = readParam(sp.order_by);
   const page = Math.max(1, Number.parseInt(readParam(sp.page) || '1', 10) || 1);
-  const isShuffle = (!orderByRaw || orderByRaw === 'shuffle') && !q;
   const seed = readParam(sp.seed) || generateSeed();
 
   const initialValues = {
@@ -34,30 +33,29 @@ async function DiscoverSection({
     year: readParam(sp.year),
     season: readParam(sp.season),
     type: readParam(sp.type),
-    status: readParam(sp.status),
+    status: readParam(sp.status) === 'upcoming' ? '' : readParam(sp.status),
     min_score: readParam(sp.min_score),
     order_by: orderByRaw || 'shuffle',
   };
 
+  const hasFilters = Boolean(
+    initialValues.genres ||
+      initialValues.year ||
+      initialValues.season ||
+      initialValues.type ||
+      initialValues.status ||
+      initialValues.min_score ||
+      (orderByRaw && orderByRaw !== 'shuffle'),
+  );
+  const isShuffle = !q && !hasFilters;
+
   const [searchRes, genresRes] = await Promise.allSettled([
     isShuffle
-      ? getShufflePoolAnime(
-          {
-            genres: initialValues.genres || undefined,
-            year: initialValues.year || undefined,
-            season: initialValues.season || undefined,
-            type: initialValues.type || undefined,
-            status: initialValues.status || undefined,
-            min_score: initialValues.min_score || undefined,
-          },
-          seed,
-          page,
-          18,
-        )
+      ? getShufflePoolAnime({}, seed, 1, 18)
       : searchReleasedAnimeWithCorrection(
           {
             ...initialValues,
-            order_by: q && initialValues.order_by === 'shuffle' ? undefined : initialValues.order_by,
+            order_by: initialValues.order_by === 'shuffle' ? undefined : initialValues.order_by,
             sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
             page,
             limit: 18,

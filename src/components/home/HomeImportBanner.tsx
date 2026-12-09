@@ -22,7 +22,7 @@ export function HomeImportBanner() {
       <div className="flex flex-wrap items-center gap-3">
         {user ? (
           <Link
-            href="/settings"
+            href="/profile?tab=settings"
             className="inline-flex min-h-11 items-center rounded-xl bg-bg px-5 text-sm font-semibold text-text transition-opacity hover:opacity-90"
           >
             Import from MAL

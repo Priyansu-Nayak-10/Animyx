@@ -144,7 +144,7 @@ export function HomeNewsSection({ items }: { items: NewsItem[] }) {
 
         <div className="relative z-10 pt-5">
           <Link
-            href="/settings"
+            href="/profile?tab=settings"
             className="accent-gradient inline-flex min-h-11 items-center gap-2 rounded-[11px] px-5 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-95"
           >
             <Send className="h-4 w-4" aria-hidden="true" />

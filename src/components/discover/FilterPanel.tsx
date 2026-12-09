@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Shuffle, X } from 'lucide-react';
+import { Dropdown, type DropdownOption } from '@/components/ui/Dropdown';
 import { cn } from '@/lib/utils';
 
 export interface DiscoverFilterValues {
@@ -22,16 +22,19 @@ interface FilterPanelProps {
   genres: string[];
   onApplyFilter: (key: FilterKey, value: string) => void;
   onReset: () => void;
+  onShuffle?: () => void;
 }
 
-const SEASONS = [
+const SEASONS: DropdownOption[] = [
+  { value: '', label: 'All seasons' },
   { value: 'winter', label: 'Winter' },
   { value: 'spring', label: 'Spring' },
   { value: 'summer', label: 'Summer' },
   { value: 'fall', label: 'Fall' },
 ];
 
-const FORMATS = [
+const FORMATS: DropdownOption[] = [
+  { value: '', label: 'All formats' },
   { value: 'tv', label: 'TV' },
   { value: 'movie', label: 'Movie' },
   { value: 'ova', label: 'OVA' },
@@ -39,20 +42,21 @@ const FORMATS = [
   { value: 'special', label: 'Special' },
 ];
 
-const STATUSES = [
+const STATUSES: DropdownOption[] = [
+  { value: '', label: 'All statuses' },
   { value: 'airing', label: 'Airing' },
   { value: 'complete', label: 'Finished' },
-  { value: 'upcoming', label: 'Upcoming' },
 ];
 
-const SCORES = [
+const SCORES: DropdownOption[] = [
+  { value: '', label: 'Any score' },
   { value: '8', label: '8.0+' },
   { value: '7', label: '7.0+' },
   { value: '6', label: '6.0+' },
   { value: '5', label: '5.0+' },
 ];
 
-const SORTS = [
+const SORTS: DropdownOption[] = [
   { value: 'shuffle', label: 'Shuffle' },
   { value: 'members', label: 'Popularity' },
   { value: 'trending', label: 'Trending' },
@@ -61,80 +65,17 @@ const SORTS = [
   { value: 'title', label: 'Title (A–Z)' },
 ];
 
-export function FilterPanel({ values, genres, onApplyFilter, onReset }: FilterPanelProps) {
-  const [openKey, setOpenKey] = useState<FilterKey | null>(null);
-  const [draftGenres, setDraftGenres] = useState<string[]>([]);
-  const [draftValue, setDraftValue] = useState<string>('');
-  const barRef = useRef<HTMLDivElement>(null);
-
+export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle }: FilterPanelProps) {
   const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: 30 }, (_, i) => String(currentYear + 1 - i));
+  const yearOptions: DropdownOption[] = [
+    { value: '', label: 'All years' },
+    ...Array.from({ length: 30 }, (_, i) => {
+      const y = String(currentYear + 1 - i);
+      return { value: y, label: y };
+    }),
+  ];
 
-  useEffect(() => {
-    const onOutside = (e: MouseEvent) => {
-      if (!barRef.current?.contains(e.target as Node)) {
-        setOpenKey(null);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenKey(null);
-    };
-    document.addEventListener('mousedown', onOutside);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onOutside);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, []);
-
-  const openPopover = (key: FilterKey) => {
-    if (openKey === key) {
-      setOpenKey(null);
-      return;
-    }
-    if (key === 'genres') {
-      setDraftGenres(
-        values.genres
-          .split(',')
-          .map((g) => g.trim())
-          .filter(Boolean),
-      );
-    } else {
-      setDraftValue(values[key]);
-    }
-    setOpenKey(key);
-  };
-
-  const toggleDraftGenre = (genre: string) => {
-    setDraftGenres((prev) =>
-      prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre],
-    );
-  };
-
-  const applyCurrent = () => {
-    if (!openKey) return;
-    if (openKey === 'genres') {
-      onApplyFilter('genres', draftGenres.join(','));
-    } else {
-      onApplyFilter(openKey, draftValue);
-    }
-    setOpenKey(null);
-  };
-
-  const clearCurrent = () => {
-    if (!openKey) return;
-    if (openKey === 'genres') {
-      setDraftGenres([]);
-      onApplyFilter('genres', '');
-    } else if (openKey === 'order_by') {
-      setDraftValue('members');
-      onApplyFilter('order_by', 'members');
-    } else {
-      setDraftValue('');
-      onApplyFilter(openKey, '');
-    }
-    setOpenKey(null);
-  };
+  const genreOptions: DropdownOption[] = genres.map((g) => ({ value: g, label: g }));
 
   const selectedGenres = values.genres
     .split(',')
@@ -154,189 +95,120 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset }: FilterPa
   }
   if (values.min_score) activeChips.push({ key: 'min_score', label: `Score: ${values.min_score}.0+` });
 
-  const filterButtons: Array<{ key: FilterKey; label: string; activeCount?: number; summary?: string }> = [
-    { key: 'genres', label: 'Genre', activeCount: selectedGenres.length },
-    { key: 'year', label: 'Year', summary: values.year || undefined },
+  const pillClass = (active: boolean) =>
+    cn(
+      'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors',
+      active
+        ? 'border-accent/60 bg-accent-tint text-accent'
+        : 'border-border bg-card text-muted hover:text-text',
+    );
+
+  const singleFilters: Array<{
+    key: Exclude<FilterKey, 'genres'>;
+    label: string;
+    options: DropdownOption[];
+    summary?: string;
+    align?: 'left' | 'right';
+    className?: string;
+  }> = [
+    { key: 'year', label: 'Year', options: yearOptions, summary: values.year || undefined },
     {
       key: 'season',
       label: 'Season',
-      summary: SEASONS.find((s) => s.value === values.season)?.label,
+      options: SEASONS,
+      summary: values.season ? SEASONS.find((s) => s.value === values.season)?.label : undefined,
     },
     {
       key: 'type',
       label: 'Format',
-      summary: FORMATS.find((f) => f.value === values.type)?.label,
+      options: FORMATS,
+      summary: values.type ? FORMATS.find((f) => f.value === values.type)?.label : undefined,
     },
     {
       key: 'status',
       label: 'Status',
-      summary: STATUSES.find((s) => s.value === values.status)?.label,
+      options: STATUSES,
+      summary: values.status ? STATUSES.find((s) => s.value === values.status)?.label : undefined,
     },
     {
       key: 'min_score',
-      label: 'Score',
+      label: 'Min Score',
+      options: SCORES,
       summary: values.min_score ? `${values.min_score}.0+` : undefined,
     },
     {
       key: 'order_by',
       label: 'Sort',
+      options: SORTS,
       summary: SORTS.find((s) => s.value === (values.order_by || 'shuffle'))?.label,
+      align: 'right',
+      className: 'sm:ml-auto',
     },
   ];
 
-  const getOptionsForKey = (key: Exclude<FilterKey, 'genres'>) => {
-    switch (key) {
-      case 'year':
-        return years.map((y) => ({ value: y, label: y }));
-      case 'season':
-        return SEASONS;
-      case 'type':
-        return FORMATS;
-      case 'status':
-        return STATUSES;
-      case 'min_score':
-        return SCORES;
-      case 'order_by':
-        return SORTS;
-    }
-  };
-
   return (
-    <div ref={barRef} className="space-y-3">
-      {/* Horizontal Filter Bar (Sort pill pushed right) */}
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {filterButtons.map((btn) => {
-          const isOpen = openKey === btn.key;
-          const isActive =
-            Boolean(btn.activeCount && btn.activeCount > 0) ||
-            (btn.key !== 'order_by' && Boolean(btn.summary));
+        <Dropdown
+          multiple
+          options={genreOptions}
+          values={selectedGenres}
+          onChangeValues={(next) => onApplyFilter('genres', next.join(','))}
+          ariaLabel="Filter by Genre"
+          searchPlaceholder="Search genres..."
+          triggerClassName={pillClass(selectedGenres.length > 0)}
+          renderTrigger={({ open, selectedCount }) => (
+            <>
+              <span>Genre{selectedCount > 0 ? ` (${selectedCount})` : ''}</span>
+              <ChevronDown
+                className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
+                aria-hidden="true"
+              />
+            </>
+          )}
+        />
 
+        {singleFilters.map((f) => {
+          const isActive = f.key !== 'order_by' && Boolean(f.summary);
           return (
-            <div key={btn.key} className={cn('relative', btn.key === 'order_by' && 'sm:ml-auto')}>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => openPopover(btn.key)}
-                className={cn(
-                  'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors cursor-pointer',
-                  isOpen || isActive
-                    ? 'border-accent/60 bg-accent-tint text-accent'
-                    : 'border-border bg-card text-muted hover:text-text',
+            <div key={f.key} className={f.className}>
+              <Dropdown
+                options={f.options}
+                value={f.key === 'order_by' ? values.order_by || 'shuffle' : values[f.key]}
+                onChange={(val) => onApplyFilter(f.key, val)}
+                ariaLabel={`Filter by ${f.label}`}
+                searchPlaceholder={`Search ${f.label.toLowerCase()}...`}
+                align={f.align}
+                triggerClassName={pillClass(isActive)}
+                renderTrigger={({ open }) => (
+                  <>
+                    <span>
+                      {f.label}
+                      {f.summary ? `: ${f.summary}` : ''}
+                    </span>
+                    <ChevronDown
+                      className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
+                      aria-hidden="true"
+                    />
+                  </>
                 )}
-              >
-                <span>
-                  {btn.label}
-                  {btn.summary ? `: ${btn.summary}` : ''}
-                  {btn.activeCount ? ` (${btn.activeCount})` : ''}
-                </span>
-                <ChevronDown
-                  className={cn('h-3.5 w-3.5 transition-transform', isOpen && 'rotate-180')}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {isOpen && (
-                <>
-                  {/* Mobile Backdrop */}
-                  <div
-                    className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"
-                    onClick={() => setOpenKey(null)}
-                  />
-                  <div
-                    role="dialog"
-                    aria-label={`Filter by ${btn.label}`}
-                    className={cn(
-                      'fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-border bg-elevated p-4 shadow-2xl',
-                      'md:absolute md:inset-x-auto md:bottom-auto md:left-0 md:mt-2 md:rounded-2xl',
-                      btn.key === 'genres' ? 'md:w-[420px]' : 'md:w-64',
-                    )}
-                  >
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="font-heading text-sm font-semibold text-text">
-                        {btn.label}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Close filter popover"
-                        onClick={() => setOpenKey(null)}
-                        className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-muted hover:text-text md:hidden"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    {btn.key === 'genres' ? (
-                      <div className="grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3">
-                        {genres.map((g) => {
-                          const checked = draftGenres.includes(g);
-                          return (
-                            <button
-                              key={g}
-                              type="button"
-                              aria-pressed={checked}
-                              onClick={() => toggleDraftGenre(g)}
-                              className={cn(
-                                'flex min-h-10 items-center justify-between gap-1.5 rounded-xl border px-2.5 text-left text-xs transition-colors cursor-pointer',
-                                checked
-                                  ? 'border-accent bg-accent/20 font-medium text-text'
-                                  : 'border-border bg-surface text-muted hover:text-text',
-                              )}
-                            >
-                              <span className="truncate">{g}</span>
-                              {checked && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-                        {getOptionsForKey(btn.key).map((opt) => {
-                          const selected = draftValue === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => setDraftValue(opt.value)}
-                              className={cn(
-                                'flex min-h-10 w-full items-center justify-between rounded-xl px-3 text-left text-xs transition-colors cursor-pointer',
-                                selected
-                                  ? 'bg-accent/20 font-semibold text-text'
-                                  : 'text-muted hover:bg-white/5 hover:text-text',
-                              )}
-                            >
-                              <span>{opt.label}</span>
-                              {selected && <Check className="h-3.5 w-3.5 text-accent" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
-                      <button
-                        type="button"
-                        onClick={clearCurrent}
-                        className="min-h-10 rounded-xl px-3 text-xs font-medium text-muted hover:text-text cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                      <button
-                        type="button"
-                        onClick={applyCurrent}
-                        className="accent-gradient min-h-10 rounded-xl px-4 text-xs font-semibold text-white cursor-pointer"
-                      >
-                        Apply
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
+              />
             </div>
           );
         })}
+
+        {onShuffle && (
+          <button
+            type="button"
+            onClick={onShuffle}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:text-accent cursor-pointer"
+          >
+            <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Shuffle</span>
+          </button>
+        )}
       </div>
 
-      {/* Active Filter Chips */}
       {activeChips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {activeChips.map((chip) => (

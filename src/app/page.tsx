@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { HeroCarousel } from '@/components/anime/HeroCarousel';
 import { HorizontalAnimeRow } from '@/components/home/HorizontalAnimeRow';
@@ -8,7 +9,6 @@ import { SectionHeader } from '@/components/home/SectionHeader';
 import { HomeAiringWeek } from '@/components/home/HomeAiringWeek';
 import { HomeNewsSection } from '@/components/home/HomeNewsSection';
 import { HomeRecommended } from '@/components/home/HomeRecommended';
-import { UpcomingForYouRow } from '@/components/home/UpcomingForYouRow';
 import { HomeImportBanner } from '@/components/home/HomeImportBanner';
 import {
   getCurrentAnimeSeason,
@@ -127,15 +127,23 @@ export default function HomePage() {
       {/* 6. Recommended for you (logged-in users with >= 3 Completed entries) */}
       <HomeRecommended />
 
-      {/* 7. Upcoming for you */}
-      <UpcomingForYouRow limit={6} />
-
       {/* 7. Import banner */}
       <HomeImportBanner />
 
       {/* 8. Footer */}
       <footer className="flex flex-col justify-between gap-3 border-t border-border pt-5 pb-2 text-xs text-muted sm:flex-row sm:items-center">
-        <p>Animyx. Data from AniList. No streaming.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/" aria-label="Animyx Home" className="inline-flex shrink-0 items-center">
+            <Image
+              src="/brand/animyx-logo-dark-bg.svg"
+              alt="Animyx"
+              width={112}
+              height={28}
+              className="h-7 w-auto"
+            />
+          </Link>
+          <p>Data from AniList. No streaming.</p>
+        </div>
         <nav aria-label="Footer links" className="flex items-center gap-4">
           <Link href="/privacy" className="hover:text-text">
             Privacy

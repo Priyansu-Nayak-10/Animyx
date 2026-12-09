@@ -3,7 +3,6 @@ import type {
   InputHTMLAttributes,
   LabelHTMLAttributes,
   ReactNode,
-  SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react';
 import { cn } from '@/lib/utils';
@@ -156,18 +155,6 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
     <input
       className={cn(
         'h-11 w-full rounded-[11px] border border-input-border bg-input-bg px-3.5 text-sm text-text placeholder:text-muted/70 transition-colors focus:border-accent focus:outline-none',
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      className={cn(
-        'h-11 rounded-[11px] border border-input-border bg-input-bg px-3 text-xs text-text transition-colors focus:border-accent focus:outline-none',
         className,
       )}
       {...props}

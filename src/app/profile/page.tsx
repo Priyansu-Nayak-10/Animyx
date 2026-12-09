@@ -1,22 +1,26 @@
 import { User } from 'lucide-react';
 import { getProfileDashboardAction } from '@/lib/actions/profile';
+import { getSettingsInitialDataAction } from '@/lib/actions/settings';
 import { ProfileClient } from '@/components/profile/ProfileClient';
 import { EmptyState } from '@/components/ui/EmptyState';
 
 export default async function ProfilePage() {
-  const res = await getProfileDashboardAction();
+  const [res, settingsRes] = await Promise.all([
+    getProfileDashboardAction(),
+    getSettingsInitialDataAction(),
+  ]);
 
   if (res.error === 'Not authenticated') {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-text">Profile</h1>
-          <p className="text-sm text-muted">Your anime stats, persona, and watch history.</p>
+          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Profile</h1>
+          <p className="text-sm text-muted">Your anime stats, insights, and account settings.</p>
         </div>
         <EmptyState
           icon={User}
           title="Sign in to view your profile"
-          message="See your watch time, XP level, top genres, and personalized recommendations."
+          message="See your insights, XP level, top genres, personalized picks, and Telegram alert settings."
           actionLabel="Sign in"
           actionHref="/login?next=/profile"
           secondaryActionLabel="Create account"
@@ -35,5 +39,10 @@ export default async function ProfilePage() {
     );
   }
 
-  return <ProfileClient initialData={res.data} />;
+  return (
+    <ProfileClient
+      initialData={res.data}
+      initialSettings={settingsRes.data ?? { email: res.data.email ?? '', username: res.data.username ?? '', timezone: null, telegram: null }}
+    />
+  );
 }

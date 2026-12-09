@@ -1,6 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { getAnimeByIds } from '@/lib/anilist/client';
+import type { Anime } from '@/lib/anilist/types';
 import {
   fetchAnimeSnapshot,
   fetchAnimeSnapshotsBatch,
@@ -173,4 +175,21 @@ export async function backfillMissingSnapshotsAction(anilistIds: number[]) {
   }
 
   return { updated };
+}
+
+export async function getBatchedAnimeCardsAction(
+  anilistIds: number[],
+): Promise<Record<number, Anime>> {
+  const unique = Array.from(new Set(anilistIds.filter((id) => Number.isInteger(id) && id > 0)));
+  if (unique.length === 0) return {};
+  try {
+    const list = await getAnimeByIds(unique);
+    const map: Record<number, Anime> = {};
+    for (const item of list) {
+      map[item.id] = item;
+    }
+    return map;
+  } catch {
+    return {};
+  }
 }

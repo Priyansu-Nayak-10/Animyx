@@ -65,7 +65,7 @@ async function handleCallbackQuery(
     .maybeSingle();
 
   if (!link?.user_id) {
-    await answerCallbackQuery(cq.id, 'Account not linked. Connect Telegram in Settings.');
+    await answerCallbackQuery(cq.id, 'Account not linked. Connect Telegram in Profile → Settings.');
     return;
   }
 
@@ -188,7 +188,7 @@ export async function POST(req: Request) {
   if (text.startsWith('/start')) {
     const token = text.replace(/^\/start\s*/i, '').trim();
     if (!token) {
-      await replyTelegram(chatId, 'Hi! Use "Connect Telegram" in Animyx Settings to link your account.');
+      await replyTelegram(chatId, 'Hi! Use "Connect Telegram" in Animyx Profile → Settings to link your account.');
       return NextResponse.json({ ok: true });
     }
 
@@ -203,7 +203,7 @@ export async function POST(req: Request) {
       !linkRow.link_token_expires_at ||
       new Date(linkRow.link_token_expires_at).getTime() < Date.now()
     ) {
-      await replyTelegram(chatId, 'That link token is invalid or expired. Generate a fresh one in Animyx Settings.');
+      await replyTelegram(chatId, 'That link token is invalid or expired. Generate a fresh one in Animyx Profile → Settings.');
       return NextResponse.json({ ok: true });
     }
 
@@ -230,7 +230,7 @@ export async function POST(req: Request) {
       .from('telegram_links')
       .update({ send_enabled: false })
       .eq('chat_id', chatId);
-    await replyTelegram(chatId, 'Telegram notifications paused. You can re-enable them in Animyx Settings.');
+    await replyTelegram(chatId, 'Telegram notifications paused. You can re-enable them in Animyx Profile → Settings.');
     return NextResponse.json({ ok: true });
   }
 

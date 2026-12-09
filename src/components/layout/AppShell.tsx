@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -8,7 +9,6 @@ import {
   CalendarDays,
   Compass,
   Home,
-  ListChecks,
   LogOut,
   Newspaper,
   Settings,
@@ -23,11 +23,9 @@ const RAIL_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/discover', label: 'Discover', icon: Compass },
   { href: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { href: '/news', label: 'News', icon: Newspaper },
   { href: '/library', label: 'Library', icon: Bookmark },
-  { href: '/lists', label: 'Lists', icon: ListChecks },
+  { href: '/news', label: 'News', icon: Newspaper },
   { href: '/profile', label: 'Profile', icon: User },
-  { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 const MOBILE_DOCK = [
@@ -39,9 +37,7 @@ const MOBILE_DOCK = [
 
 const YOU_SHEET_ITEMS = [
   { href: '/news', label: 'News', icon: Newspaper },
-  { href: '/lists', label: 'Lists', icon: ListChecks },
   { href: '/profile', label: 'Profile', icon: User },
-  { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -81,9 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const isYouActive =
     pathname.startsWith('/news') ||
-    pathname.startsWith('/lists') ||
-    pathname.startsWith('/profile') ||
-    pathname.startsWith('/settings');
+    pathname.startsWith('/profile');
 
   return (
     <div className="relative flex min-h-screen bg-bg text-text">
@@ -99,9 +93,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             href="/"
             aria-label="Animyx Home"
-            className="flex h-10 w-10 items-center justify-center rounded-xl font-heading text-sm font-bold tracking-tight text-text hover:bg-white/[0.05]"
+            className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-white/[0.05]"
           >
-            A<span className="text-accent">X</span>
+            <Image
+              src="/brand/animyx-icon.svg"
+              alt="Animyx"
+              width={32}
+              height={32}
+              priority
+              className="h-8 w-8"
+            />
           </Link>
 
           <nav aria-label="Primary navigation" className="flex flex-col items-center gap-1.5">
@@ -170,9 +171,25 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex h-14 w-full max-w-[1680px] items-center justify-between gap-3 px-4 md:px-6">
             <Link
               href="/"
-              className="font-heading text-lg font-bold tracking-tight text-text lg:hidden"
+              aria-label="Animyx Home"
+              className="flex shrink-0 items-center"
             >
-              ANIM<span className="text-accent">YX</span>
+              <Image
+                src="/brand/animyx-icon.svg"
+                alt="Animyx"
+                width={28}
+                height={28}
+                priority
+                className="h-7 w-7 sm:hidden"
+              />
+              <Image
+                src="/brand/animyx-logo-dark-bg.svg"
+                alt="Animyx"
+                width={144}
+                height={36}
+                priority
+                className="hidden h-7 w-auto sm:block lg:h-9"
+              />
             </Link>
 
             <div className="flex-1 max-w-md">
@@ -212,7 +229,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         Profile
                       </Link>
                       <Link
-                        href="/settings"
+                        href="/profile?tab=settings"
                         role="menuitem"
                         onClick={() => setAvatarMenuOpen(false)}
                         className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-text hover:bg-white/5"

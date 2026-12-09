@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { getWeeklyAiringSchedule } from '@/lib/anilist/client';
+import { getUpcomingAnime, getWeeklyAiringSchedule } from '@/lib/anilist/client';
 import { CalendarClient, type ScheduleDay } from '@/components/calendar/CalendarClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -24,13 +24,16 @@ async function CalendarSection({ day }: { day: ScheduleDay }) {
   const startUnix = nowSec - 86400;
   const endUnix = nowSec + 6 * 86400;
 
-  let entries = null;
-  try {
-    entries = await getWeeklyAiringSchedule(startUnix, endUnix);
-  } catch {
+  const [scheduleRes, upcomingRes] = await Promise.allSettled([
+    getWeeklyAiringSchedule(startUnix, endUnix),
+    getUpcomingAnime(18),
+  ]);
+
+  if (scheduleRes.status === 'rejected') {
     return <SectionError title="Airing Calendar" />;
   }
-  return <CalendarClient initialDay={day} initialEntries={entries} />;
+  const upcoming = upcomingRes.status === 'fulfilled' ? upcomingRes.value : [];
+  return <CalendarClient initialDay={day} initialEntries={scheduleRes.value} initialUpcoming={upcoming} />;
 }
 
 export default function CalendarPage() {

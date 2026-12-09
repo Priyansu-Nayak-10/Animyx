@@ -27,7 +27,8 @@ import {
   updateTimezoneAction,
 } from '@/lib/actions/settings';
 import { TelegramCard, type TelegramLinkState } from './TelegramCard';
-import { Button, Card, IconButton, Input, Label, Select } from '@/components/ui/primitives';
+import { Dropdown } from '@/components/ui/Dropdown';
+import { Button, Card, IconButton, Input, Label } from '@/components/ui/primitives';
 
 export interface SettingsInitialData {
   email: string;
@@ -154,7 +155,13 @@ function parseMalXml(xmlText: string): ParsedMalPreviewRow[] {
   return rows;
 }
 
-export function SettingsClient({ initialData }: { initialData: SettingsInitialData }) {
+export function SettingsClient({
+  initialData,
+  embedded = false,
+}: {
+  initialData: SettingsInitialData;
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const { signOut } = useLibrary();
   const { showToast } = useToast();
@@ -398,13 +405,15 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
       : 0;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 pb-12">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Settings</h1>
-        <p className="mt-1 text-sm text-muted">
-          Manage your account, timezone, alerts, and library data.
-        </p>
-      </div>
+    <div className={embedded ? 'space-y-6 pb-8' : 'mx-auto max-w-5xl space-y-6 pb-12'}>
+      {!embedded && (
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Settings</h1>
+          <p className="mt-1 text-sm text-muted">
+            Manage your account, timezone, alerts, and library data.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
         {/* Left Column: Account + Timezone */}
@@ -502,18 +511,14 @@ export function SettingsClient({ initialData }: { initialData: SettingsInitialDa
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row">
-            <Select
-              aria-label="Select timezone"
+            <Dropdown
+              ariaLabel="Select timezone"
               value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="flex-1 text-sm"
-            >
-              {filteredTimezones.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </Select>
+              onChange={setTimezone}
+              options={filteredTimezones.map((tz) => ({ value: tz, label: tz }))}
+              searchPlaceholder="Filter timezones..."
+              triggerClassName="h-11 flex-1 rounded-[11px] text-sm"
+            />
             <Button type="submit" disabled={savingTz}>
               {savingTz ? 'Saving...' : 'Save timezone'}
             </Button>
