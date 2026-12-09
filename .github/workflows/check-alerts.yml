@@ -1,15 +1,31 @@
 name: Check Anime Alerts
 
-# Paused: re-enable schedule trigger when alerts are unhidden
+# Note: GitHub Actions scheduled runs can be delayed by several minutes on free-tier runners.
 on:
   workflow_dispatch:
+  schedule:
+    # Episode & release-day checks every 30 minutes
+    - cron: '*/30 * * * *'
+    # Daily AniList sync & upcoming date-change check at 06:00 UTC
+    - cron: '0 6 * * *'
 
 jobs:
-  check-alerts:
+  check-episodes:
+    if: github.event_name != 'schedule' || github.event.schedule == '*/30 * * * *'
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Animyx alert check
+      - name: Trigger Animyx episode & release check
         run: |
           curl --fail-with-body --silent --show-error -X POST \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "${{ secrets.APP_URL }}/api/cron/check"
+            "${{ secrets.APP_URL }}/api/cron/check?job=episodes"
+
+  check-daily:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Animyx daily sync check
+        run: |
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_URL }}/api/cron/check?job=daily"
