@@ -4,6 +4,8 @@ import { CalendarClient, type ScheduleDay } from '@/components/calendar/Calendar
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
 
+export const dynamic = 'force-dynamic';
+
 const DAY_LIST: ScheduleDay[] = [
   'sunday',
   'monday',
@@ -30,10 +32,22 @@ async function CalendarSection({ day }: { day: ScheduleDay }) {
   ]);
 
   if (scheduleRes.status === 'rejected') {
+    console.error('[calendar] getWeeklyAiringSchedule failed:', scheduleRes.reason);
     return <SectionError title="Airing Calendar" />;
   }
+  if (upcomingRes.status === 'rejected') {
+    console.error('[calendar] getUpcomingAnime failed:', upcomingRes.reason);
+  }
   const upcoming = upcomingRes.status === 'fulfilled' ? upcomingRes.value : [];
-  return <CalendarClient initialDay={day} initialEntries={scheduleRes.value} initialUpcoming={upcoming} />;
+  const upcomingError = upcomingRes.status === 'rejected';
+  return (
+    <CalendarClient
+      initialDay={day}
+      initialEntries={scheduleRes.value}
+      initialUpcoming={upcoming}
+      upcomingError={upcomingError}
+    />
+  );
 }
 
 export default function CalendarPage() {

@@ -264,7 +264,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main key={pathname} className="animate-page-fade w-full max-w-[1680px] flex-1 px-4 py-5 md:px-6 md:py-6">
+        <main className="animate-page-fade w-full max-w-[1680px] flex-1 px-4 py-5 md:px-6 md:py-6">
           {children}
         </main>
       </div>

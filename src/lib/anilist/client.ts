@@ -247,18 +247,16 @@ async function anilistQuery<T>(
     return data;
   } catch (err) {
     if (staleCache.has(cacheKey)) {
-      if (process.env.DEBUG_LOGS === 'true') {
-        console.log(
-          `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} STALE`,
-        );
-      }
+      console.warn(
+        `[anilist] ${operationName} serving STALE after error:`,
+        err instanceof Error ? err.message : String(err),
+      );
       return staleCache.get(cacheKey) as T;
     }
-    if (process.env.DEBUG_LOGS === 'true') {
-      console.log(
-        `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} FAIL`,
-      );
-    }
+    console.error(
+      `[anilist] ${operationName} failed (${Date.now() - startedAt}ms, retries=${retriesUsed}):`,
+      err instanceof Error ? err.message : String(err),
+    );
     throw err;
   }
 }
@@ -954,7 +952,11 @@ export async function getUpcomingAnime(limit = 18): Promise<Anime[]> {
     { perPage: limit },
     10800,
   );
-  return (data.Page?.media ?? []).map(normalizeAnime);
+  const items = (data.Page?.media ?? []).map(normalizeAnime);
+  if (items.length === 0) {
+    throw new AniListError('AniList returned 0 upcoming anime', { operationName: 'UpcomingAnime' });
+  }
+  return items;
 }
 
 export async function getAnimeGenres(): Promise<string[]> {

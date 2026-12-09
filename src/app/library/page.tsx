@@ -189,15 +189,21 @@ function LibraryContent() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-text">Library</h1>
+          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Library</h1>
           <p className="text-sm text-muted">Track anime, ratings, personal notes, and custom lists.</p>
         </div>
+        <Tabs
+          ariaLabel="Library tabs"
+          items={tabItems}
+          activeKey={activeTab}
+          onChange={(tab) => router.replace(`/library?tab=${tab}`, { scroll: false })}
+        />
         <EmptyState
           icon={Bookmark}
-          title="Sign in to view your library"
+          title={activeTab === 'lists' ? 'Sign in to view your lists' : 'Sign in to view your library'}
           message="Your tracked anime, ratings, and custom lists are saved to your account."
           actionLabel="Sign in"
-          actionHref="/login?next=/library"
+          actionHref={`/login?next=/library?tab=${activeTab}`}
           secondaryActionLabel="Create account"
           secondaryActionHref="/signup"
         />

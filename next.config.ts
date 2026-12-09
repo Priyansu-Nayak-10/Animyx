@@ -19,6 +19,25 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: '/lists',
+        destination: '/library?tab=lists',
+        permanent: true,
+      },
+      {
+        source: '/lists/:id',
+        destination: '/library/lists/:id',
+        permanent: true,
+      },
+      {
+        source: '/settings',
+        destination: '/profile?tab=settings',
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

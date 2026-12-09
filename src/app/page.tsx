@@ -19,6 +19,8 @@ import {
 } from '@/lib/anilist/client';
 import { fetchAllAnimeNews } from '@/lib/news/fetchNews';
 
+export const dynamic = 'force-dynamic';
+
 function getNowSec() {
   return Math.floor(Date.now() / 1000);
 }

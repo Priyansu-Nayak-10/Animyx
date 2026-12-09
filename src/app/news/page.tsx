@@ -4,6 +4,8 @@ import { NewsClient } from '@/components/news/NewsClient';
 import { SectionError } from '@/components/ui/SectionError';
 import { ListRowsSkeleton } from '@/components/ui/Skeletons';
 
+export const dynamic = 'force-dynamic';
+
 async function NewsSection() {
   let news = null;
   try {

@@ -9,6 +9,7 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { SectionError } from '@/components/ui/SectionError';
 import { Tabs } from '@/components/ui/Tabs';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 
@@ -90,10 +91,12 @@ export function CalendarClient({
   initialDay,
   initialEntries,
   initialUpcoming = [],
+  upcomingError = false,
 }: {
   initialDay: ScheduleDay;
   initialEntries: AiringScheduleEntry[];
   initialUpcoming?: Anime[];
+  upcomingError?: boolean;
 }) {
   const { user, entries, profileTimezone, openSignInPrompt } = useLibrary();
 
@@ -244,7 +247,7 @@ export function CalendarClient({
             className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-elevated"
           >
             {poster ? (
-              <Image src={poster} alt={title} fill sizes="40px" className="object-cover" />
+              <Image src={poster} alt={title} fill sizes="40px" unoptimized className="object-cover" />
             ) : (
               <div className="accent-gradient h-full w-full opacity-60" />
             )}
@@ -344,7 +347,9 @@ export function CalendarClient({
       </div>
 
       {activeTab === 'upcoming' ? (
-        initialUpcoming.length === 0 ? (
+        upcomingError ? (
+          <SectionError title="Upcoming Anime" message="Can't reach the anime service right now." />
+        ) : initialUpcoming.length === 0 ? (
           <EmptyState
             icon={CalendarDays}
             title="No upcoming anime found"
