@@ -155,6 +155,30 @@
   animation: pulseDot 1.4s infinite;
 }
 
+.ax-schedule-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(124, 58, 237, 0.55) #0b0b12;
+}
+
+.ax-schedule-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ax-schedule-scroll::-webkit-scrollbar-track {
+  background: #0b0b12;
+  border-radius: 9999px;
+}
+
+.ax-schedule-scroll::-webkit-scrollbar-thumb {
+  background: rgba(124, 58, 237, 0.55);
+  border-radius: 9999px;
+}
+
+.ax-schedule-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(168, 85, 247, 0.8);
+}
+
 @keyframes pageFade {
   from {
     opacity: 0.92;

@@ -1,8 +1,13 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { fetchAllAnimeNews } from '@/lib/news/fetchNews';
 import { NewsClient } from '@/components/news/NewsClient';
 import { SectionError } from '@/components/ui/SectionError';
 import { ListRowsSkeleton } from '@/components/ui/Skeletons';
+
+export const metadata: Metadata = {
+  title: 'News',
+};
 
 export const dynamic = 'force-dynamic';
 

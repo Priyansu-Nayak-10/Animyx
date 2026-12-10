@@ -18,7 +18,7 @@ const RETRY_DELAYS_MS = [500, 1000] as const;
 
 export const ANILIST_REVALIDATE = {
   TRENDING_SEASON: 3600, // 1h
-  SCHEDULE: 3600, // 1h
+  SCHEDULE: 300, // 5m - keep near-future airing times fresh
   DETAIL: 86400, // 24h
   RECOMMENDATIONS: 21600, // 6h
   SEARCH: 300, // 5m

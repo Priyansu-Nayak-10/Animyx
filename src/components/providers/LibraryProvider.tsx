@@ -48,6 +48,8 @@ export interface LibraryEntry {
   score: number | null;
   genres?: string[];
   airing_status: string | null;
+  synopsis?: string | null;
+  year?: number | null;
 }
 
 export interface ReleaseFollowEntry {
@@ -83,6 +85,8 @@ export interface CustomListItem {
   episodes_total: number | null;
   score: number | null;
   airing_status: string | null;
+  synopsis?: string | null;
+  year?: number | null;
 }
 
 interface LibraryContextValue {

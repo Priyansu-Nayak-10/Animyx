@@ -28,8 +28,8 @@ export function HeroSkeleton() {
 
 export function AnimeCardSkeleton() {
   return (
-    <div className="space-y-2.5">
-      <Skeleton className="aspect-[2/3] w-full rounded-2xl" />
+    <div className="space-y-3">
+      <Skeleton className="ax-cut-poster aspect-[2/3] w-full rounded-none" />
       <Skeleton className="h-4 w-4/5 rounded-lg" />
       <Skeleton className="h-3 w-1/2 rounded-lg" />
     </div>

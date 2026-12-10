@@ -1,16 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import {
-  CalendarDays,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  Play,
-  Radio,
-} from 'lucide-react';
+import { CalendarDays, Radio } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
@@ -18,132 +10,69 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionError } from '@/components/ui/SectionError';
 import { Tabs } from '@/components/ui/Tabs';
 import { cn, getAnimeTitle } from '@/lib/utils';
+import { useRollingSchedule } from '@/hooks/useRollingSchedule';
+import {
+  buildRollingWindowDays,
+  findNextEpisodeIndex,
+  formatLiveClock,
+  formatTime24,
+  getYmdInTz,
+} from './scheduleUtils';
+import { ScheduleTimeline, type TimelineEntry } from './ScheduleTimeline';
 
-export type ScheduleDay =
-  | 'monday'
-  | 'tuesday'
-  | 'wednesday'
-  | 'thursday'
-  | 'friday'
-  | 'saturday'
-  | 'sunday';
+function LiveClock({ tz, initialMs }: { tz: string; initialMs: number }) {
+  const [clockMs, setClockMs] = useState<number>(initialMs);
 
-const DAYS: Array<{ key: ScheduleDay; short: string; label: string; kanji: string }> = [
-  { key: 'monday', short: 'MON', label: 'Monday', kanji: '月' },
-  { key: 'tuesday', short: 'TUE', label: 'Tuesday', kanji: '火' },
-  { key: 'wednesday', short: 'WED', label: 'Wednesday', kanji: '水' },
-  { key: 'thursday', short: 'THU', label: 'Thursday', kanji: '木' },
-  { key: 'friday', short: 'FRI', label: 'Friday', kanji: '金' },
-  { key: 'saturday', short: 'SAT', label: 'Saturday', kanji: '土' },
-  { key: 'sunday', short: 'SUN', label: 'Sunday', kanji: '日' },
-];
+  useEffect(() => {
+    let id: number | null = null;
+    const start = () => {
+      if (id !== null) window.clearInterval(id);
+      if (document.hidden) return;
+      setClockMs(Date.now());
+      id = window.setInterval(() => setClockMs(Date.now()), 1000);
+    };
+    const onVis = () => {
+      if (document.hidden) {
+        if (id !== null) {
+          window.clearInterval(id);
+          id = null;
+        }
+      } else {
+        start();
+      }
+    };
+    const initId = window.setTimeout(start, 0);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearTimeout(initId);
+      if (id !== null) window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
-const INITIAL_VISIBLE = 8;
-
-function getDayKeyForDate(date: Date, tz: string): ScheduleDay {
-  try {
-    const weekday = new Intl.DateTimeFormat('en-US', {
-      weekday: 'long',
-      timeZone: tz,
-    })
-      .format(date)
-      .toLowerCase();
-    const match = DAYS.find((d) => d.key === weekday);
-    return match ? match.key : 'monday';
-  } catch {
-    return 'monday';
-  }
-}
-
-function getYmdInTz(date: Date, tz: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(date);
-    const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
-    const m = parts.find((p) => p.type === 'month')?.value ?? '01';
-    const d = parts.find((p) => p.type === 'day')?.value ?? '01';
-    return `${y}-${m}-${d}`;
-  } catch {
-    return date.toISOString().slice(0, 10);
-  }
-}
-
-function formatMonthDayUpper(date: Date, tz: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      month: 'short',
-      day: '2-digit',
-    }).formatToParts(date);
-    const month = (parts.find((p) => p.type === 'month')?.value ?? '').toUpperCase();
-    const day = parts.find((p) => p.type === 'day')?.value ?? '';
-    return `${month} ${day}`;
-  } catch {
-    return date.toISOString().slice(5, 10);
-  }
-}
-
-function formatTime24(unixSec: number, tz: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone: tz,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(unixSec * 1000));
-  } catch {
-    return new Date(unixSec * 1000).toISOString().slice(11, 16);
-  }
-}
-
-function formatLiveClock(date: Date, tz: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: tz,
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).formatToParts(date);
-    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-    const wd = get('weekday').toUpperCase();
-    const day = get('day');
-    const month = get('month').toUpperCase();
-    const year = get('year');
-    const h = get('hour');
-    const min = get('minute');
-    const s = get('second');
-    return `${wd}, ${day} ${month} ${year} • ${h}:${min}:${s}`;
-  } catch {
-    return date.toISOString().replace('T', ' • ').slice(0, 21);
-  }
-}
-
-interface TimelineEntry {
-  anime: Anime;
-  episode: number;
-  airingAt: number;
-  localTime: string;
+  return (
+    <p className="mt-1 text-xs text-muted tabular-nums">
+      Now:{' '}
+      <span className="font-medium text-text/90">
+        {formatLiveClock(new Date(clockMs), tz)}
+      </span>{' '}
+      • <span className="text-muted">{tz}</span>
+    </p>
+  );
 }
 
 export function CalendarClient({
-  initialDay,
+  initialServerNowSec,
   initialEntries,
   initialUpcoming = [],
   upcomingError = false,
+  simulatedNowMs,
 }: {
-  initialDay: ScheduleDay;
+  initialServerNowSec: number;
   initialEntries: AiringScheduleEntry[];
   initialUpcoming?: Anime[];
   upcomingError?: boolean;
+  simulatedNowMs?: number;
 }) {
   const { user, entries, profileTimezone, openSignInPrompt } = useLibrary();
 
@@ -155,108 +84,85 @@ export function CalendarClient({
     }
   }, []);
   const userTz = profileTimezone || browserTz;
-  const todayKey = useMemo(() => getDayKeyForDate(new Date(), userTz), [userTz]);
-  const todayYmd = useMemo(() => getYmdInTz(new Date(), userTz), [userTz]);
 
-  const [selectedDay, setSelectedDay] = useState<ScheduleDay>(initialDay);
-  const [weekOffset, setWeekOffset] = useState(0);
+  const [scheduleEntries, setScheduleEntries] =
+    useState<AiringScheduleEntry[]>(initialEntries);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleError, setScheduleError] = useState(false);
+
   const [followingOnly, setFollowingOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<'schedule' | 'upcoming'>('schedule');
-  const [expandedDay, setExpandedDay] = useState(false);
 
-  // Cache weekly entries by weekOffset so navigating back/forward is instant
-  const weekCacheRef = useRef<Map<number, AiringScheduleEntry[]>>(
-    new Map([[0, initialEntries]]),
+  const initialTodayYmd = useMemo(
+    () =>
+      getYmdInTz(
+        new Date(simulatedNowMs ?? initialServerNowSec * 1000),
+        userTz,
+      ),
+    [initialServerNowSec, userTz, simulatedNowMs],
   );
-  const [weekEntries, setWeekEntries] = useState<AiringScheduleEntry[]>(initialEntries);
-  const [weekLoading, setWeekLoading] = useState(false);
-  const [weekError, setWeekError] = useState(false);
+  const [selectedYmd, setSelectedYmd] = useState<string>(initialTodayYmd);
 
-  // Live clock (client-only interval to avoid SSR hydration mismatch)
-  const [nowMs, setNowMs] = useState<number | null>(null);
-  useEffect(() => {
-    const initId = window.setTimeout(() => setNowMs(Date.now()), 0);
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => {
-      window.clearTimeout(initId);
-      window.clearInterval(id);
-    };
-  }, []);
-
-  const [initialNowSec] = useState(() => Math.floor(Date.now() / 1000));
-  const nowSec = nowMs ? Math.floor(nowMs / 1000) : initialNowSec;
-
-  // Compute Monday..Sunday dates for the active weekOffset in userTz
-  const weekDays = useMemo(() => {
-    const now = new Date();
-    const currentKey = getDayKeyForDate(now, userTz);
-    const currentIndex = DAYS.findIndex((d) => d.key === currentKey);
-    const offsetToMonday = currentIndex >= 0 ? -currentIndex : 0;
-    const baseMs = now.getTime() + (offsetToMonday + weekOffset * 7) * 86400 * 1000;
-
-    return DAYS.map((meta, idx) => {
-      const d = new Date(baseMs + idx * 86400 * 1000);
-      return {
-        ...meta,
-        dateObj: d,
-        dateLabel: formatMonthDayUpper(d, userTz),
-        ymd: getYmdInTz(d, userTz),
-      };
-    });
-  }, [userTz, weekOffset]);
-
-  const weekRangeLabel = useMemo(() => {
-    if (weekDays.length < 7) return '';
-    return `${weekDays[0].dateLabel} – ${weekDays[6].dateLabel}`;
-  }, [weekDays]);
-
-  // Fetch week data when weekOffset changes
-  const handleChangeWeek = async (nextOffset: number) => {
-    setWeekOffset(nextOffset);
-    setExpandedDay(false);
-    setWeekError(false);
-
-    const cached = weekCacheRef.current.get(nextOffset);
-    if (cached) {
-      setWeekEntries(cached);
-      return;
-    }
-
-    const now = new Date();
-    const currentKey = getDayKeyForDate(now, userTz);
-    const currentIndex = DAYS.findIndex((d) => d.key === currentKey);
-    const offsetToMonday = currentIndex >= 0 ? -currentIndex : 0;
-    const mondayMs = now.getTime() + (offsetToMonday + nextOffset * 7) * 86400 * 1000;
-    const startSec = Math.floor(mondayMs / 1000) - 86400;
-    const endSec = Math.floor(mondayMs / 1000) + 8 * 86400;
-
-    setWeekLoading(true);
+  const fetchRollingSchedule = useCallback(async () => {
+    const curSec = Math.floor(Date.now() / 1000);
+    const startSec = curSec - 86400;
+    const endSec = curSec + 7 * 86400;
+    setScheduleLoading(true);
+    setScheduleError(false);
     try {
       const res = await fetch(`/api/schedule?start=${startSec}&end=${endSec}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as { entries: AiringScheduleEntry[] };
-      const list = json.entries ?? [];
-      weekCacheRef.current.set(nextOffset, list);
-      setWeekEntries(list);
+      setScheduleEntries(json.entries ?? []);
     } catch (err) {
-      console.error('[calendar] week fetch failed:', err);
-      setWeekError(true);
+      console.error('[calendar] rolling schedule refresh failed:', err);
+      setScheduleError(true);
     } finally {
-      setWeekLoading(false);
+      setScheduleLoading(false);
     }
-  };
+  }, []);
 
-  const handleSelectToday = () => {
-    setSelectedDay(todayKey);
-    setExpandedDay(false);
-    if (weekOffset !== 0) {
-      void handleChangeWeek(0);
-    }
-  };
+  const handleMidnightRollover = useCallback(() => {
+    const newTodayYmd = getYmdInTz(new Date(), userTz);
+    setSelectedYmd(newTodayYmd);
+    void fetchRollingSchedule();
+  }, [userTz, fetchRollingSchedule]);
 
-  // Nearest upcoming airing show banner ("Up next in x min") from current week
+  const airingTimestamps = useMemo(
+    () => scheduleEntries.map((e) => e.airingAt),
+    [scheduleEntries],
+  );
+
+  const { nowMs, nowSec } = useRollingSchedule({
+    initialServerNowSec,
+    userTz,
+    airingTimestamps,
+    onMidnightRollover: handleMidnightRollover,
+    simulatedNowMs,
+  });
+
+  // Rolling 7-day window starting TODAY
+  const windowDays = useMemo(
+    () => buildRollingWindowDays(nowMs, userTz),
+    [nowMs, userTz],
+  );
+
+  const todayYmd = windowDays[0]?.ymd ?? initialTodayYmd;
+
+  // Ensure selectedYmd stays within the 7-day window
+  const activeDayMeta = useMemo(
+    () => windowDays.find((d) => d.ymd === selectedYmd) ?? windowDays[0],
+    [windowDays, selectedYmd],
+  );
+
+  const rangeLabel = useMemo(() => {
+    if (windowDays.length < 7) return '';
+    return `${windowDays[0].dateLabel} – ${windowDays[6].dateLabel}`;
+  }, [windowDays]);
+
+  // Nearest upcoming airing show banner ("Up next in x min")
   const upNext = useMemo(() => {
-    const future = initialEntries
+    const future = scheduleEntries
       .filter((e) => e.airingAt > nowSec)
       .sort((a, b) => a.airingAt - b.airingAt);
     const nearest = future[0];
@@ -271,12 +177,12 @@ export function CalendarClient({
       episode: nearest.episode,
       inLabel: label,
     };
-  }, [initialEntries, nowSec]);
+  }, [scheduleEntries, nowSec]);
 
   const filteredEntries = useMemo(() => {
-    if (!followingOnly) return weekEntries;
-    return weekEntries.filter((item) => entries.has(item.media.id));
-  }, [weekEntries, followingOnly, entries]);
+    if (!followingOnly) return scheduleEntries;
+    return scheduleEntries.filter((item) => entries.has(item.media.id));
+  }, [scheduleEntries, followingOnly, entries]);
 
   // Group deduplicated entries by YYYY-MM-DD in userTz
   const entriesByYmd = useMemo(() => {
@@ -306,26 +212,27 @@ export function CalendarClient({
     return map;
   }, [filteredEntries, userTz]);
 
-  // Days that have followed shows in the active week
+  // Followed anime IDs & days that have followed shows
+  const followedIds = useMemo(() => new Set(entries.keys()), [entries]);
+
   const followedYmds = useMemo(() => {
     const set = new Set<string>();
-    for (const item of weekEntries) {
+    for (const item of scheduleEntries) {
       if (!entries.has(item.media.id) || !item.airingAt) continue;
       set.add(getYmdInTz(new Date(item.airingAt * 1000), userTz));
     }
     return set;
-  }, [weekEntries, entries, userTz]);
+  }, [scheduleEntries, entries, userTz]);
 
-  const selectedDayMeta = weekDays.find((d) => d.key === selectedDay) ?? weekDays[0];
-  const dayEntries = selectedDayMeta ? entriesByYmd.get(selectedDayMeta.ymd) ?? [] : [];
-  const visibleEntries = expandedDay ? dayEntries : dayEntries.slice(0, INITIAL_VISIBLE);
-  const remainingCount = Math.max(0, dayEntries.length - INITIAL_VISIBLE);
-
-  // Highlight the next upcoming episode in the list, or the first row if all have aired
-  const highlightedIndex = useMemo(() => {
-    const nextIdx = visibleEntries.findIndex((e) => e.airingAt > nowSec);
-    return nextIdx >= 0 ? nextIdx : 0;
-  }, [visibleEntries, nowSec]);
+  const dayEntries = useMemo(
+    () => (activeDayMeta ? entriesByYmd.get(activeDayMeta.ymd) ?? [] : []),
+    [activeDayMeta, entriesByYmd],
+  );
+  const isSelectedToday = activeDayMeta?.ymd === todayYmd;
+  const highlightedIndex = useMemo(
+    () => findNextEpisodeIndex(dayEntries, nowSec, isSelectedToday),
+    [dayEntries, nowSec, isSelectedToday],
+  );
 
   const handleToggleFollowing = () => {
     if (!user) {
@@ -404,9 +311,9 @@ export function CalendarClient({
             </Link>
           )}
 
-          {/* New Estimated Schedule Card */}
+          {/* Estimated Schedule Card */}
           <section className="overflow-hidden rounded-2xl border border-border bg-[#0b0b12] shadow-2xl">
-            {/* Header & Day Strip with Subtle Diagonal Lines + Purple Glow */}
+            {/* Header & Rolling 7-Day Strip */}
             <div
               className="relative border-b border-white/[0.06] px-4 pt-5 pb-5 sm:px-6 sm:pt-6"
               style={{
@@ -429,7 +336,7 @@ export function CalendarClient({
                 }}
               />
 
-              {/* Title Row + Week Controls */}
+              {/* Title Row + Read-Only Rolling Range */}
               <div className="relative flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h1 className="font-heading flex items-center gap-2 text-xl font-bold tracking-wider uppercase sm:text-2xl">
@@ -440,82 +347,43 @@ export function CalendarClient({
                       ✦
                     </span>
                   </h1>
-                  <p className="mt-1 text-xs text-muted tabular-nums">
-                    Now:{' '}
-                    <span className="font-medium text-text/90">
-                      {nowMs ? formatLiveClock(new Date(nowMs), userTz) : 'Loading time…'}
-                    </span>{' '}
-                    • <span className="text-muted">{userTz}</span>
-                  </p>
+                  <LiveClock tz={userTz} initialMs={initialServerNowSec * 1000} />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label="Previous week"
-                    onClick={() => void handleChangeWeek(weekOffset - 1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-muted transition-colors hover:border-purple-400/50 hover:text-white cursor-pointer"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-
-                  <span className="min-w-[126px] text-center font-heading text-xs font-bold tracking-wider text-white uppercase tabular-nums">
-                    {weekRangeLabel}
-                  </span>
-
-                  <button
-                    type="button"
-                    aria-label="Next week"
-                    onClick={() => void handleChangeWeek(weekOffset + 1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-muted transition-colors hover:border-purple-400/50 hover:text-white cursor-pointer"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSelectToday}
-                    className="ml-1 h-9 rounded-lg border border-purple-400/40 bg-purple-500/10 px-3.5 font-heading text-[11px] font-bold tracking-widest text-white uppercase transition-colors hover:border-purple-400 hover:bg-purple-500/20 cursor-pointer"
-                  >
-                    TODAY
-                  </button>
-                </div>
+                <span className="font-heading text-xs font-bold tracking-wider text-purple-200/90 uppercase tabular-nums">
+                  {rangeLabel}
+                </span>
               </div>
 
-              {/* 7-Day Selector Cards (MON - SUN) */}
+              {/* Rolling 7-Day Selector Cards (TODAY + next 6 days) */}
               <div
                 role="tablist"
                 aria-label="Days of week"
                 className="no-scrollbar relative mt-5 flex items-end gap-2.5 overflow-x-auto pt-2 pb-1 sm:grid sm:grid-cols-7 sm:overflow-visible sm:pb-0"
               >
-                {weekDays.map((tile) => {
-                  const active = tile.key === selectedDay;
-                  const isToday = tile.ymd === todayYmd;
+                {windowDays.map((tile) => {
+                  const active = tile.ymd === activeDayMeta?.ymd;
                   const count = (entriesByYmd.get(tile.ymd) ?? []).length;
                   const hasFollowed = followedYmds.has(tile.ymd);
 
                   return (
                     <button
-                      key={tile.key}
+                      key={tile.ymd}
                       role="tab"
                       type="button"
                       aria-selected={active}
-                      onClick={() => {
-                        setSelectedDay(tile.key);
-                        setExpandedDay(false);
-                      }}
+                      onClick={() => setSelectedYmd(tile.ymd)}
                       style={{
                         clipPath:
                           'polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%)',
                       }}
                       className={cn(
-                        'relative flex min-w-[112px] shrink-0 flex-col justify-between overflow-hidden px-3.5 text-left transition-all cursor-pointer sm:min-w-0',
+                        'relative flex min-w-[112px] shrink-0 flex-col justify-between overflow-hidden px-3.5 text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] sm:min-w-0 motion-reduce:transition-none',
                         active
-                          ? 'min-h-[98px] -translate-y-0.5 bg-gradient-to-br from-[#8b5cf6] via-[#a855f7] to-[#d946ef] py-3 text-white shadow-[0_8px_30px_rgba(168,85,247,0.45)]'
+                          ? 'min-h-[98px] -translate-y-0.5 bg-gradient-to-br from-[#8b5cf6] via-[#a855f7] to-[#d946ef] py-3 text-white shadow-[0_8px_30px_rgba(168,85,247,0.45)] motion-reduce:shadow-none'
                           : 'min-h-[88px] bg-[#14141f]/90 py-2.5 text-muted hover:bg-[#1a1a28]',
                       )}
                     >
-                      {/* Subtle border highlight on inactive cards */}
                       {!active && (
                         <span
                           aria-hidden="true"
@@ -545,7 +413,7 @@ export function CalendarClient({
                         </span>
 
                         <div className="flex items-center gap-1.5">
-                          {isToday && (
+                          {tile.isToday && (
                             <span
                               className={cn(
                                 'rounded-full px-2 py-0.5 font-heading text-[9px] font-bold tracking-wider uppercase',
@@ -557,7 +425,7 @@ export function CalendarClient({
                               TODAY
                             </span>
                           )}
-                          {hasFollowed && !isToday && (
+                          {hasFollowed && !tile.isToday && (
                             <span
                               aria-label="Contains followed anime"
                               className={cn(
@@ -592,149 +460,22 @@ export function CalendarClient({
               </div>
             </div>
 
-            {/* Timeline Body */}
-            <div className="relative min-h-[260px] px-4 py-6 sm:px-6 sm:py-7">
-              {/* Large Background Kanji Watermark for Selected Day */}
-              {selectedDayMeta && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-4 right-6 select-none font-heading text-[160px] font-bold leading-none text-purple-500/[0.04] sm:text-[220px]"
-                >
-                  {selectedDayMeta.kanji}
-                </div>
-              )}
-
-              {weekLoading ? (
-                <div className="space-y-3">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-16 w-full animate-pulse rounded-xl bg-white/[0.04]"
-                    />
-                  ))}
-                </div>
-              ) : weekError ? (
-                <SectionError
-                  title="Schedule Unavailable"
-                  message="Could not load that week's schedule."
-                />
-              ) : visibleEntries.length === 0 ? (
-                <EmptyState
-                  icon={CalendarDays}
-                  title="No scheduled anime"
-                  message={
-                    followingOnly
-                      ? 'None of your followed anime air on this day.'
-                      : 'No airing broadcasts found for this day.'
-                  }
-                  actionLabel={followingOnly ? 'Show all anime' : undefined}
-                  onAction={followingOnly ? () => setFollowingOnly(false) : undefined}
-                />
-              ) : (
-                <div className="relative">
-                  <div className="space-y-3">
-                    {visibleEntries.map((item, idx) => {
-                      const title = getAnimeTitle(item.anime);
-                      const isAired = item.airingAt <= nowSec;
-                      const isHighlighted = idx === highlightedIndex;
-                      const isFollowed = entries.has(item.anime.id);
-
-                      return (
-                        <div
-                          key={`${item.anime.id}-${item.episode}-${item.airingAt}`}
-                          className="relative flex items-stretch gap-3 sm:gap-5"
-                        >
-                          {/* Left Time Label */}
-                          <div className="flex w-12 shrink-0 items-center justify-end sm:w-14">
-                            <span
-                              className={cn(
-                                'font-heading text-xs font-bold tabular-nums sm:text-sm',
-                                isHighlighted ? 'text-purple-200' : 'text-purple-300/60',
-                              )}
-                            >
-                              {item.localTime}
-                            </span>
-                          </div>
-
-                          {/* Timeline Vertical Line + Dot */}
-                          <div className="relative flex w-4 shrink-0 items-center justify-center">
-                            <div
-                              aria-hidden="true"
-                              className={cn(
-                                'absolute left-1/2 w-[2px] -translate-x-1/2 bg-purple-500/25',
-                                idx === 0 ? 'top-1/2 bottom-0' : idx === visibleEntries.length - 1 ? 'top-0 bottom-1/2' : 'inset-y-0',
-                              )}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'relative z-10 h-2.5 w-2.5 rounded-full transition-colors',
-                                isHighlighted
-                                  ? 'bg-fuchsia-400 shadow-[0_0_10px_rgba(232,121,249,0.75)]'
-                                  : 'bg-purple-400/50',
-                              )}
-                            />
-                          </div>
-
-                          {/* Episode Row Card */}
-                          <Link
-                            href={`/anime/${item.anime.id}`}
-                            className={cn(
-                              'group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-all',
-                              isFollowed
-                                ? 'border-accent/50 bg-[#171727]/95 ring-1 ring-accent/20 hover:border-accent'
-                                : 'border-white/[0.06] bg-[#141420]/90 hover:border-purple-500/40 hover:bg-[#191928]',
-                            )}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-white transition-colors group-hover:text-purple-200 sm:text-[15px]">
-                                {title}
-                              </p>
-                              <p className="mt-0.5 text-[10px] font-semibold tracking-wider text-muted/80 uppercase">
-                                {isAired ? 'AIRED' : 'UPCOMING'}
-                              </p>
-                            </div>
-
-                            <span
-                              className={cn(
-                                'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-all',
-                                isHighlighted
-                                  ? 'bg-gradient-to-r from-[#7c3aed] to-[#a855f7] text-white shadow-[0_2px_14px_rgba(168,85,247,0.45)]'
-                                  : 'border border-purple-500/20 bg-purple-500/10 text-purple-200/75 group-hover:border-purple-400/40 group-hover:text-white',
-                              )}
-                            >
-                              <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                              Episode {item.episode}
-                            </span>
-                          </Link>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Show More / Show Less */}
-                  {remainingCount > 0 && (
-                    <div className="mt-5 flex justify-center">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedDay((v) => !v)}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-white cursor-pointer"
-                      >
-                        {expandedDay ? (
-                          <>
-                            Show less <ChevronUp className="h-3.5 w-3.5" />
-                          </>
-                        ) : (
-                          <>
-                            Show {remainingCount} more <ChevronDown className="h-3.5 w-3.5" />
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* Scrollable Timeline Body */}
+            <ScheduleTimeline
+              dayYmd={activeDayMeta?.ymd ?? todayYmd}
+              dayFullLabel={`${activeDayMeta?.label ?? 'Today'}, ${activeDayMeta?.dateLabel ?? ''}`}
+              kanji={activeDayMeta?.kanji ?? '日'}
+              entries={dayEntries}
+              highlightedIndex={highlightedIndex}
+              isToday={isSelectedToday}
+              nowSec={nowSec}
+              followedIds={followedIds}
+              followingOnly={followingOnly}
+              loading={scheduleLoading}
+              error={scheduleError}
+              onRetry={() => void fetchRollingSchedule()}
+              onClearFollowing={() => setFollowingOnly(false)}
+            />
           </section>
         </>
       )}

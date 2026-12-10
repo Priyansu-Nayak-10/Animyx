@@ -29,7 +29,7 @@ export async function upsertLibraryEntryAction(input: {
   const { data: existing } = await supabase
     .from('library_entries')
     .select(
-      'mal_id, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status',
+      'mal_id, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status, synopsis, year',
     )
     .eq('user_id', user.id)
     .eq('anilist_id', input.anilist_id)
@@ -86,6 +86,20 @@ export async function upsertLibraryEntryAction(input: {
       : resolved?.duration_minutes !== undefined
         ? { duration_minutes: resolved.duration_minutes }
         : {}),
+    ...(input.snapshot?.synopsis !== undefined
+      ? { synopsis: input.snapshot.synopsis }
+      : existing?.synopsis !== undefined
+        ? { synopsis: existing.synopsis }
+        : resolved?.synopsis !== undefined
+          ? { synopsis: resolved.synopsis }
+          : {}),
+    ...(input.snapshot?.year !== undefined
+      ? { year: input.snapshot.year }
+      : existing?.year !== undefined
+        ? { year: existing.year }
+        : resolved?.year !== undefined
+          ? { year: resolved.year }
+          : {}),
     updated_at: now,
   };
 
@@ -188,6 +202,43 @@ export async function getBatchedAnimeCardsAction(
     for (const item of list) {
       map[item.id] = item;
     }
+
+    // Non-fatal lazy backfill of synopsis, genres, format, year for rows missing synopsis
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user && list.length > 0) {
+        await Promise.all(
+          list.map((item) => {
+            const patch = {
+              synopsis: item.synopsis || null,
+              genres: item.genres ?? [],
+              format: item.format ?? null,
+              year: item.year ?? null,
+            };
+            return Promise.all([
+              supabase
+                .from('library_entries')
+                .update(patch)
+                .eq('user_id', user.id)
+                .eq('anilist_id', item.id)
+                .is('synopsis', null),
+              supabase
+                .from('list_items')
+                .update(patch)
+                .eq('user_id', user.id)
+                .eq('anilist_id', item.id)
+                .is('synopsis', null),
+            ]);
+          }),
+        );
+      }
+    } catch {
+      // Non-fatal: never block card rendering or cache errors
+    }
+
     return map;
   } catch {
     return {};

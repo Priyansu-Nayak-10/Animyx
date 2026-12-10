@@ -11,6 +11,8 @@ export interface AnimeSnapshot {
   score: number | null;
   genres?: string[];
   airing_status: string | null;
+  synopsis?: string | null;
+  year?: number | null;
 }
 
 export function animeToSnapshot(anime: Anime): AnimeSnapshot {
@@ -24,6 +26,8 @@ export function animeToSnapshot(anime: Anime): AnimeSnapshot {
     score: anime.score ?? null,
     genres: anime.genres ?? [],
     airing_status: anime.status ?? null,
+    synopsis: anime.synopsis || null,
+    year: anime.year ?? null,
   };
 }
 
@@ -42,6 +46,8 @@ export async function fetchAnimeSnapshot(anilistId: number): Promise<AnimeSnapsh
       score: null,
       genres: [],
       airing_status: null,
+      synopsis: null,
+      year: null,
     };
   }
 }

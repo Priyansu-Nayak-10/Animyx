@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Mail } from 'lucide-react';
+import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/Toast';
 
@@ -50,8 +51,8 @@ export default function LoginPage() {
     <div className="grid min-h-screen bg-bg lg:grid-cols-2">
       {/* Left Brand Panel */}
       <div className="hidden flex-col justify-between border-r border-border bg-card p-12 lg:flex">
-        <Link href="/" className="font-heading text-2xl font-bold text-text">
-          ANIM<span className="text-accent">YX</span>
+        <Link href="/" aria-label="Animyx home" className="inline-flex items-center">
+          <AnimyxLogo size={72} withWordmark priority />
         </Link>
         <div className="space-y-4">
           <h2 className="font-heading text-4xl font-bold leading-tight text-text">
@@ -68,8 +69,8 @@ export default function LoginPage() {
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8">
           <div className="space-y-1.5">
-            <Link href="/" className="font-heading text-lg font-bold text-text lg:hidden">
-              ANIM<span className="text-accent">YX</span>
+            <Link href="/" aria-label="Animyx home" className="inline-flex items-center lg:hidden">
+              <AnimyxLogo size={40} withWordmark priority />
             </Link>
             <h1 className="font-heading text-2xl font-bold text-text">Sign in</h1>
             <p className="text-sm text-muted">

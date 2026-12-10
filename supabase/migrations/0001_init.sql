@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS public.library_entries (
   score NUMERIC,
   genres TEXT[] NOT NULL DEFAULT '{}',
   airing_status TEXT,
+  synopsis TEXT,
+  year INT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (user_id, anilist_id)
 );
@@ -92,6 +94,8 @@ CREATE TABLE IF NOT EXISTS public.list_items (
   score NUMERIC,
   genres TEXT[] NOT NULL DEFAULT '{}',
   airing_status TEXT,
+  synopsis TEXT,
+  year INT,
   added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (list_id, anilist_id)
 );

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
-import Image from 'next/image';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { HeroCarousel } from '@/components/anime/HeroCarousel';
 import { HorizontalAnimeRow } from '@/components/home/HorizontalAnimeRow';
 import { AnimeRowSkeleton, HeroSkeleton, Skeleton } from '@/components/ui/Skeletons';
@@ -18,6 +19,10 @@ import {
   getWeeklyAiringSchedule,
 } from '@/lib/anilist/client';
 import { fetchAllAnimeNews } from '@/lib/news/fetchNews';
+
+export const metadata: Metadata = {
+  title: 'Home',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -135,14 +140,8 @@ export default function HomePage() {
       {/* 8. Footer */}
       <footer className="flex flex-col justify-between gap-3 border-t border-border pt-5 pb-2 text-xs text-muted sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/" aria-label="Animyx Home" className="inline-flex shrink-0 items-center">
-            <Image
-              src="/brand/animyx-logo-dark-bg.svg"
-              alt="Animyx"
-              width={112}
-              height={28}
-              className="h-7 w-auto"
-            />
+          <Link href="/" aria-label="Animyx home" className="inline-flex shrink-0 items-center">
+            <AnimyxLogo size={32} withWordmark />
           </Link>
           <p>Data from AniList. No streaming.</p>
         </div>

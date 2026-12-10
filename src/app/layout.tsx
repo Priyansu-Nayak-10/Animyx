@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Bebas_Neue, Inter, Noto_Sans_JP, Outfit, Sora } from 'next/font/google';
 import './globals.css';
 import { ToastProvider } from '@/components/ui/Toast';
@@ -38,28 +38,35 @@ const notoSansJp = Noto_Sans_JP({
   variable: '--font-kanji',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#0b0a10',
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://animyx.vercel.app'),
-  title: 'Animyx • Anime Tracker & Discovery',
+  title: {
+    default: 'Animyx',
+    template: '%s - Animyx',
+  },
   description: 'Track anime, explore seasonal releases, and get release alerts with Animyx.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon.png', type: 'image/png', sizes: '512x512' },
+      { url: '/favicon.ico', sizes: 'any' },
     ],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
-    title: 'Animyx • Anime Tracker & Discovery',
+    title: 'Animyx',
     description: 'Track anime, explore seasonal releases, and get release alerts with Animyx.',
-    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Animyx' }],
+    images: [{ url: '/brand/logo-512.png', width: 512, height: 512, alt: 'Animyx' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Animyx • Anime Tracker & Discovery',
+    title: 'Animyx',
     description: 'Track anime, explore seasonal releases, and get release alerts with Animyx.',
-    images: ['/og-image.png'],
+    images: ['/brand/logo-512.png'],
   },
 };
 

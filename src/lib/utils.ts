@@ -14,8 +14,13 @@ export function getPosterUrl(anime: Pick<Anime, 'image'>): string {
   return anime.image || '';
 }
 
+export function stripHtmlTags(raw?: string | null): string {
+  if (!raw) return '';
+  return raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function getAnimeSynopsis(anime: Anime): string {
-  const clean = anime.synopsis?.trim();
+  const clean = stripHtmlTags(anime.synopsis);
   if (clean) return clean;
   const parts = [
     anime.format || 'Anime',

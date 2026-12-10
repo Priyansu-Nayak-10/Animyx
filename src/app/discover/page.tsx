@@ -1,9 +1,14 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { getAnimeGenres, getShufflePoolAnime } from '@/lib/anilist/client';
 import { searchReleasedAnimeWithCorrection } from '@/lib/anilist/searchTypo';
 import { DiscoverClient } from '@/components/discover/DiscoverClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
+
+export const metadata: Metadata = {
+  title: 'Discover',
+};
 
 interface DiscoverPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

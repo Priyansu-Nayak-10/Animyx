@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AniListError, getAnimeDetail } from '@/lib/anilist/client';
 import { AnimeDetailClient } from '@/components/anime/AnimeDetailClient';
@@ -7,6 +8,22 @@ import { SectionError } from '@/components/ui/SectionError';
 
 interface AnimeDetailPageProps {
   params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: AnimeDetailPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const anilistId = Number.parseInt(id, 10);
+  if (!Number.isFinite(anilistId) || anilistId <= 0) {
+    return { title: 'Anime' };
+  }
+  try {
+    const anime = await getAnimeDetail(anilistId);
+    return { title: anime.title };
+  } catch {
+    return { title: 'Anime' };
+  }
 }
 
 async function AnimeDetailCore({ anilistId }: { anilistId: number }) {

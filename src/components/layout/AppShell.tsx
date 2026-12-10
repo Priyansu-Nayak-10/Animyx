@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -13,6 +12,7 @@ import {
   Newspaper,
   type LucideIcon,
 } from 'lucide-react';
+import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SearchBar } from '@/components/discover/SearchBar';
 import { cn } from '@/lib/utils';
@@ -126,20 +126,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* DESKTOP RAIL (md and up) */}
       <aside className="fixed top-[14px] bottom-[14px] left-[14px] z-30 hidden w-[84px] flex-col items-center gap-3 rounded-[28px] border border-[#26223a] bg-[#12101a] py-[20px] md:flex">
-        {/* Top Logo Badge (44px) */}
+        {/* Top Logo Badge (58px) */}
         <Link
           href="/"
-          aria-label="Animyx Home"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
+          aria-label="Animyx home"
+          className="flex h-[58px] w-[58px] shrink-0 items-center justify-center rounded-2xl transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
         >
-          <Image
-            src="/brand/animyx-icon.svg"
-            alt="Animyx"
-            width={44}
-            height={44}
-            priority
-            className="h-11 w-11 rounded-xl"
-          />
+          <AnimyxLogo size={58} priority />
         </Link>
 
         {/* 36px x 2px divider */}

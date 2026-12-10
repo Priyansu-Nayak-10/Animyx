@@ -1,82 +1,92 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
-import { Bell, Star } from 'lucide-react';
+import { Bell, Edit3 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
+  cn,
   formatStartDateLabel,
   formatStartDateString,
   getAnimeSynopsis,
   getAnimeTitle,
   getPosterUrl,
-  cn,
 } from '@/lib/utils';
-import { useLibrary } from '@/components/providers/LibraryProvider';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import {
+  formatNextEpCountdown,
+  getFallbackGradient,
+  STATUS_META,
+} from '@/components/library/libraryUtils';
+
+export type AnimeCardVariant = 'library' | 'browse' | 'upcoming';
 
 interface AnimeCardProps {
   anime: Anime;
+  variant?: AnimeCardVariant;
+  entry?: LibraryEntry;
   index?: number;
   rankBadge?: number;
   metaMode?: 'format' | 'genre';
   compact?: boolean;
+  nowSec?: number | null;
+  animateEntrance?: boolean;
+  onEdit?: (entry: LibraryEntry) => void;
   footerSlot?: ReactNode;
-}
-
-function formatNextEpLabel(nextEpisode: Anime['nextEpisode']): string | null {
-  if (!nextEpisode) return null;
-  const diffSec = nextEpisode.airingAt - Math.floor(Date.now() / 1000);
-  if (diffSec <= 0) return `EP ${nextEpisode.episode} · airing`;
-  const days = Math.floor(diffSec / 86400);
-  if (days >= 1) return `EP ${nextEpisode.episode} · in ${days}d`;
-  const hours = Math.max(1, Math.floor(diffSec / 3600));
-  return `EP ${nextEpisode.episode} · in ${hours}h`;
 }
 
 export function AnimeCard({
   anime,
+  variant,
+  entry: entryProp,
   index = 0,
   rankBadge,
   metaMode = 'format',
   compact = false,
+  nowSec: nowSecProp,
+  animateEntrance = false,
+  onEdit,
   footerSlot,
 }: AnimeCardProps) {
-  const prefersReducedMotion = useReducedMotion();
   const { entries, follows, toggleFollow } = useLibrary();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [touchRevealed, setTouchRevealed] = useState(false);
   const [imgError, setImgError] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const [localNowSec, setLocalNowSec] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!touchRevealed) return;
-    const onOutside = (e: MouseEvent | TouchEvent) => {
-      if (!cardRef.current?.contains(e.target as Node)) {
-        setTouchRevealed(false);
-      }
-    };
-    document.addEventListener('touchstart', onOutside);
-    document.addEventListener('mousedown', onOutside);
-    return () => {
-      document.removeEventListener('touchstart', onOutside);
-      document.removeEventListener('mousedown', onOutside);
-    };
-  }, [touchRevealed]);
+    if (nowSecProp !== undefined) return;
+    const id = window.setTimeout(() => setLocalNowSec(Math.floor(Date.now() / 1000)), 0);
+    return () => window.clearTimeout(id);
+  }, [nowSecProp]);
 
-  const entry = entries.get(anime.id);
+  const nowSec = nowSecProp !== undefined ? nowSecProp : localNowSec;
+  const entry = entryProp ?? entries.get(anime.id);
+  const isUpcoming =
+    variant === 'upcoming' ||
+    anime.rawStatus === 'NOT_YET_RELEASED' ||
+    anime.status === 'Not yet aired';
+  const resolvedVariant: AnimeCardVariant =
+    variant ?? (entry ? 'library' : isUpcoming ? 'upcoming' : 'browse');
+
   const airingStatus = anime.rawStatus ?? anime.status;
-  const isUpcoming = anime.rawStatus === 'NOT_YET_RELEASED' || anime.status === 'Not yet aired';
   const isFollowing = follows.has(anime.id);
   const startDateStr = formatStartDateString(anime.startDate);
   const releaseLabel = isUpcoming ? formatStartDateLabel(startDateStr) : null;
   const title = getAnimeTitle(anime);
   const poster = getPosterUrl(anime);
-  const nextEpLabel = formatNextEpLabel(anime.nextEpisode);
+  const [gradA, gradB, gradC] = getFallbackGradient(title);
+  const initial = title.trim().slice(0, 1).toUpperCase() || 'A';
+
+  const displayScore = entry?.rating ?? entry?.score ?? anime.score ?? null;
+  const statusMeta = entry ? STATUS_META[entry.status] : null;
+  const nextEpLabel = formatNextEpCountdown(
+    anime.nextEpisode,
+    nowSec,
+    entry?.status === 'completed',
+  );
 
   const snapshot: Partial<AnimeSnapshot> = {
     mal_id: anime.malId ?? null,
@@ -88,156 +98,110 @@ export function AnimeCard({
     score: anime.score ?? null,
     genres: anime.genres ?? [],
     airing_status: anime.status ?? null,
+    synopsis: anime.synopsis || null,
+    year: anime.year ?? null,
   };
 
-  const overlayMeta = [
-    anime.format || 'TV',
-    anime.episodes ? `${anime.episodes} eps` : null,
-    anime.year ? String(anime.year) : null,
-  ]
+  const overlayMeta = [anime.format || 'TV', anime.year ? String(anime.year) : null]
     .filter(Boolean)
-    .join(' • ');
-
-  const overlayGenres = (anime.genres ?? []).slice(0, 3);
+    .join(' · ');
+  const overlayGenres = (anime.genres ?? []).slice(0, 2);
   const overlaySynopsis = getAnimeSynopsis(anime);
-  const overlayActive = menuOpen || touchRevealed;
+  const hasTopRightBadge = Boolean(statusMeta || (!entry && isUpcoming));
+
+  const staggerStyle =
+    animateEntrance && index < 12
+      ? ({ '--d': `${index * 60}ms` } as CSSProperties)
+      : undefined;
 
   return (
-    <motion.div
-      ref={cardRef}
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.25) }}
-      whileHover={prefersReducedMotion ? undefined : { y: -4 }}
-      className="group relative flex flex-col"
+    <article
+      style={staggerStyle}
+      className={cn(
+        'ax-card group relative flex flex-col',
+        animateEntrance && index < 12 && 'ax-up',
+      )}
     >
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[14px] border border-border bg-card transition-all duration-200 group-hover:border-accent/60 group-hover:ring-2 group-hover:ring-accent/35">
+      <div className="ax-poster-wrap relative">
         <Link
           href={`/anime/${anime.id}`}
-          onClick={(e) => {
-            if (
-              typeof window !== 'undefined' &&
-              window.matchMedia('(hover: none)').matches &&
-              !touchRevealed
-            ) {
-              e.preventDefault();
-              setTouchRevealed(true);
-            }
-          }}
-          className="relative block h-full w-full focus-visible:outline-2 focus-visible:outline-accent"
+          className="block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
         >
-          {poster && !imgError ? (
-            <Image
-              src={poster}
-              alt={title}
-              fill
-              unoptimized
-              priority={index < 4}
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 18vw"
-              onError={() => setImgError(true)}
-              className={cn(
-                'object-cover transition-transform duration-200 group-hover:scale-105',
-                overlayActive && 'scale-105',
-              )}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center bg-elevated text-xs text-muted">
-              No poster
-            </div>
-          )}
-
-          {/* Top-left rank badge or score pill (hidden when overlay is active) */}
           <div
-            className={cn(
-              'transition-opacity duration-200 group-hover:opacity-0',
-              overlayActive && 'opacity-0',
-            )}
+            className="ax-poster-shine ax-cut-poster relative aspect-[2/3] w-full overflow-hidden"
+            style={{
+              background: `radial-gradient(circle at 25% 18%, ${gradB}, transparent 58%), radial-gradient(circle at 85% 92%, ${gradC}, transparent 55%), linear-gradient(160deg, ${gradA}, #0a0a0f)`,
+            }}
           >
-            {typeof rankBadge === 'number' ? (
-              <div className="absolute top-2.5 left-2.5 inline-flex items-center rounded-lg bg-bg/90 px-2.5 py-1 text-[11px] font-bold text-text backdrop-blur-md tabular-nums">
-                #{rankBadge}
-              </div>
+            {poster && !imgError ? (
+              <Image
+                src={poster}
+                alt={title}
+                fill
+                unoptimized
+                priority={index < 6}
+                loading={index < 6 ? undefined : 'lazy'}
+                sizes="(max-width: 700px) 50vw, 18vw"
+                onError={() => setImgError(true)}
+                className="object-cover"
+              />
             ) : (
-              typeof anime.score === 'number' &&
-              anime.score > 0 && (
-                <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-bg/85 px-2.5 py-1 text-[11px] font-semibold text-text backdrop-blur-md tabular-nums">
-                  <Star className="h-3 w-3 fill-status-plan text-status-plan" aria-hidden="true" />
-                  {anime.score.toFixed(1)}
-                </div>
-              )
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(255,255,255,0.2) 1px, transparent 1.5px) 0 0 / 10px 10px',
+                    maskImage: 'linear-gradient(20deg, #000, transparent 60%)',
+                    WebkitMaskImage: 'linear-gradient(20deg, #000, transparent 60%)',
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="font-ax-display pointer-events-none absolute bottom-[-26px] left-2.5 leading-none text-white opacity-[0.13] select-none text-[11rem]"
+                >
+                  {initial}
+                </span>
+              </>
             )}
-          </div>
 
-          {/* Top-right library status (hidden when overlay is active) */}
-          {entry && (
+            {/* Top-left rank badge or score pill (fades when overlay opens) */}
             <div
               className={cn(
-                'transition-opacity duration-200 group-hover:opacity-0',
-                overlayActive && 'opacity-0',
+                'pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-focus-within:opacity-0',
+                menuOpen && 'opacity-0',
               )}
             >
-              <div className="absolute top-2.5 right-2.5">
-                <StatusBadge status={entry.status} className="backdrop-blur-md" />
-              </div>
-            </div>
-          )}
-
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-bg/90 via-bg/30 to-transparent" />
-
-          {/* Unified Hover / Touch Overlay */}
-          <div
-            className={cn(
-              'absolute inset-0 z-20 flex flex-col justify-between bg-bg/88 p-3 backdrop-blur-[2px] transition-opacity duration-200',
-              overlayActive
-                ? 'pointer-events-auto opacity-100'
-                : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
-            )}
-          >
-            <div className="space-y-1.5 overflow-hidden">
-              <p
-                className={cn(
-                  'font-heading line-clamp-2 text-xs font-semibold leading-snug text-text sm:text-[13px]',
-                  !entry && isUpcoming && 'pr-24',
-                )}
-              >
-                {title}
-              </p>
-              {overlayMeta && (
-                <p className="truncate text-[11px] font-medium text-accent tabular-nums">
-                  {overlayMeta}
-                </p>
+              {typeof rankBadge === 'number' ? (
+                <span className="absolute top-2.5 left-2.5 z-10 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.75)] px-[9px] py-1 text-[0.72rem] font-bold text-[#f5f3ff] backdrop-blur-[6px] tabular-nums">
+                  #{rankBadge}
+                </span>
+              ) : (
+                typeof displayScore === 'number' &&
+                displayScore > 0 && (
+                  <span className="absolute top-2.5 left-2.5 z-10 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.65)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f5f3ff] backdrop-blur-[6px] tabular-nums">
+                    <span className="text-[#fbbf24]">★</span> {displayScore.toFixed(1)}
+                  </span>
+                )
               )}
-              {overlayGenres.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  {overlayGenres.map((genre) => (
-                    <span
-                      key={genre}
-                      className="rounded-md border border-white/10 bg-elevated/90 px-1.5 py-0.5 text-[10px] font-medium text-text/90"
-                    >
-                      {genre}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <p className="line-clamp-3 pt-0.5 text-[11px] leading-relaxed text-muted">
-                {overlaySynopsis}
-              </p>
-            </div>
-
-            <div className="pt-2">
-              <AddToListMenu
-                anilistId={anime.id}
-                airingStatus={airingStatus}
-                snapshot={snapshot}
-                variant="card"
-                onOpenChange={setMenuOpen}
-              />
             </div>
           </div>
         </Link>
 
-        {/* Top-right Follow button (sibling above Link and hover overlay) */}
-        {!entry && isUpcoming && (
+        {/* Top-right Status Chip OR Follow Button (sibling above Link & hover overlay) */}
+        {statusMeta ? (
+          <span
+            className="pointer-events-none absolute top-2.5 right-2.5 z-30 rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em] backdrop-blur-[6px]"
+            style={{
+              color: statusMeta.color,
+              backgroundColor: statusMeta.bg,
+              border: `1px solid ${statusMeta.border}`,
+            }}
+          >
+            {statusMeta.label}
+          </span>
+        ) : !entry && isUpcoming ? (
           <button
             type="button"
             aria-label={isFollowing ? `Unfollow ${title}` : `Follow ${title}`}
@@ -255,45 +219,131 @@ export function AnimeCard({
               'absolute top-2 right-2 z-30 inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
               isFollowing
                 ? 'border-accent bg-accent-tint text-accent'
-                : 'border-white/15 bg-bg/85 text-text transition-colors hover:border-accent hover:text-accent',
+                : 'border-white/15 bg-bg/85 text-text transition-colors hover:border-accent hover:text-accent motion-reduce:transition-none',
             )}
           >
             <Bell className={cn('h-3 w-3', isFollowing && 'fill-current')} aria-hidden="true" />
             <span>{isFollowing ? 'Following' : 'Follow'}</span>
           </button>
-        )}
+        ) : null}
+
+        {/* Hover / Focus-within Synopsis Overlay (never on touch tap) */}
+        <div
+          className={cn(
+            'ax-cut-poster absolute inset-0 z-20 flex flex-col justify-between bg-[#0a0a0f]/90 p-3 backdrop-blur-[3px] transition-opacity duration-200 motion-reduce:transition-none',
+            menuOpen
+              ? 'pointer-events-auto opacity-100'
+              : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+          )}
+        >
+          <div className="space-y-1.5 overflow-hidden">
+            <p
+              className={cn(
+                'font-semibold leading-snug text-[#f5f3ff] line-clamp-2 text-xs sm:text-[13px]',
+                hasTopRightBadge && 'pr-24',
+              )}
+            >
+              {title}
+            </p>
+            {overlayMeta && (
+              <p className="truncate text-[11px] font-medium text-[#c4b5fd] tabular-nums">
+                {overlayMeta}
+              </p>
+            )}
+            {overlayGenres.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {overlayGenres.map((genre) => (
+                  <span
+                    key={genre}
+                    className="rounded-md border border-white/10 bg-[#191927]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#f5f3ff]/90"
+                  >
+                    {genre}
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="line-clamp-4 pt-0.5 text-[11px] leading-relaxed text-[#9a9ab0]">
+              {overlaySynopsis}
+            </p>
+          </div>
+
+          <div className="pt-2">
+            {resolvedVariant === 'library' && entry && onEdit ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onEdit(entry);
+                }}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[linear-gradient(135deg,#7c3aed,#c026d3)] px-3 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+              >
+                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Manage entry</span>
+              </button>
+            ) : (
+              <AddToListMenu
+                anilistId={anime.id}
+                airingStatus={airingStatus}
+                snapshot={snapshot}
+                variant="card"
+                onOpenChange={setMenuOpen}
+              />
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Persistent title + metadata below poster */}
+      {/* Title + Metadata below poster */}
       <Link
         href={`/anime/${anime.id}`}
-        className="mt-2 block space-y-0.5 px-0.5 focus-visible:outline-2 focus-visible:outline-accent"
+        className="mt-3 block px-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
       >
         <h3
-          className={
-            compact
-              ? 'line-clamp-2 text-[13px] font-medium leading-snug text-text transition-colors group-hover:text-accent'
-              : 'line-clamp-2 text-sm font-medium leading-snug text-text transition-colors group-hover:text-accent'
-          }
+          className={cn(
+            'line-clamp-2 font-semibold leading-[1.25] text-[#f5f3ff] transition-colors group-hover:text-[#c4b5fd] motion-reduce:transition-none',
+            compact ? 'text-[0.88rem]' : 'text-[0.95rem]',
+          )}
         >
           {title}
         </h3>
-        <p className={compact ? 'text-[11px] text-muted tabular-nums' : 'text-xs text-muted tabular-nums'}>
+        <p className="mt-[3px] text-[0.78rem] text-[#7a76a0] tabular-nums">
           {metaMode === 'genre'
             ? anime.genres[0] || anime.format || 'Anime'
             : anime.format || 'TV'}
           {anime.episodes ? ` · ${anime.episodes} eps` : ''}
         </p>
-        {nextEpLabel ? (
-          <p className="text-[11px] font-medium text-accent tabular-nums">{nextEpLabel}</p>
-        ) : releaseLabel ? (
-          <p className="text-[11px] font-medium text-accent tabular-nums">
-            {releaseLabel === 'TBA' ? 'Release: TBA' : `Releases ${releaseLabel}`}
-          </p>
-        ) : null}
       </Link>
 
+      {/* Bottom pill + optional Library edit button */}
+      {(nextEpLabel || releaseLabel || (resolvedVariant === 'library' && entry && onEdit)) && (
+        <div className="mt-[7px] flex items-center justify-between gap-2 px-0.5">
+          {nextEpLabel ? (
+            <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[#c4b5fd] tabular-nums">
+              {nextEpLabel}
+            </span>
+          ) : releaseLabel ? (
+            <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.04em] text-[#c4b5fd] tabular-nums">
+              {releaseLabel === 'TBA' ? 'Release: TBA' : `Releases ${releaseLabel}`}
+            </span>
+          ) : (
+            <span />
+          )}
+
+          {resolvedVariant === 'library' && entry && onEdit && (
+            <button
+              type="button"
+              aria-label={`Edit notes and status for ${title}`}
+              onClick={() => onEdit(entry)}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[rgba(196,181,253,0.12)] bg-[#13131c] text-[#7a76a0] transition-colors hover:border-[#7c3aed] hover:text-[#f5f3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+            >
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       {footerSlot}
-    </motion.div>
+    </article>
   );
 }

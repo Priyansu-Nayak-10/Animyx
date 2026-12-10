@@ -119,6 +119,8 @@ export async function toggleListItemAction(input: {
         score: snap.score ?? null,
         genres: snap.genres ?? [],
         airing_status: snap.airing_status ?? null,
+        synopsis: snap.synopsis ?? null,
+        year: snap.year ?? null,
       },
       { onConflict: 'list_id,anilist_id' },
     )
