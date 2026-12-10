@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { LogIn, X } from 'lucide-react';
 import { safeNext } from '@/lib/auth/safeNext';
@@ -120,13 +120,14 @@ interface LibraryContextValue {
   toggleListItem: (listId: string, malId: number, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
   reorderListItems: (listId: string, orderedMalIds: number[]) => Promise<void>;
   openSignInPrompt: () => void;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<boolean>;
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const { showToast } = useToast();
 
@@ -535,15 +536,31 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [listItems, showToast],
   );
 
-  const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
-    setUser(null);
-    setEntries(new Map());
-    setFollows(new Map());
-    setLists([]);
-    setListItems([]);
-    showToast('Signed out', 'info');
-  }, [supabase, showToast]);
+  const signOut = useCallback(async (): Promise<boolean> => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        showToast('Could not sign out. Try again.', 'error');
+        return false;
+      }
+      setUser(null);
+      setEntries(new Map());
+      setFollows(new Map());
+      setLists([]);
+      setListItems([]);
+      setProfileTimezone(null);
+      setProfileUsername(null);
+      setProfileLevel(1);
+      setPromptOpen(false);
+      router.replace('/');
+      router.refresh();
+      showToast('Signed out', 'info');
+      return true;
+    } catch {
+      showToast('Could not sign out. Try again.', 'error');
+      return false;
+    }
+  }, [supabase, showToast, router]);
 
   return (
     <LibraryContext.Provider

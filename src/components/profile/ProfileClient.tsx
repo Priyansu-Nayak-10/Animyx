@@ -3,9 +3,10 @@
 import { Suspense, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Compass, Sparkles } from 'lucide-react';
+import { Compass, LogOut, Sparkles } from 'lucide-react';
 import type { ProfileStatsData } from '@/lib/actions/profile';
 import { updateUsernameAction } from '@/lib/actions/profile';
+import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { SettingsClient, type SettingsInitialData } from '@/components/settings/SettingsClient';
@@ -33,6 +34,8 @@ function ProfileContent({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { user, signOut } = useLibrary();
+  const [signingOut, setSigningOut] = useState(false);
 
   const rawTab = searchParams.get('tab');
   const activeTab: ProfileTab =
@@ -295,6 +298,28 @@ function ProfileContent({
             </section>
           )}
         </>
+      )}
+      {/* Mobile-only Sign out button (desktop has it in the left rail) */}
+      {user && (
+        <div className="pt-2 md:hidden">
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={async () => {
+              if (signingOut) return;
+              setSigningOut(true);
+              try {
+                await signOut();
+              } finally {
+                setSigningOut(false);
+              }
+            }}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-medium text-muted transition-colors hover:border-[#fda4af]/40 hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>{signingOut ? 'Signing out...' : 'Sign out'}</span>
+          </button>
+        </div>
       )}
     </div>
   );

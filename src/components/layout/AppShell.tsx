@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -9,12 +9,15 @@ import {
   Compass,
   Home,
   LogIn,
+  LogOut,
   Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
+import { AnimyxWordmark } from '@/components/brand/AnimyxWordmark';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SearchBar } from '@/components/discover/SearchBar';
+import { safeNext } from '@/lib/auth/safeNext';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -57,35 +60,14 @@ const RAIL_ITEMS: NavItem[] = [
   },
 ];
 
-function getRouteMeta(pathname: string): { eyebrow: string; title: string } {
-  if (pathname === '/') return { eyebrow: 'Overview', title: 'Home' };
-  if (pathname.startsWith('/discover') || pathname.startsWith('/anime/')) {
-    return { eyebrow: 'Browse', title: 'Discover' };
-  }
-  if (pathname.startsWith('/calendar')) {
-    return { eyebrow: 'Weekly schedule', title: 'Calendar' };
-  }
-  if (pathname.startsWith('/library') || pathname.startsWith('/lists')) {
-    return { eyebrow: 'Your collection', title: 'Library' };
-  }
-  if (pathname.startsWith('/news')) {
-    return { eyebrow: 'Latest', title: 'News' };
-  }
-  if (pathname.startsWith('/profile') || pathname.startsWith('/settings')) {
-    return { eyebrow: 'Your account', title: 'Profile' };
-  }
-  if (pathname.startsWith('/contact')) return { eyebrow: 'Support', title: 'Contact' };
-  if (pathname.startsWith('/privacy')) return { eyebrow: 'Legal', title: 'Privacy' };
-  if (pathname.startsWith('/terms')) return { eyebrow: 'Legal', title: 'Terms' };
-  return { eyebrow: 'Animyx', title: 'Overview' };
-}
-
-const XP_RING_RADIUS = 24;
+const XP_RING_RADIUS = 22;
 const XP_RING_CIRCUMFERENCE = 2 * Math.PI * XP_RING_RADIUS;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, entries, profileUsername, profileLevel } = useLibrary();
+  const xpGradId = useId();
+  const { user, entries, profileUsername, profileLevel, signOut } = useLibrary();
+  const [signingOut, setSigningOut] = useState(false);
 
   // Derive XP progress to next level using the same formula as src/lib/actions/profile.ts
   const { displayLevel, xpProgress } = useMemo(() => {
@@ -104,7 +86,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     return { displayLevel: lvl, xpProgress: ratio };
   }, [entries, profileLevel]);
 
-  const isAuthPage = pathname === '/login' || pathname === '/signup';
+  const isAuthPage =
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    pathname === '/forgot-password' ||
+    pathname === '/reset-password';
   if (isAuthPage) return <>{children}</>;
 
   const displayName =
@@ -113,8 +99,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     user?.email?.split('@')[0] ||
     'Guest';
   const avatarInitial = displayName.slice(0, 1).toUpperCase();
-  const routeMeta = getRouteMeta(pathname);
   const isProfileActive = pathname.startsWith('/profile') || pathname.startsWith('/settings');
+
+  const safeReturn = safeNext(pathname || '/');
+  const loginHref =
+    safeReturn !== '/' ? `/login?next=${encodeURIComponent(safeReturn)}` : '/login';
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <div className="relative min-h-screen bg-bg text-text">
@@ -125,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       />
 
       {/* DESKTOP RAIL (md and up) */}
-      <aside className="fixed top-[14px] bottom-[14px] left-[14px] z-30 hidden w-[84px] flex-col items-center gap-3 rounded-[28px] border border-[#26223a] bg-[#12101a] py-[20px] md:flex">
+      <aside className="fixed top-[14px] bottom-[14px] left-[14px] z-30 hidden w-[108px] flex-col items-center gap-1.5 rounded-[32px] border border-[#26223a] bg-[#12101a] py-4 md:flex">
         {/* Top Logo Badge (58px) */}
         <Link
           href="/"
@@ -135,11 +134,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AnimyxLogo size={58} priority />
         </Link>
 
-        {/* 36px x 2px divider */}
-        <div aria-hidden="true" className="my-1.5 h-[2px] w-9 shrink-0 bg-[#26223a]" />
+        {/* 40px x 2px divider */}
+        <div aria-hidden="true" className="my-1.5 h-[2px] w-10 shrink-0 bg-[#26223a]" />
 
         {/* Nav Items */}
-        <nav aria-label="Main" className="flex w-full flex-col items-center gap-3">
+        <nav aria-label="Main" className="flex w-full flex-col items-center gap-1.5">
           {RAIL_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = item.match(pathname);
@@ -176,13 +175,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                     aria-hidden="true"
                   />
 
-                  {/* Skewed Tooltip (visible only on hover / focus-visible) */}
+                  {/* Skewed Tooltip (visible on hover / focus-visible) */}
                   <span
                     style={{
                       background: 'linear-gradient(90deg, #6d28d9, #a21caf)',
                       clipPath: 'polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)',
                     }}
-                    className="pointer-events-none absolute left-[64px] z-50 whitespace-nowrap px-5 py-[9px] font-heading text-[13px] font-bold text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                    className="pointer-events-none absolute left-[72px] z-50 whitespace-nowrap px-5 py-[9px] font-heading text-[13px] font-bold text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
                   >
                     {item.label}
                   </span>
@@ -192,88 +191,39 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        {/* Flex Spacer */}
-        <div className="flex-1" />
+        {/* Flexible Spacer */}
+        <div className="min-h-0 flex-1" />
 
-        {/* Bottom Profile / Log in Slot */}
-        <div className="flex w-full flex-col items-center justify-center">
-          {user ? (
-            <Link
-              href="/profile"
-              aria-label={`Profile (${displayName}, Level ${displayLevel})`}
-              aria-current={isProfileActive ? 'page' : undefined}
-              className="group relative flex flex-col items-center gap-1.5 rounded-2xl p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
-            >
-              <div className="relative flex h-14 w-14 items-center justify-center">
-                <svg
-                  width="56"
-                  height="56"
-                  viewBox="0 0 56 56"
-                  aria-hidden="true"
-                  className="absolute inset-0"
-                >
-                  <defs>
-                    <linearGradient id="animyxXpRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#a78bfa" />
-                      <stop offset="100%" stopColor="#e879f9" />
-                    </linearGradient>
-                  </defs>
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r={XP_RING_RADIUS}
-                    fill="none"
-                    stroke="#26223a"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r={XP_RING_RADIUS}
-                    fill="none"
-                    stroke="url(#animyxXpRingGrad)"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeDasharray={XP_RING_CIRCUMFERENCE}
-                    strokeDashoffset={XP_RING_CIRCUMFERENCE * (1 - xpProgress)}
-                    transform="rotate(-90 28 28)"
-                  />
-                </svg>
-                <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white">
-                  {avatarInitial}
-                </div>
-              </div>
+        {/* Thin Bottom Divider (44px x 2px) */}
+        <div aria-hidden="true" className="my-1 h-[2px] w-11 shrink-0 bg-[#26223a]" />
 
-              <span className="rounded-[8px] border border-[#2f2a4d] bg-[#1b1830] px-2 py-0.5 font-heading text-[11px] font-bold text-[#e9e5ff] tabular-nums">
-                LV {displayLevel}
-              </span>
-            </Link>
-          ) : (
-            <Link
-              href="/login"
-              aria-label="Log in"
-              className="group relative flex h-[58px] w-[58px] items-center justify-center rounded-[18px] text-[#a59fc4] transition-colors hover:bg-[#1c1930] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
-            >
-              <LogIn className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
-              <span
-                style={{
-                  background: 'linear-gradient(90deg, #6d28d9, #a21caf)',
-                  clipPath: 'polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)',
-                }}
-                className="pointer-events-none absolute left-[64px] z-50 whitespace-nowrap px-5 py-[9px] font-heading text-[13px] font-bold text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
-              >
-                Log in
-              </span>
-            </Link>
-          )}
-        </div>
+        {/* Bottom Auth Item (92x76, radius 20) */}
+        {user ? (
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer motion-reduce:transition-none"
+          >
+            <LogOut className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+            <span className="text-xs font-medium">Sign out</span>
+          </button>
+        ) : (
+          <Link
+            href={loginHref}
+            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[#1c1930] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
+          >
+            <LogIn className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+            <span className="text-xs font-medium">Sign in</span>
+          </Link>
+        )}
       </aside>
 
-      {/* MAIN CONTENT AREA (offset by 14px + 84px rail + 32px gap = 130px on md+, 32px right/mobile padding) */}
-      <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[130px]">
+      {/* MAIN CONTENT AREA (offset by 14px + 108px rail + 32px gap = 154px on md+, 32px right/mobile padding) */}
+      <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[154px]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
           {/* TOP BAR (md and up) */}
-          <header className="sticky top-[14px] z-20 mb-[14px] hidden h-16 items-center justify-between gap-4 overflow-hidden rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex">
+          <header className="sticky top-[14px] z-20 mb-[14px] hidden h-16 items-center gap-4 overflow-hidden rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex">
             {/* Faint screentone dots in right 380px */}
             <div
               aria-hidden="true"
@@ -287,19 +237,79 @@ export function AppShell({ children }: { children: ReactNode }) {
               }}
             />
 
-            {/* Left: Eyebrow + Page Name */}
-            <div className="relative z-10 min-w-[140px] shrink-0">
-              <p className="font-sans text-[11px] font-semibold tracking-[0.12em] text-[#9d97bd] uppercase">
-                {routeMeta.eyebrow}
-              </p>
-              <p className="font-heading text-[22px] leading-tight font-bold text-[#f3f0ff]">
-                {routeMeta.title}
-              </p>
+            {/* Left: ANIMYX Brush Wordmark */}
+            <div className="relative z-10 flex w-[170px] shrink-0 items-center">
+              <AnimyxWordmark height={37} />
             </div>
 
-            {/* Middle: Anime Search */}
-            <div className="relative z-10 flex flex-1 justify-end">
+            {/* Flexible Decorative Line */}
+            <div aria-hidden="true" className="relative z-10 hidden h-px min-w-4 flex-1 bg-[#26223a] lg:block" />
+
+            {/* Search Field (shrinks first at 768/1024) */}
+            <div className="relative z-10 flex min-w-0 flex-1 justify-end lg:flex-initial lg:w-[340px]">
               <SearchBar enableGlobalShortcut />
+            </div>
+
+            {/* Far Right: Profile Avatar + XP Ring OR Sign in Ghost Button */}
+            <div className="relative z-10 flex shrink-0 items-center">
+              {user ? (
+                <Link
+                  href="/profile"
+                  aria-label={`Profile, level ${displayLevel}`}
+                  aria-current={isProfileActive ? 'page' : undefined}
+                  className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+                >
+                  <svg
+                    width="52"
+                    height="52"
+                    viewBox="0 0 52 52"
+                    aria-hidden="true"
+                    className="absolute inset-0"
+                  >
+                    <defs>
+                      <linearGradient id={xpGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#a78bfa" />
+                        <stop offset="100%" stopColor="#e879f9" />
+                      </linearGradient>
+                    </defs>
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r={XP_RING_RADIUS}
+                      fill="none"
+                      stroke="#26223a"
+                      strokeWidth="3"
+                    />
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r={XP_RING_RADIUS}
+                      fill="none"
+                      stroke={`url(#${xpGradId})`}
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={XP_RING_CIRCUMFERENCE}
+                      strokeDashoffset={XP_RING_CIRCUMFERENCE * (1 - xpProgress)}
+                      transform="rotate(-90 26 26)"
+                    />
+                  </svg>
+
+                  <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white">
+                    {avatarInitial}
+                  </span>
+
+                  <span className="absolute -right-1 -bottom-0.5 rounded-[7px] border border-[#2f2a4d] bg-[#1b1830] px-1.5 py-[1px] font-heading text-[10px] leading-tight font-bold text-[#e9e5ff] tabular-nums">
+                    LV {displayLevel}
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  href={loginHref}
+                  className="inline-flex h-10 shrink-0 items-center justify-center rounded-[14px] border border-[#3b2f6b] bg-[#1f1a38] px-4 font-heading text-[13px] font-semibold text-[#e9e5ff] transition-colors hover:border-[#a78bfa]/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
+                >
+                  Sign in
+                </Link>
+              )}
             </div>
           </header>
 
@@ -309,7 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {/* MOBILE BOTTOM DOCK (below md) */}
+      {/* MOBILE BOTTOM DOCK (below md, layout unchanged) */}
       <nav
         aria-label="Main"
         style={{ bottom: 'calc(14px + env(safe-area-inset-bottom))' }}
@@ -364,7 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         ) : (
           <Link
-            href="/login"
+            href={loginHref}
             aria-label="Log in"
             className="relative flex h-12 w-full items-center justify-center rounded-2xl text-[#a59fc4] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
           >
