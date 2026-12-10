@@ -14,7 +14,7 @@ export function getPosterUrl(anime: Pick<Anime, 'image'>): string {
   return anime.image || '';
 }
 
-export function stripHtmlTags(raw?: string | null): string {
+function stripHtmlTags(raw?: string | null): string {
   if (!raw) return '';
   return raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }

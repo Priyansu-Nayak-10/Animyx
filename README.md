@@ -4,7 +4,7 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
 
 ## Data Source & Rate Limiting
 
-- **Data source**: Server-only GraphQL client (`src/lib/anilist/client.ts`) calling `POST https://graphql.anilist.co` (no API key required). The browser never calls AniList directly; `/api/anilist/search`, `/api/anilist/genres`, and `/api/anilist/schedules` proxy client requests.
+- **Data source**: Server-only GraphQL client (`src/lib/anilist/client.ts`) calling `POST https://graphql.anilist.co` (no API key required). The browser never calls AniList directly; `/api/search` and `/api/schedule` proxy search and schedule requests, while `/api/cron/check` and `/api/telegram/webhook` handle background alerts and Telegram callbacks.
 - **Rate-limit & caching**: Enforces at least `700ms` between request start times (~85 req/min) and max `3` concurrent in-flight requests, with a `9000ms` timeout, up to 2 retries (`500ms`, `1000ms`, honoring `Retry-After`), Next.js `unstable_cache` (1h trending/season/schedule, 24h detail, 5m search, 7d genres), and an in-memory stale-response fallback.
 - **Image hosts**: `next.config.ts` allows `s4.anilist.co` and `*.anilist.co`.
 - **Dev health check**: `GET /api/health/anilist` (development only) reports AniList reachability and latency.
@@ -22,9 +22,12 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - `SUPABASE_SERVICE_ROLE_KEY` (server-only)
    - `CRON_SECRET` (random secret for `/api/cron/check`)
    - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`
-3. Reset and initialize the database in **Supabase Dashboard -> SQL Editor**:
-   - First run `supabase/reset.sql` (drops old tables/functions/triggers for a clean AniList-keyed schema)
-   - Then run `supabase/migrations/0001_init.sql`
+3. Initialize the database in **Supabase Dashboard -> SQL Editor** in this exact order:
+   - *(Optional, destructive)* `supabase/reset.sql` — **Warning:** drops all Animyx tables, triggers, and data; run ONLY when wiping everything for a fresh start.
+   - `supabase/migrations/0001_init.sql`
+   - `supabase/migrations/0002_notifications.sql`
+   - `supabase/migrations/0003_synopsis_metadata.sql`
+   - `supabase/migrations/0004_indexes.sql`
 4. Start the local dev server:
    ```bash
    npm run dev

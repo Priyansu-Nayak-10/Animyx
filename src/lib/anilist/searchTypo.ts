@@ -125,7 +125,7 @@ const getCachedPopularDictionary = unstable_cache(
   { revalidate: 86400 },
 );
 
-export async function findTypoCorrection(query: string): Promise<string | null> {
+async function findTypoCorrection(query: string): Promise<string | null> {
   const normQuery = normalizeForMatch(query);
   if (normQuery.length < 3) return null;
 

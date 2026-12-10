@@ -8,14 +8,14 @@ export const ACTIVE_LIBRARY_STATUSES: Array<{ value: ActiveLibraryStatus; label:
   { value: 'completed', label: 'Completed' },
 ];
 
-export const STATUS_LABELS: Record<LibraryStatus, string> = {
+const STATUS_LABELS: Record<LibraryStatus, string> = {
   watching: 'Watching',
   completed: 'Completed',
   plan_to_watch: 'Plan to Watch',
   dropped: 'Dropped',
 };
 
-export function normalizeAiringState(
+function normalizeAiringState(
   airingStatus?: string | null,
 ): 'unreleased' | 'airing' | 'finished' {
   const normalized = (airingStatus ?? '').trim().toUpperCase();

@@ -16,7 +16,7 @@ const MAX_CONCURRENT = 3;
 const MIN_START_SPACING_MS = 700;
 const RETRY_DELAYS_MS = [500, 1000] as const;
 
-export const ANILIST_REVALIDATE = {
+const ANILIST_REVALIDATE = {
   TRENDING_SEASON: 3600, // 1h
   SCHEDULE: 300, // 5m - keep near-future airing times fresh
   DETAIL: 86400, // 24h
@@ -263,7 +263,7 @@ async function anilistQuery<T>(
 
 // --- Normalization helpers ---
 
-export function stripHtml(html: string | null | undefined): string {
+function stripHtml(html: string | null | undefined): string {
   if (!html) return '';
   return html
     .replace(/<br\s*\/?>/gi, ' ')
@@ -282,7 +282,7 @@ export function stripHtml(html: string | null | undefined): string {
     .trim();
 }
 
-export function mapAniListStatus(status: AniListMediaStatus | string | null | undefined): AnimeStatus {
+function mapAniListStatus(status: AniListMediaStatus | string | null | undefined): AnimeStatus {
   switch (status) {
     case 'NOT_YET_RELEASED':
       return 'Not yet aired';
@@ -427,7 +427,7 @@ const MEDIA_CARD_FRAGMENT = `
   }
 `;
 
-export function normalizeAnime(raw: RawAniListMedia): Anime {
+function normalizeAnime(raw: RawAniListMedia): Anime {
   const english = raw.title?.english?.trim();
   const romaji = raw.title?.romaji?.trim();
   const native = raw.title?.native?.trim();
@@ -533,25 +533,6 @@ export async function getTrendingAnime(limit = 12): Promise<Anime[]> {
   return (data.Page?.media ?? []).map(normalizeAnime);
 }
 
-export async function getMostHypedHero(limit = 5): Promise<Anime[]> {
-  const query = `
-    query MostHypedHero($perPage: Int) {
-      Page(page: 1, perPage: $perPage) {
-        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: POPULARITY_DESC) {
-          ${MEDIA_CARD_FRAGMENT}
-        }
-      }
-    }
-  `;
-  const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(
-    'MostHypedHero',
-    query,
-    { perPage: limit },
-    ANILIST_REVALIDATE.TRENDING_SEASON,
-  );
-  return (data.Page?.media ?? []).map(normalizeAnime);
-}
-
 export async function getSeasonNowAnime(limit = 12): Promise<Anime[]> {
   const { season, year } = getCurrentAnimeSeason();
   const query = `
@@ -630,100 +611,6 @@ function mapStatusFilter(status?: string): AniListMediaStatus | undefined {
     default:
       return undefined;
   }
-}
-
-export async function searchAnime(
-  params: DiscoverParams,
-): Promise<{ data: Anime[]; pagination: AniListPageInfo }> {
-  const query = `
-    query SearchAnime(
-      $page: Int,
-      $perPage: Int,
-      $search: String,
-      $genre_in: [String],
-      $seasonYear: Int,
-      $season: MediaSeason,
-      $format_in: [MediaFormat],
-      $status: MediaStatus,
-      $averageScore_greater: Int,
-      $sort: [MediaSort]
-    ) {
-      Page(page: $page, perPage: $perPage) {
-        pageInfo {
-          total
-          currentPage
-          lastPage
-          hasNextPage
-          perPage
-        }
-        media(
-          type: ANIME,
-          isAdult: false,
-          search: $search,
-          genre_in: $genre_in,
-          seasonYear: $seasonYear,
-          season: $season,
-          format_in: $format_in,
-          status: $status,
-          averageScore_greater: $averageScore_greater,
-          sort: $sort
-        ) {
-          ${MEDIA_CARD_FRAGMENT}
-        }
-      }
-    }
-  `;
-
-  const genreList = params.genres
-    ? params.genres
-        .split(',')
-        .map((g) => g.trim())
-        .filter(Boolean)
-    : undefined;
-
-  const parsedYear = params.year ? Number.parseInt(params.year, 10) : NaN;
-  const parsedMinScore = params.min_score ? Number.parseFloat(params.min_score) : NaN;
-  const seasonUpper = params.season?.trim().toUpperCase();
-  const validSeason =
-    seasonUpper === 'WINTER' ||
-    seasonUpper === 'SPRING' ||
-    seasonUpper === 'SUMMER' ||
-    seasonUpper === 'FALL'
-      ? seasonUpper
-      : undefined;
-
-  const variables: Record<string, unknown> = {
-    page: params.page ?? 1,
-    perPage: params.limit ?? 24,
-    sort: mapSortToAniList(params.order_by, params.sort),
-  };
-
-  if (params.q?.trim()) variables.search = params.q.trim();
-  if (genreList && genreList.length > 0) variables.genre_in = genreList;
-  if (Number.isInteger(parsedYear) && parsedYear > 1900) variables.seasonYear = parsedYear;
-  if (validSeason) variables.season = validSeason;
-  const formatIn = mapFormatFilter(params.type);
-  if (formatIn) variables.format_in = formatIn;
-  const statusMapped = mapStatusFilter(params.status);
-  if (statusMapped) variables.status = statusMapped;
-  if (Number.isFinite(parsedMinScore) && parsedMinScore > 0) {
-    variables.averageScore_greater = Math.round(parsedMinScore * 10) - 1;
-  }
-
-  const data = await anilistQuery<{
-    Page: { pageInfo: AniListPageInfo; media: RawAniListMedia[] };
-  }>('SearchAnime', query, variables, ANILIST_REVALIDATE.SEARCH);
-
-  return {
-    data: (data.Page?.media ?? []).map(normalizeAnime),
-    pagination: data.Page?.pageInfo ?? {
-      total: 0,
-      currentPage: params.page ?? 1,
-      lastPage: 1,
-      hasNextPage: false,
-      perPage: params.limit ?? 24,
-    },
-  };
 }
 
 export async function searchReleasedAnime(
@@ -1238,66 +1125,6 @@ export async function getAnimeByMalIds(malIds: number[]): Promise<Anime[]> {
     out.push(...(data.Page?.media ?? []).map(normalizeAnime));
   }
   return out;
-}
-
-export async function getAnimeWatchSnapshot(id: number): Promise<{
-  anime: Anime;
-  relations: Array<{
-    id: number;
-    relationType: string;
-    title: string;
-    rawStatus: AniListMediaStatus | null;
-    type: string | null;
-  }>;
-}> {
-  const query = `
-    query AnimeWatchSnapshot($id: Int) {
-      Media(id: $id, type: ANIME) {
-        ${MEDIA_CARD_FRAGMENT}
-        relations {
-          edges {
-            relationType
-            node {
-              id
-              type
-              status
-              title {
-                english
-                romaji
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
-  const data = await anilistQuery<{ Media: RawAniListMediaDetail | null }>(
-    'AnimeWatchSnapshot',
-    query,
-    { id },
-    ANILIST_REVALIDATE.WATCH_CHECK,
-  );
-
-  if (!data.Media) {
-    throw new AniListError(`Anime ${id} not found`, {
-      operationName: 'AnimeWatchSnapshot',
-      status: 404,
-    });
-  }
-
-  return {
-    anime: normalizeAnime(data.Media),
-    relations: (data.Media.relations?.edges ?? [])
-      .filter((e) => e.node)
-      .map((e) => ({
-        id: e.node!.id,
-        relationType: e.relationType || 'OTHER',
-        title: e.node!.title?.english || e.node!.title?.romaji || 'Unknown',
-        rawStatus: e.node!.status ?? null,
-        type: e.node!.type ?? null,
-      })),
-  };
 }
 
 export async function getAnimeRecommendationsCached(id: number): Promise<AnimeRecommendation[]> {

@@ -12,7 +12,7 @@ function unwrapCdata(raw: string): string {
   return raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
 }
 
-export function decodeEntities(text: string): string {
+function decodeEntities(text: string): string {
   return text
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -39,7 +39,7 @@ export function normalizeNewsImageUrl(raw: string | undefined, baseUrl: string):
   }
 }
 
-export function stripHtmlToSummary(raw: string, maxLen = 160): string {
+function stripHtmlToSummary(raw: string, maxLen = 160): string {
   const plain = decodeEntities(unwrapCdata(raw).replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();

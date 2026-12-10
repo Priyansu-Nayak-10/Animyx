@@ -7,7 +7,7 @@ export type ScheduleDay =
   | 'saturday'
   | 'sunday';
 
-export const DAYS_META: Array<{
+const DAYS_META: Array<{
   key: ScheduleDay;
   short: string;
   label: string;
@@ -32,7 +32,7 @@ export interface RollingDayTile {
   isToday: boolean;
 }
 
-export function getDayKeyForDate(date: Date, tz: string): ScheduleDay {
+function getDayKeyForDate(date: Date, tz: string): ScheduleDay {
   try {
     const weekday = new Intl.DateTimeFormat('en-US', {
       weekday: 'long',
@@ -64,7 +64,7 @@ export function getYmdInTz(date: Date, tz: string): string {
   }
 }
 
-export function formatMonthDayUpper(date: Date, tz: string): string {
+function formatMonthDayUpper(date: Date, tz: string): string {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: tz,
