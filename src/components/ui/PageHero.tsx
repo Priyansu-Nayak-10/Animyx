@@ -4,7 +4,7 @@ import { KanjiWatermark } from './KanjiWatermark';
 
 interface PageHeroProps {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   kanji?: string;
   rightSlot?: ReactNode;
   className?: string;

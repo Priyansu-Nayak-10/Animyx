@@ -1,11 +1,12 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Compass, X } from 'lucide-react';
+import { Compass } from 'lucide-react';
 import type { AniListPageInfo, Anime } from '@/lib/anilist/types';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { DiscoverHero } from './DiscoverHero';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { Paginator } from './Paginator';
 
@@ -72,38 +73,22 @@ export function DiscoverClient({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">
-          {initialValues.q ? `Results for “${initialValues.q}”` : 'Discover'}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <p>
-            {initialValues.q
-              ? 'Showing matching released anime across all formats.'
-              : isShuffle
-                ? '18 hand-picked aired anime. Filter, search, or shuffle for a fresh set.'
-                : 'Browse and filter aired anime across seasons, genres, formats, and scores.'}
-          </p>
-          {initialValues.q && (
-            <button
-              type="button"
-              onClick={clearQuery}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:text-accent cursor-pointer"
-            >
-              <X className="h-3 w-3" aria-hidden="true" />
-              Clear search
-            </button>
-          )}
-        </div>
-      </div>
+      <div className="theme-anime space-y-[18px]">
+        <DiscoverHero
+          q={initialValues.q}
+          isShuffle={isShuffle}
+          itemCount={initialItems.length}
+          onClearQuery={clearQuery}
+        />
 
-      <FilterPanel
-        values={initialValues}
-        genres={genres}
-        onApplyFilter={handleFilterChange}
-        onReset={handleReset}
-        onShuffle={handleShuffle}
-      />
+        <FilterPanel
+          values={initialValues}
+          genres={genres}
+          onApplyFilter={handleFilterChange}
+          onReset={handleReset}
+          onShuffle={handleShuffle}
+        />
+      </div>
 
       {error ? (
         <ErrorState

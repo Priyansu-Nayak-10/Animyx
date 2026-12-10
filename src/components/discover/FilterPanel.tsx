@@ -1,6 +1,7 @@
 'use client';
 
-import { ChevronDown, Shuffle, X } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, Shuffle } from 'lucide-react';
 import { Dropdown, type DropdownOption } from '@/components/ui/Dropdown';
 import { cn } from '@/lib/utils';
 
@@ -66,6 +67,8 @@ const SORTS: DropdownOption[] = [
 ];
 
 export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle }: FilterPanelProps) {
+  const [spinDeg, setSpinDeg] = useState(0);
+
   const currentYear = new Date().getFullYear();
   const yearOptions: DropdownOption[] = [
     { value: '', label: 'All years' },
@@ -82,34 +85,29 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle 
     .map((g) => g.trim())
     .filter(Boolean);
 
-  const activeChips: Array<{ key: FilterKey; label: string; removeValue?: string }> = [];
-  for (const g of selectedGenres) {
-    activeChips.push({ key: 'genres', label: `Genre: ${g}`, removeValue: g });
-  }
-  if (values.year) activeChips.push({ key: 'year', label: `Year: ${values.year}` });
-  if (values.season) activeChips.push({ key: 'season', label: `Season: ${values.season}` });
-  if (values.type) activeChips.push({ key: 'type', label: `Format: ${values.type.toUpperCase()}` });
-  if (values.status) {
-    const lbl = STATUSES.find((s) => s.value === values.status)?.label ?? values.status;
-    activeChips.push({ key: 'status', label: `Status: ${lbl}` });
-  }
-  if (values.min_score) activeChips.push({ key: 'min_score', label: `Score: ${values.min_score}.0+` });
+  const hasActiveFilters = Boolean(
+    selectedGenres.length > 0 ||
+      values.year ||
+      values.season ||
+      values.type ||
+      values.status ||
+      values.min_score,
+  );
 
-  const pillClass = (active: boolean) =>
+  const pillClass = (active: boolean, extra?: string) =>
     cn(
-      'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors',
+      'inline-flex h-[42px] min-w-[108px] shrink-0 items-center justify-between gap-2.5 whitespace-nowrap rounded-xl border px-4 text-[0.85rem] font-medium transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4b5fd] focus-visible:ring-offset-2 focus-visible:ring-offset-[#13131c] motion-reduce:transition-none',
       active
-        ? 'border-accent/60 bg-accent-tint text-accent'
-        : 'border-border bg-card text-muted hover:text-text',
+        ? 'border-transparent text-white [background:linear-gradient(#17102b,#17102b)_padding-box,var(--ax-brand)_border-box] shadow-[0_0_16px_rgba(192,38,211,0.35)]'
+        : 'border-[var(--ax-line)] bg-[#0d0d15] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
+      extra,
     );
 
-  const singleFilters: Array<{
-    key: Exclude<FilterKey, 'genres'>;
+  const leftFilters: Array<{
+    key: Exclude<FilterKey, 'genres' | 'order_by'>;
     label: string;
     options: DropdownOption[];
     summary?: string;
-    align?: 'left' | 'right';
-    className?: string;
   }> = [
     { key: 'year', label: 'Year', options: yearOptions, summary: values.year || undefined },
     {
@@ -136,19 +134,21 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle 
       options: SCORES,
       summary: values.min_score ? `${values.min_score}.0+` : undefined,
     },
-    {
-      key: 'order_by',
-      label: 'Sort',
-      options: SORTS,
-      summary: SORTS.find((s) => s.value === (values.order_by || 'shuffle'))?.label,
-      align: 'right',
-      className: 'sm:ml-auto',
-    },
   ];
 
+  const sortSummary = SORTS.find((s) => s.value === (values.order_by || 'shuffle'))?.label ?? 'Shuffle';
+
+  const handleShuffleClick = () => {
+    setSpinDeg((d) => d + 360);
+    onShuffle?.();
+  };
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <section
+      aria-label="Filter and sort anime"
+      className="flex flex-wrap items-center gap-[10px] rounded-[16px] border border-[var(--ax-line)] bg-[var(--ax-card)] p-3"
+    >
+      <div className="flex items-center gap-[10px] md:flex-wrap max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
         <Dropdown
           multiple
           options={genreOptions}
@@ -161,24 +161,27 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle 
             <>
               <span>Genre{selectedCount > 0 ? ` (${selectedCount})` : ''}</span>
               <ChevronDown
-                className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
+                className={cn(
+                  'h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none',
+                  selectedCount > 0 ? 'text-white' : 'text-[var(--ax-accent)]',
+                  open && 'rotate-180',
+                )}
                 aria-hidden="true"
               />
             </>
           )}
         />
 
-        {singleFilters.map((f) => {
-          const isActive = f.key !== 'order_by' && Boolean(f.summary);
+        {leftFilters.map((f) => {
+          const isActive = Boolean(f.summary);
           return (
-            <div key={f.key} className={f.className}>
+            <div key={f.key} className="shrink-0">
               <Dropdown
                 options={f.options}
-                value={f.key === 'order_by' ? values.order_by || 'shuffle' : values[f.key]}
+                value={values[f.key]}
                 onChange={(val) => onApplyFilter(f.key, val)}
                 ariaLabel={`Filter by ${f.label}`}
                 searchPlaceholder={`Search ${f.label.toLowerCase()}...`}
-                align={f.align}
                 triggerClassName={pillClass(isActive)}
                 renderTrigger={({ open }) => (
                   <>
@@ -187,7 +190,11 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle 
                       {f.summary ? `: ${f.summary}` : ''}
                     </span>
                     <ChevronDown
-                      className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none',
+                        isActive ? 'text-white' : 'text-[var(--ax-accent)]',
+                        open && 'rotate-180',
+                      )}
                       aria-hidden="true"
                     />
                   </>
@@ -196,48 +203,58 @@ export function FilterPanel({ values, genres, onApplyFilter, onReset, onShuffle 
             </div>
           );
         })}
+      </div>
+
+      <div className="flex items-center gap-[10px] md:ml-auto max-md:w-full">
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="h-[42px] shrink-0 rounded-xl px-3.5 text-[0.82rem] font-medium text-[var(--ax-accent)] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4b5fd] focus-visible:ring-offset-2 focus-visible:ring-offset-[#13131c] cursor-pointer"
+          >
+            Clear filters
+          </button>
+        )}
+
+        <div className="max-md:flex-1">
+          <Dropdown
+            options={SORTS}
+            value={values.order_by || 'shuffle'}
+            onChange={(val) => onApplyFilter('order_by', val)}
+            ariaLabel="Sort"
+            searchPlaceholder="Search sort..."
+            align="right"
+            triggerClassName={pillClass(false, 'max-md:w-full')}
+            renderTrigger={({ open }) => (
+              <>
+                <span>Sort: {sortSummary}</span>
+                <ChevronDown
+                  className={cn(
+                    'h-3.5 w-3.5 shrink-0 text-[var(--ax-accent)] transition-transform duration-200 motion-reduce:transition-none',
+                    open && 'rotate-180',
+                  )}
+                  aria-hidden="true"
+                />
+              </>
+            )}
+          />
+        </div>
 
         {onShuffle && (
           <button
             type="button"
-            onClick={onShuffle}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:text-accent cursor-pointer"
+            onClick={handleShuffleClick}
+            className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[image:var(--ax-brand)] px-[18px] text-[0.85rem] font-semibold tracking-[0.04em] text-white shadow-[0_4px_18px_rgba(192,38,211,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_26px_rgba(192,38,211,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4b5fd] focus-visible:ring-offset-2 focus-visible:ring-offset-[#13131c] motion-reduce:transition-none motion-reduce:hover:translate-y-0 cursor-pointer"
           >
-            <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+            <Shuffle
+              className="h-4 w-4 transition-transform duration-500 motion-reduce:transition-none motion-reduce:transform-none"
+              style={{ transform: `rotate(${spinDeg}deg)` }}
+              aria-hidden="true"
+            />
             <span>Shuffle</span>
           </button>
         )}
       </div>
-
-      {activeChips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {activeChips.map((chip) => (
-            <button
-              key={`${chip.key}-${chip.removeValue ?? chip.label}`}
-              type="button"
-              onClick={() => {
-                if (chip.key === 'genres' && chip.removeValue) {
-                  const next = selectedGenres.filter((g) => g !== chip.removeValue);
-                  onApplyFilter('genres', next.join(','));
-                } else {
-                  onApplyFilter(chip.key, '');
-                }
-              }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 text-xs font-medium text-text hover:bg-accent/25 cursor-pointer"
-            >
-              <span>{chip.label}</span>
-              <X className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={onReset}
-            className="min-h-9 px-2 text-xs font-medium text-muted underline-offset-4 hover:text-text hover:underline cursor-pointer"
-          >
-            Clear all
-          </button>
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
