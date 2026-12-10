@@ -1,0 +1,65 @@
+import type { LibraryStatus } from '@/components/ui/StatusBadge';
+import type { NextEpisodeInfo } from '@/lib/anilist/types';
+
+export type LibraryTab = 'watching' | 'plan_to_watch' | 'completed' | 'lists';
+export type SortKey = 'updated' | 'title' | 'rating';
+
+export const STATUS_META: Record<
+  LibraryStatus,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  watching: {
+    label: 'Watching',
+    color: '#c4b5fd',
+    bg: 'rgba(124, 58, 237, 0.35)',
+    border: 'rgba(196, 181, 253, 0.45)',
+  },
+  plan_to_watch: {
+    label: 'Plan to Watch',
+    color: '#fbbf24',
+    bg: 'rgba(251, 191, 36, 0.16)',
+    border: 'rgba(251, 191, 36, 0.45)',
+  },
+  completed: {
+    label: 'Completed',
+    color: '#4ade80',
+    bg: 'rgba(74, 222, 128, 0.16)',
+    border: 'rgba(74, 222, 128, 0.45)',
+  },
+  dropped: {
+    label: 'Dropped',
+    color: '#c4b5fd',
+    bg: 'rgba(124, 58, 237, 0.25)',
+    border: 'rgba(196, 181, 253, 0.35)',
+  },
+};
+
+const POSTER_PALETTES: Array<[string, string, string]> = [
+  ['#1e1b4b', '#7c3aed', '#c026d3'],
+  ['#3b0764', '#c026d3', '#7c3aed'],
+  ['#17102b', '#7c3aed', '#c4b5fd'],
+  ['#191927', '#4c1d95', '#c026d3'],
+];
+
+export function getFallbackGradient(title: string): [string, string, string] {
+  let hash = 0;
+  for (let i = 0; i < title.length; i++) {
+    hash = (hash * 31 + title.charCodeAt(i)) | 0;
+  }
+  return POSTER_PALETTES[Math.abs(hash) % POSTER_PALETTES.length];
+}
+
+export function formatNextEpCountdown(
+  nextEpisode: NextEpisodeInfo | null | undefined,
+  nowSec: number | null,
+  isCompleted: boolean,
+): string | null {
+  if (isCompleted) return 'Finished';
+  if (!nextEpisode || nowSec === null) return null;
+  const diffSec = nextEpisode.airingAt - nowSec;
+  if (diffSec <= 0) return `EP ${nextEpisode.episode} · airing`;
+  const days = Math.floor(diffSec / 86400);
+  if (days >= 1) return `EP ${nextEpisode.episode} · in ${days}d`;
+  const hours = Math.max(1, Math.floor(diffSec / 3600));
+  return `EP ${nextEpisode.episode} · in ${hours}h`;
+}

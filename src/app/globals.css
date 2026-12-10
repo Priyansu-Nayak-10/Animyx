@@ -1,17 +1,26 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --bg: #0a0a0f;
   --nav: #0d0d13;
   --surface: #13131c;
   --card: #13131c;
+  --card-2: #191927;
+  --card-hover: #211f35;
   --elevated: #1c1c27;
   --border: #23232f;
+  --line: rgba(196, 181, 253, 0.12);
   --input-bg: #0d0d13;
   --input-border: #2a2a38;
-  --text: #f4f4f8;
-  --muted: #9a9ab0;
+  --text: #f5f3ff;
+  --muted: #7a76a0;
   --label: #8e8ea8;
+  --violet: #7c3aed;
+  --magenta: #c026d3;
+  --accent: #c4b5fd;
+  --pink: #e879f9;
+  --brand: linear-gradient(135deg, #7c3aed, #c026d3);
   --accent-from: #7c3aed;
   --accent-to: #c026d3;
   --accent-text: #c4b5fd;
@@ -32,14 +41,20 @@
   --color-nav: var(--nav);
   --color-surface: var(--surface);
   --color-card: var(--card);
+  --color-card-2: var(--card-2);
+  --color-card-hover: var(--card-hover);
   --color-elevated: var(--elevated);
   --color-border: var(--border);
+  --color-line: var(--line);
   --color-input-bg: var(--input-bg);
   --color-input-border: var(--input-border);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-label: var(--label);
+  --color-violet: var(--violet);
+  --color-magenta: var(--magenta);
   --color-accent: var(--accent-text);
+  --color-pink: var(--pink);
   --color-accent-pink: var(--accent-text-pink);
   --color-accent-from: var(--accent-from);
   --color-accent-to: var(--accent-to);
@@ -51,6 +66,9 @@
   --color-status-completed: var(--status-completed);
   --color-status-plan: var(--status-plan);
   --color-status-dropped: var(--status-dropped);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-kanji: var(--font-kanji);
 }
 
 @layer base {
@@ -58,22 +76,83 @@
   body {
     background-color: var(--bg);
     color: var(--text);
-    font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+    font-family: var(--font-body), 'Outfit', var(--font-inter), system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-heading {
-    font-family: var(--font-sora), var(--font-inter), sans-serif;
+    font-family: var(--font-sora), var(--font-body), sans-serif;
   }
 
   *:focus-visible {
-    outline: 2px solid var(--accent-text);
+    outline: 2px solid var(--violet);
     outline-offset: 2px;
   }
 }
 
 .accent-gradient {
   background: linear-gradient(90deg, var(--accent-from), var(--accent-to));
+}
+
+.cut-corner {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+}
+
+.speed-lines {
+  background: repeating-linear-gradient(
+    115deg,
+    transparent 0 22px,
+    rgba(196, 181, 253, 0.04) 22px 24px
+  );
+}
+
+.halftone {
+  background: radial-gradient(circle, rgba(192, 38, 211, 0.55) 1.3px, transparent 1.9px) 0 0 / 11px 11px;
+  -webkit-mask-image: linear-gradient(200deg, #000, transparent 70%);
+  mask-image: linear-gradient(200deg, #000, transparent 70%);
+}
+
+.title-gradient {
+  font-family: var(--font-display), Impact, 'Arial Narrow', sans-serif;
+  background: linear-gradient(90deg, #ffffff, #c4b5fd 50%, #e879f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.card-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.card-shine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.6s ease;
+  pointer-events: none;
+}
+
+.card-shine:hover::after {
+  left: 130%;
+}
+
+@keyframes pulseDot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(192, 38, 211, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 12px transparent;
+  }
+}
+
+.pulse-dot {
+  animation: pulseDot 1.4s infinite;
 }
 
 @keyframes pageFade {
@@ -123,4 +202,197 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Scoped Library / Reference Theme (.theme-anime) */
+.theme-anime {
+  --ax-bg: #0a0a0f;
+  --ax-card: #13131c;
+  --ax-card-2: #191927;
+  --ax-violet: #7c3aed;
+  --ax-magenta: #c026d3;
+  --ax-accent: #c4b5fd;
+  --ax-text: #f5f3ff;
+  --ax-muted: #7a76a0;
+  --ax-line: rgba(196, 181, 253, 0.12);
+  --ax-brand: linear-gradient(135deg, #7c3aed, #c026d3);
+  color: var(--ax-text);
+  font-family: var(--font-body), 'Outfit', system-ui, sans-serif;
+}
+
+.theme-anime .font-ax-display {
+  font-family: var(--font-display), Impact, 'Arial Narrow', sans-serif;
+}
+
+.theme-anime .font-ax-kanji {
+  font-family: var(--font-kanji), 'Hiragino Sans', 'Yu Gothic', sans-serif;
+}
+
+.ax-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--ax-line);
+  background:
+    radial-gradient(520px 230px at 12% -10%, rgba(124, 58, 237, 0.38), transparent),
+    linear-gradient(160deg, #17102b, #0f0c1c 60%, #13131c);
+}
+
+.ax-speed-lines {
+  background: repeating-linear-gradient(
+    115deg,
+    transparent 0 22px,
+    rgba(196, 181, 253, 0.04) 22px 24px
+  );
+}
+
+.ax-halftone {
+  background: radial-gradient(circle, rgba(192, 38, 211, 0.55) 1.3px, transparent 1.9px) 0 0 / 11px 11px;
+  -webkit-mask: linear-gradient(200deg, #000, transparent 70%);
+  mask: linear-gradient(200deg, #000, transparent 70%);
+}
+
+.ax-title-gradient {
+  background: linear-gradient(90deg, #ffffff, var(--ax-accent) 50%, #e879f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ax-stat-num {
+  background: linear-gradient(90deg, #ffffff, var(--ax-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ax-stat {
+  position: relative;
+  overflow: hidden;
+  background: var(--ax-card);
+  border: 1px solid var(--ax-line);
+  border-radius: 14px;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.ax-stat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(var(--ax-violet), var(--ax-magenta));
+}
+
+.ax-stat::after {
+  content: "✦";
+  position: absolute;
+  right: 12px;
+  bottom: -14px;
+  font-size: 4.6rem;
+  color: var(--ax-violet);
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+.ax-stat:hover {
+  transform: translateY(-3px);
+  border-color: rgba(192, 38, 211, 0.5);
+}
+
+@keyframes axUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ax-up {
+  animation: axUp 0.5s both;
+  animation-delay: var(--d, 0ms);
+}
+
+.ax-poster-wrap {
+  transition: transform 0.3s ease, filter 0.3s ease;
+}
+
+.ax-card:hover .ax-poster-wrap {
+  transform: translateY(-6px);
+  filter: drop-shadow(0 10px 20px rgba(192, 38, 211, 0.5));
+}
+
+.ax-cut-poster {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%);
+}
+
+.ax-cut-poster-sm {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+
+.ax-poster-shine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -70%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.7s ease;
+  pointer-events: none;
+}
+
+.ax-card:hover .ax-poster-shine::after {
+  left: 140%;
+}
+
+.ax-row {
+  position: relative;
+  overflow: hidden;
+  background: var(--ax-card-2);
+  border-radius: 14px;
+  transition: transform 0.25s ease, background-color 0.25s ease;
+}
+
+.ax-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(var(--ax-violet), var(--ax-magenta));
+}
+
+.ax-row::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.6s ease;
+  pointer-events: none;
+}
+
+.ax-row:hover {
+  transform: translateX(6px);
+  background: #211f35;
+}
+
+.ax-row:hover::after {
+  left: 130%;
+}
+
+.ax-empty {
+  border: 1px dashed rgba(196, 181, 253, 0.25);
+  border-radius: 20px;
+  background: radial-gradient(400px 160px at 50% 0, rgba(124, 58, 237, 0.18), transparent);
 }

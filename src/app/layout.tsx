@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Sora } from 'next/font/google';
+import { Bebas_Neue, Inter, Noto_Sans_JP, Outfit, Sora } from 'next/font/google';
 import './globals.css';
 import { ToastProvider } from '@/components/ui/Toast';
 import { LibraryProvider } from '@/components/providers/LibraryProvider';
@@ -14,6 +14,28 @@ const sora = Sora({
   subsets: ['latin'],
   weight: ['600', '700'],
   variable: '--font-sora',
+});
+
+const bebasNeue = Bebas_Neue({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+  variable: '--font-display',
+});
+
+const outfit = Outfit({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  display: 'swap',
+  variable: '--font-body',
+});
+
+const notoSansJp = Noto_Sans_JP({
+  subsets: ['latin'],
+  weight: '900',
+  preload: false,
+  display: 'swap',
+  variable: '--font-kanji',
 });
 
 export const metadata: Metadata = {
@@ -43,7 +65,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${sora.variable}`}>
+    <html
+      lang="en"
+      className={`${inter.variable} ${sora.variable} ${bebasNeue.variable} ${outfit.variable} ${notoSansJp.variable}`}
+    >
       <body className="min-h-screen bg-bg text-text antialiased">
         <ToastProvider>
           <LibraryProvider>

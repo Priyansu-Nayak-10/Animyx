@@ -3,9 +3,9 @@
 import { useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ListPlus, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { LibraryEmptyState } from '@/components/library/LibraryEmptyState';
 import {
   Button,
   IconButton,
@@ -60,12 +60,9 @@ export function MyListsPanel() {
       </div>
 
       {lists.length === 0 ? (
-        <EmptyState
-          icon={ListPlus}
-          title="No custom lists yet"
-          message="Create your first collection for comfort rewatches or seasonal picks."
-          actionLabel="Create a list"
-          onAction={() => setModalOpen(true)}
+        <LibraryEmptyState
+          variant="lists"
+          onCreateList={() => setModalOpen(true)}
         />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
