@@ -2,31 +2,62 @@
 
 import { X } from 'lucide-react';
 import { PageHero } from '@/components/ui/PageHero';
+import type { DiscoverPaginationMode } from '@/lib/anilist/discover';
 
 interface DiscoverHeroProps {
   q?: string;
   isShuffle?: boolean;
+  mode?: DiscoverPaginationMode;
+  currentPage?: number;
+  totalCount?: number;
   itemCount: number;
+  loading?: boolean;
   onClearQuery?: () => void;
 }
 
 export function DiscoverHero({
   q,
   isShuffle = true,
+  mode = 'shuffle',
+  currentPage = 1,
+  totalCount,
   itemCount,
+  loading = false,
   onClearQuery,
 }: DiscoverHeroProps) {
   const title = q ? `Results for “${q}”` : 'Discover';
 
-  const subtitle = q ? (
-    'Showing matching released anime across all formats.'
+  const subtitle = loading ? (
+    'Finding matching anime…'
+  ) : q ? (
+    mode === 'exact' && typeof totalCount === 'number' ? (
+      <>
+        <b className="font-semibold text-[var(--ax-accent)]">{totalCount}</b>{' '}
+        matching anime across all formats.
+      </>
+    ) : (
+      <>
+        Showing page{' '}
+        <b className="font-semibold text-[var(--ax-accent)]">{currentPage}</b> of matching anime
+        across all formats.
+      </>
+    )
   ) : isShuffle ? (
     <>
       <b className="font-semibold text-[var(--ax-accent)]">{itemCount}</b>{' '}
       hand-picked aired anime. Filter, search, or shuffle for a fresh set.
     </>
+  ) : mode === 'exact' && typeof totalCount === 'number' ? (
+    <>
+      <b className="font-semibold text-[var(--ax-accent)]">{totalCount}</b>{' '}
+      matching aired anime.
+    </>
   ) : (
-    'Browse and filter aired anime across seasons, genres, formats, and scores.'
+    <>
+      Showing page{' '}
+      <b className="font-semibold text-[var(--ax-accent)]">{currentPage}</b> of matching aired
+      anime.
+    </>
   );
 
   const rightSlot =

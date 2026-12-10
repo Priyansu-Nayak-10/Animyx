@@ -1,122 +1,419 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass } from 'lucide-react';
-import type { AniListPageInfo, Anime } from '@/lib/anilist/types';
+import type { DiscoverResult } from '@/lib/anilist/discover';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
 import { DiscoverHero } from './DiscoverHero';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { Paginator } from './Paginator';
 
 interface DiscoverClientProps {
-  initialItems: Anime[];
-  initialPagination: AniListPageInfo;
+  initialResult: DiscoverResult;
   genres: string[];
+  themes: string[];
   initialValues: DiscoverFilterValues;
   initialSeed?: string;
-  isShuffle?: boolean;
-  error?: string | null;
 }
 
 function makeSeed(): string {
   return Math.random().toString(36).slice(2, 8);
 }
 
+function computeIsShuffle(vals: DiscoverFilterValues): boolean {
+  return Boolean(
+    !vals.q.trim() &&
+      !vals.genres.trim() &&
+      !vals.tags.trim() &&
+      !vals.year.trim() &&
+      !vals.season.trim() &&
+      !vals.type.trim() &&
+      !vals.status.trim() &&
+      !vals.min_score.trim() &&
+      (!vals.order_by || vals.order_by === 'shuffle'),
+  );
+}
+
+function buildQueryParams(
+  vals: DiscoverFilterValues,
+  page: number,
+  seed?: string,
+): URLSearchParams {
+  const sp = new URLSearchParams();
+  if (vals.q.trim()) sp.set('q', vals.q.trim());
+  if (vals.genres) sp.set('genres', vals.genres);
+  if (vals.tags) sp.set('tags', vals.tags);
+  if (vals.year) sp.set('year', vals.year);
+  if (vals.season) sp.set('season', vals.season);
+  if (vals.type) sp.set('type', vals.type);
+  if (vals.status) sp.set('status', vals.status);
+  if (vals.min_score) sp.set('min_score', vals.min_score);
+
+  const isShuffle = computeIsShuffle(vals);
+  if (!isShuffle && vals.order_by && vals.order_by !== 'shuffle') {
+    sp.set('order_by', vals.order_by);
+  }
+  if (!isShuffle && page > 1) {
+    sp.set('page', String(page));
+  }
+  if (isShuffle && seed) {
+    sp.set('seed', seed);
+  }
+  return sp;
+}
+
+function parseValuesFromSearch(search: string): {
+  vals: DiscoverFilterValues;
+  page: number;
+  seed?: string;
+} {
+  const sp = new URLSearchParams(search);
+  const q = sp.get('q') ?? '';
+  const orderRaw = sp.get('order_by') ?? '';
+  const vals: DiscoverFilterValues = {
+    q,
+    genres: sp.get('genres') ?? '',
+    tags: sp.get('tags') ?? '',
+    year: sp.get('year') ?? '',
+    season: sp.get('season') ?? '',
+    type: sp.get('type') ?? '',
+    status: sp.get('status') === 'upcoming' ? '' : (sp.get('status') ?? ''),
+    min_score: sp.get('min_score') ?? '',
+    order_by: orderRaw || (q.trim() ? 'relevance' : 'shuffle'),
+  };
+  const page = Math.max(1, Number.parseInt(sp.get('page') || '1', 10) || 1);
+  const seed = sp.get('seed') ?? undefined;
+  return { vals, page, seed };
+}
+
+const MAX_CLIENT_CACHE = 60;
+
 export function DiscoverClient({
-  initialItems,
-  initialPagination,
+  initialResult,
   genres,
+  themes,
   initialValues,
-  isShuffle = true,
-  error = null,
+  initialSeed,
 }: DiscoverClientProps) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const [values, setValues] = useState<DiscoverFilterValues>(initialValues);
+  const [page, setPage] = useState<number>(initialResult.currentPage);
+  const [seed, setSeed] = useState<string | undefined>(initialSeed);
+  const [result, setResult] = useState<DiscoverResult>(initialResult);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [errorState, setErrorState] = useState<{
+    message: string;
+    isRateLimit?: boolean;
+  } | null>(null);
+
+  const cacheRef = useRef<Map<string, DiscoverResult>>(new Map());
+  const debounceRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const setCache = useCallback((key: string, data: DiscoverResult) => {
+    const cache = cacheRef.current;
+    if (cache.has(key)) cache.delete(key);
+    while (cache.size >= MAX_CLIENT_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+    cache.set(key, data);
+  }, []);
+
+  // Seed client cache with initial SSR result and sync on external navigation (e.g. top bar search)
+  const initialKey = buildQueryParams(
+    initialValues,
+    initialResult.currentPage,
+    initialSeed,
+  ).toString();
+  const prevInitialKeyRef = useRef<string>(initialKey);
+
+  useEffect(() => {
+    setCache(initialKey, initialResult);
+    if (prevInitialKeyRef.current !== initialKey) {
+      prevInitialKeyRef.current = initialKey;
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      abortRef.current?.abort();
+      setValues(initialValues);
+      setPage(initialResult.currentPage);
+      setSeed(initialSeed);
+      setResult(initialResult);
+      setLoading(false);
+      setErrorState(null);
+    }
+  }, [initialKey, initialResult, initialValues, initialSeed, setCache]);
+
+  const runFetch = useCallback(
+    (
+      nextVals: DiscoverFilterValues,
+      nextPage: number,
+      nextSeed: string | undefined,
+      opts: { debounceMs?: number; historyMode?: 'push' | 'replace' | 'none' } = {},
+    ) => {
+      const { debounceMs = 300, historyMode = 'push' } = opts;
+
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+      abortRef.current?.abort();
+
+      setValues(nextVals);
+      setPage(nextPage);
+      setSeed(nextSeed);
+      setErrorState(null);
+
+      const sp = buildQueryParams(nextVals, nextPage, nextSeed);
+      const qs = sp.toString();
+      const pageUrl = qs ? `/discover?${qs}` : '/discover';
+
+      if (historyMode === 'push') {
+        window.history.pushState(null, '', pageUrl);
+      } else if (historyMode === 'replace') {
+        window.history.replaceState(null, '', pageUrl);
+      }
+
+      const cached = cacheRef.current.get(qs);
+      if (cached) {
+        setResult(cached);
+        setPage(cached.currentPage);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+
+      const execute = async () => {
+        const controller = new AbortController();
+        abortRef.current = controller;
+        try {
+          const res = await fetch(`/api/discover${qs ? `?${qs}` : ''}`, {
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            const body = (await res.json().catch(() => ({}))) as {
+              error?: string;
+              code?: string;
+            };
+            if (controller.signal.aborted) return;
+            setErrorState({
+              message:
+                body.error ||
+                (res.status === 429
+                  ? 'AniList rate limit reached (30 req/min). Please wait a moment and try again.'
+                  : "Can't reach the anime service right now. Please try again."),
+              isRateLimit: res.status === 429 || body.code === 'RATE_LIMITED',
+            });
+            setLoading(false);
+            return;
+          }
+
+          const data = (await res.json()) as DiscoverResult;
+          if (controller.signal.aborted) return;
+
+          setCache(qs, data);
+          if (data.currentPage !== nextPage) {
+            const correctedQs = buildQueryParams(
+              nextVals,
+              data.currentPage,
+              nextSeed,
+            ).toString();
+            setCache(correctedQs, data);
+            window.history.replaceState(
+              null,
+              '',
+              correctedQs ? `/discover?${correctedQs}` : '/discover',
+            );
+          }
+          setResult(data);
+          setPage(data.currentPage);
+          setLoading(false);
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (controller.signal.aborted) return;
+          setErrorState({
+            message: "Can't reach the anime service right now. Please try again.",
+          });
+          setLoading(false);
+        }
+      };
+
+      if (debounceMs > 0) {
+        debounceRef.current = window.setTimeout(() => {
+          void execute();
+        }, debounceMs);
+      } else {
+        void execute();
+      }
+    },
+    [setCache],
+  );
+
+  // Handle browser Back / Forward
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseValuesFromSearch(window.location.search);
+      runFetch(parsed.vals, parsed.page, parsed.seed, {
+        debounceMs: 0,
+        historyMode: 'none',
+      });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      abortRef.current?.abort();
+    };
+  }, [runFetch]);
+
+  const isShuffle = computeIsShuffle(values);
+
+  const normalizeOrderForNext = (nextVals: DiscoverFilterValues): DiscoverFilterValues => {
+    const nextIsShuffle = computeIsShuffle(nextVals);
+    if (nextIsShuffle) {
+      return { ...nextVals, order_by: 'shuffle' };
+    }
+    if (!nextVals.order_by || nextVals.order_by === 'shuffle') {
+      return { ...nextVals, order_by: nextVals.q.trim() ? 'relevance' : 'popularity' };
+    }
+    return nextVals;
+  };
 
   const handleFilterChange = (key: keyof DiscoverFilterValues, value: string) => {
-    const next = new URLSearchParams(searchParams.toString());
-    if (value) next.set(key, value);
-    else next.delete(key);
+    const updated = normalizeOrderForNext({ ...values, [key]: value });
+    const nextSeed = computeIsShuffle(updated) ? (seed || makeSeed()) : undefined;
+    runFetch(updated, 1, nextSeed, { debounceMs: 300 });
+  };
 
-    if (key === 'order_by' && value && value !== 'shuffle') {
-      next.delete('seed');
-    } else if (key === 'order_by' && value === 'shuffle') {
-      next.set('seed', makeSeed());
-    }
-    next.set('page', '1');
-    router.push(`/discover?${next.toString()}`, { scroll: false });
+  const handleApplyGenresAndThemes = (nextGenres: string, nextTags: string) => {
+    const updated = normalizeOrderForNext({
+      ...values,
+      genres: nextGenres,
+      tags: nextTags,
+    });
+    const nextSeed = computeIsShuffle(updated) ? (seed || makeSeed()) : undefined;
+    runFetch(updated, 1, nextSeed, { debounceMs: 300 });
   };
 
   const handleReset = () => {
-    router.push('/discover', { scroll: false });
+    const cleared: DiscoverFilterValues = {
+      q: values.q,
+      genres: '',
+      tags: '',
+      year: '',
+      season: '',
+      type: '',
+      status: '',
+      min_score: '',
+      order_by: values.q.trim() ? 'relevance' : 'shuffle',
+    };
+    const nextSeed = computeIsShuffle(cleared) ? (seed || makeSeed()) : undefined;
+    runFetch(cleared, 1, nextSeed, { debounceMs: 0 });
   };
 
   const handleShuffle = () => {
-    router.push(`/discover?seed=${makeSeed()}`, { scroll: false });
+    const freshSeed = makeSeed();
+    const nextVals: DiscoverFilterValues = {
+      q: '',
+      genres: '',
+      tags: '',
+      year: '',
+      season: '',
+      type: '',
+      status: '',
+      min_score: '',
+      order_by: 'shuffle',
+    };
+    runFetch(nextVals, 1, freshSeed, { debounceMs: 0 });
   };
 
   const handlePageChange = (nextPage: number) => {
-    const next = new URLSearchParams(searchParams.toString());
-    next.set('page', String(nextPage));
-    router.push(`/discover?${next.toString()}`);
+    runFetch(values, nextPage, seed, { debounceMs: 0 });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const clearQuery = () => {
-    const next = new URLSearchParams(searchParams.toString());
-    next.delete('q');
-    next.set('page', '1');
-    const qs = next.toString();
-    router.push(qs ? `/discover?${qs}` : '/discover', { scroll: false });
+    const updated = normalizeOrderForNext({ ...values, q: '' });
+    if (updated.order_by === 'relevance') {
+      updated.order_by = computeIsShuffle(updated) ? 'shuffle' : 'popularity';
+    }
+    const nextSeed = computeIsShuffle(updated) ? (seed || makeSeed()) : undefined;
+    runFetch(updated, 1, nextSeed, { debounceMs: 0 });
   };
 
   return (
     <div className="space-y-6">
       <div className="theme-anime space-y-[18px]">
         <DiscoverHero
-          q={initialValues.q}
+          q={values.q}
           isShuffle={isShuffle}
-          itemCount={initialItems.length}
+          mode={result.mode}
+          currentPage={result.currentPage}
+          totalCount={result.totalCount}
+          itemCount={result.items.length}
+          loading={loading}
           onClearQuery={clearQuery}
         />
 
         <FilterPanel
-          values={initialValues}
+          values={values}
           genres={genres}
+          themes={themes}
+          isShuffle={isShuffle}
           onApplyFilter={handleFilterChange}
+          onApplyGenresAndThemes={handleApplyGenresAndThemes}
           onReset={handleReset}
           onShuffle={handleShuffle}
         />
       </div>
 
-      {error ? (
+      {loading ? (
+        <div
+          aria-busy="true"
+          aria-label="Loading anime results"
+          className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-6"
+        >
+          {Array.from({ length: 18 }).map((_, idx) => (
+            <AnimeCardSkeleton key={idx} />
+          ))}
+        </div>
+      ) : errorState ? (
         <ErrorState
-          title="Can't reach the anime service right now"
-          message={error}
-          onRetry={() => router.refresh()}
+          title={
+            errorState.isRateLimit
+              ? 'Too many requests'
+              : "Can't reach the anime service right now"
+          }
+          message={errorState.message}
+          onRetry={() =>
+            runFetch(values, page, seed, { debounceMs: 0, historyMode: 'none' })
+          }
         />
-      ) : initialItems.length === 0 ? (
+      ) : result.items.length === 0 ? (
         <EmptyState
           icon={Compass}
-          title="No anime matched"
-          message="Try adjusting your filters or shuffling again."
-          actionLabel="Reset filters"
+          title="No matches"
+          message="Try adjusting your filters or clearing them to see more anime."
+          actionLabel="Clear filters"
           onAction={handleReset}
         />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-6">
-            {initialItems.map((anime, idx) => (
+            {result.items.map((anime, idx) => (
               <AnimeCard key={`${anime.id}-${idx}`} anime={anime} index={idx} compact />
             ))}
           </div>
 
-          {!isShuffle && (
+          {!isShuffle && result.mode !== 'shuffle' && (
             <Paginator
-              currentPage={initialPagination.currentPage}
-              lastPage={initialPagination.lastPage}
-              hasNextPage={initialPagination.hasNextPage}
+              mode={result.mode}
+              currentPage={result.currentPage}
+              totalPages={result.totalPages}
+              hasNextPage={result.hasNextPage}
               onPageChange={handlePageChange}
             />
           )}

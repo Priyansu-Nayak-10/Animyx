@@ -4,8 +4,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface PaginatorProps {
+  mode: 'exact' | 'unknown';
   currentPage: number;
-  lastPage: number;
+  totalPages?: number;
   hasNextPage: boolean;
   onPageChange: (page: number) => void;
 }
@@ -25,14 +26,19 @@ function getPageNumbers(current: number, last: number): Array<number | 'ellipsis
 }
 
 export function Paginator({
+  mode,
   currentPage,
-  lastPage,
+  totalPages = 1,
   hasNextPage,
   onPageChange,
 }: PaginatorProps) {
-  if (lastPage <= 1 && currentPage <= 1 && !hasNextPage) return null;
-  const effectiveLast = Math.max(lastPage, currentPage);
-  const items = getPageNumbers(currentPage, effectiveLast);
+  if (mode === 'exact') {
+    if (totalPages <= 1 && currentPage <= 1) return null;
+  } else {
+    if (currentPage <= 1 && !hasNextPage) return null;
+  }
+
+  const items = mode === 'exact' ? getPageNumbers(currentPage, Math.max(1, totalPages)) : [];
 
   return (
     <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-1.5 pt-2">
@@ -47,32 +53,41 @@ export function Paginator({
         <span>Prev</span>
       </button>
 
-      {items.map((item, idx) =>
-        item === 'ellipsis' ? (
-          <span key={`e-${idx}`} className="px-2 text-xs text-muted">
-            …
-          </span>
-        ) : (
-          <button
-            key={item}
-            type="button"
-            aria-current={item === currentPage ? 'page' : undefined}
-            onClick={() => onPageChange(item)}
-            className={cn(
-              'flex min-h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-xs font-semibold tabular-nums transition-colors cursor-pointer',
-              item === currentPage
-                ? 'accent-gradient border-transparent text-white shadow-sm'
-                : 'border-border bg-card text-muted hover:border-accent/50 hover:text-text',
-            )}
-          >
-            {item}
-          </button>
-        ),
+      {mode === 'exact' ? (
+        items.map((item, idx) =>
+          item === 'ellipsis' ? (
+            <span key={`e-${idx}`} className="px-2 text-xs text-muted">
+              …
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              aria-current={item === currentPage ? 'page' : undefined}
+              onClick={() => onPageChange(item)}
+              className={cn(
+                'flex min-h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-xs font-semibold tabular-nums transition-colors cursor-pointer',
+                item === currentPage
+                  ? 'accent-gradient border-transparent text-white shadow-sm'
+                  : 'border-border bg-card text-muted hover:border-accent/50 hover:text-text',
+              )}
+            >
+              {item}
+            </button>
+          ),
+        )
+      ) : (
+        <span
+          aria-current="page"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-4 text-xs font-semibold text-text tabular-nums"
+        >
+          Page {currentPage}
+        </span>
       )}
 
       <button
         type="button"
-        disabled={!hasNextPage && currentPage >= effectiveLast}
+        disabled={mode === 'exact' ? currentPage >= totalPages : !hasNextPage}
         onClick={() => onPageChange(currentPage + 1)}
         aria-label="Next page"
         className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-card px-3 text-xs font-medium text-text transition-colors hover:border-accent/50 disabled:opacity-40 cursor-pointer"

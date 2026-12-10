@@ -8,9 +8,14 @@ import { AnimeCard } from '@/components/anime/AnimeCard';
 interface HorizontalAnimeRowProps {
   items: Anime[];
   showRank?: boolean;
+  rankStart?: number;
 }
 
-export function HorizontalAnimeRow({ items, showRank = false }: HorizontalAnimeRowProps) {
+export function HorizontalAnimeRow({
+  items,
+  showRank = false,
+  rankStart = 1,
+}: HorizontalAnimeRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   const scrollByAmount = (dir: -1 | 1) => {
@@ -80,7 +85,7 @@ export function HorizontalAnimeRow({ items, showRank = false }: HorizontalAnimeR
             <AnimeCard
               anime={anime}
               index={idx}
-              rankBadge={showRank ? idx + 1 : undefined}
+              rankBadge={showRank ? rankStart + idx : undefined}
             />
           </div>
         ))}

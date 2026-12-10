@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 export interface DropdownOption {
   value: string;
   label: string;
+  group?: string;
   icon?: ReactNode;
   disabled?: boolean;
 }
@@ -344,34 +345,49 @@ export function Dropdown(props: DropdownProps) {
           filteredOptions.map((opt, idx) => {
             const selected = isSelected(opt.value);
             const highlighted = idx === activeIndex;
+            const prevGroup = idx > 0 ? filteredOptions[idx - 1]?.group : undefined;
+            const showGroupHeader = Boolean(opt.group && opt.group !== prevGroup);
+
             return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                disabled={opt.disabled}
-                onMouseEnter={() => setActiveIndex(idx)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleSelect(opt);
-                }}
-                className={cn(
-                  'flex min-h-9 w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs transition-colors cursor-pointer disabled:opacity-40',
-                  selected
-                    ? 'bg-accent-tint font-semibold text-accent'
-                    : highlighted
-                      ? 'bg-white/[0.07] text-text'
-                      : 'text-text hover:bg-white/[0.05]',
+              <div key={opt.value}>
+                {showGroupHeader && (
+                  <div
+                    role="presentation"
+                    className={cn(
+                      'px-3 pb-1 text-[10px] font-semibold tracking-wider text-muted uppercase',
+                      idx > 0 ? 'mt-1.5 border-t border-border/60 pt-2' : 'pt-1',
+                    )}
+                  >
+                    {opt.group}
+                  </div>
                 )}
-              >
-                <span className="flex items-center gap-2 truncate">
-                  {opt.icon}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />}
-              </button>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  disabled={opt.disabled}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleSelect(opt);
+                  }}
+                  className={cn(
+                    'flex min-h-9 w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs transition-colors cursor-pointer disabled:opacity-40',
+                    selected
+                      ? 'bg-accent-tint font-semibold text-accent'
+                      : highlighted
+                        ? 'bg-white/[0.07] text-text'
+                        : 'text-text hover:bg-white/[0.05]',
+                  )}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    {opt.icon}
+                    <span className="truncate">{opt.label}</span>
+                  </span>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />}
+                </button>
+              </div>
             );
           })
         )}

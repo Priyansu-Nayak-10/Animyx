@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { AnimyxWordmark } from '@/components/brand/AnimyxWordmark';
+import { TopBarClock, TopBarUpNext } from '@/components/layout/TopBarWidgets';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SearchBar } from '@/components/discover/SearchBar';
 import { safeNext } from '@/lib/auth/safeNext';
@@ -248,17 +249,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
 
             {/* Left: ANIMYX Brush Wordmark */}
-            <div className="relative z-10 flex w-[170px] shrink-0 items-center">
+            <div className="relative z-10 flex shrink-0 items-center">
               <AnimyxWordmark height={37} />
             </div>
 
-            {/* Flexible Decorative Line */}
-            <div aria-hidden="true" className="relative z-10 hidden h-px min-w-4 flex-1 bg-[#26223a] lg:block" />
+            {/* Up Next Pill (right after ANIMYX wordmark) */}
+            <TopBarUpNext />
+
+            {/* Spacer */}
+            <div aria-hidden="true" className="hidden min-w-0 flex-1 lg:block" />
 
             {/* Search Field (shrinks first at 768/1024) */}
-            <div className="relative z-10 flex min-w-0 flex-1 justify-end lg:flex-initial lg:w-[340px]">
-              <SearchBar enableGlobalShortcut />
+            <div className="relative z-10 flex min-w-0 flex-1 justify-end lg:flex-initial lg:w-[320px]">
+              <SearchBar placeholder="Search anime..." enableGlobalShortcut />
             </div>
+
+            {/* Live IST · JST Clock */}
+            <TopBarClock />
 
             {/* Far Right: Profile Avatar + XP Ring OR Sign in Ghost Button */}
             <div className="relative z-10 flex shrink-0 items-center">

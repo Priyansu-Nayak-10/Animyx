@@ -533,8 +533,28 @@ export async function getTrendingAnime(limit = 12): Promise<Anime[]> {
   return (data.Page?.media ?? []).map(normalizeAnime);
 }
 
-export async function getSeasonNowAnime(limit = 12): Promise<Anime[]> {
-  const { season, year } = getCurrentAnimeSeason();
+export function getNextAnimeSeason(date = new Date()): {
+  season: AniListSeason;
+  year: number;
+} {
+  const { season, year } = getCurrentAnimeSeason(date);
+  switch (season) {
+    case 'WINTER':
+      return { season: 'SPRING', year };
+    case 'SPRING':
+      return { season: 'SUMMER', year };
+    case 'SUMMER':
+      return { season: 'FALL', year };
+    case 'FALL':
+      return { season: 'WINTER', year: year + 1 };
+  }
+}
+
+export async function getSeasonAnime(
+  season: AniListSeason,
+  year: number,
+  limit = 12,
+): Promise<Anime[]> {
   const query = `
     query SeasonNowAnime($perPage: Int, $season: MediaSeason, $seasonYear: Int) {
       Page(page: 1, perPage: $perPage) {
@@ -553,9 +573,15 @@ export async function getSeasonNowAnime(limit = 12): Promise<Anime[]> {
   return (data.Page?.media ?? []).map(normalizeAnime);
 }
 
+export async function getSeasonNowAnime(limit = 12): Promise<Anime[]> {
+  const { season, year } = getCurrentAnimeSeason();
+  return getSeasonAnime(season, year, limit);
+}
+
 export interface DiscoverParams {
   q?: string;
   genres?: string;
+  tags?: string;
   year?: string;
   season?: string;
   type?: string;
@@ -567,9 +593,11 @@ export interface DiscoverParams {
   limit?: number;
 }
 
-function mapSortToAniList(orderBy?: string, sort?: string): string[] {
+function mapSortToAniList(orderBy?: string, sort?: string, hasQuery = false): string[] {
   const isAsc = sort === 'asc';
   switch (orderBy) {
+    case 'relevance':
+      return ['SEARCH_MATCH', 'POPULARITY_DESC'];
     case 'score':
       return [isAsc ? 'SCORE' : 'SCORE_DESC'];
     case 'popularity':
@@ -584,7 +612,7 @@ function mapSortToAniList(orderBy?: string, sort?: string): string[] {
     case 'favorites':
       return ['FAVOURITES_DESC'];
     default:
-      return ['POPULARITY_DESC'];
+      return hasQuery ? ['SEARCH_MATCH', 'POPULARITY_DESC'] : ['POPULARITY_DESC'];
   }
 }
 
@@ -622,6 +650,7 @@ export async function searchReleasedAnime(
       $perPage: Int,
       $search: String,
       $genre_in: [String],
+      $tag_in: [String],
       $seasonYear: Int,
       $season: MediaSeason,
       $format_in: [MediaFormat],
@@ -631,9 +660,7 @@ export async function searchReleasedAnime(
     ) {
       Page(page: $page, perPage: $perPage) {
         pageInfo {
-          total
           currentPage
-          lastPage
           hasNextPage
           perPage
         }
@@ -643,6 +670,7 @@ export async function searchReleasedAnime(
           status_not: NOT_YET_RELEASED,
           search: $search,
           genre_in: $genre_in,
+          tag_in: $tag_in,
           seasonYear: $seasonYear,
           season: $season,
           format_in: $format_in,
@@ -663,6 +691,13 @@ export async function searchReleasedAnime(
         .filter(Boolean)
     : undefined;
 
+  const tagList = params.tags
+    ? params.tags
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : undefined;
+
   const parsedYear = params.year ? Number.parseInt(params.year, 10) : NaN;
   const parsedMinScore = params.min_score ? Number.parseFloat(params.min_score) : NaN;
   const seasonUpper = params.season?.trim().toUpperCase();
@@ -674,10 +709,13 @@ export async function searchReleasedAnime(
       ? seasonUpper
       : undefined;
 
+  const hasQuery = Boolean(params.q?.trim());
   const sort =
     params.order_by && params.order_by !== 'shuffle'
-      ? mapSortToAniList(params.order_by, params.sort)
-      : ['SEARCH_MATCH', 'POPULARITY_DESC'];
+      ? mapSortToAniList(params.order_by, params.sort, hasQuery)
+      : hasQuery
+        ? ['SEARCH_MATCH', 'POPULARITY_DESC']
+        : ['POPULARITY_DESC'];
 
   const variables: Record<string, unknown> = {
     page: params.page ?? 1,
@@ -687,6 +725,7 @@ export async function searchReleasedAnime(
 
   if (params.q?.trim()) variables.search = params.q.trim();
   if (genreList && genreList.length > 0) variables.genre_in = genreList;
+  if (tagList && tagList.length > 0) variables.tag_in = tagList;
   if (Number.isInteger(parsedYear) && parsedYear > 1900) variables.seasonYear = parsedYear;
   if (validSeason) variables.season = validSeason;
   const formatIn = mapFormatFilter(params.type);
@@ -698,17 +737,18 @@ export async function searchReleasedAnime(
   }
 
   const data = await anilistQuery<{
-    Page: { pageInfo: AniListPageInfo; media: RawAniListMedia[] };
-  }>('SearchReleasedAnime', query, variables, ANILIST_REVALIDATE.TRENDING_SEASON);
+    Page: { pageInfo: Partial<AniListPageInfo>; media: RawAniListMedia[] };
+  }>('SearchReleasedAnime', query, variables, ANILIST_REVALIDATE.SEARCH);
 
+  const pageInfo = data.Page?.pageInfo;
   return {
     data: (data.Page?.media ?? []).map(normalizeAnime),
-    pagination: data.Page?.pageInfo ?? {
+    pagination: {
       total: 0,
-      currentPage: params.page ?? 1,
+      currentPage: pageInfo?.currentPage ?? (params.page ?? 1),
       lastPage: 1,
-      hasNextPage: false,
-      perPage: params.limit ?? 20,
+      hasNextPage: Boolean(pageInfo?.hasNextPage),
+      perPage: pageInfo?.perPage ?? (params.limit ?? 20),
     },
   };
 }
@@ -846,19 +886,53 @@ export async function getUpcomingAnime(limit = 18): Promise<Anime[]> {
   return items;
 }
 
-export async function getAnimeGenres(): Promise<string[]> {
+export const DISCOVER_THEMES = [
+  'Isekai',
+  'School',
+  'Shounen',
+  'Seinen',
+  'Shoujo',
+  'Josei',
+  'Reincarnation',
+  'Time Manipulation',
+  'Historical',
+  'Military',
+  'Martial Arts',
+  'Super Power',
+  'Vampire',
+  'Iyashikei',
+] as const;
+
+export async function getAnimeGenresAndThemes(): Promise<{
+  genres: string[];
+  themes: string[];
+}> {
   const query = `
-    query GenreCollection {
+    query GenresAndThemes {
       GenreCollection
+      MediaTagCollection {
+        name
+        isAdult
+      }
     }
   `;
-  const data = await anilistQuery<{ GenreCollection: string[] }>(
-    'GenreCollection',
-    query,
-    {},
-    ANILIST_REVALIDATE.GENRES,
+  const data = await anilistQuery<{
+    GenreCollection: string[];
+    MediaTagCollection: Array<{ name: string; isAdult: boolean }>;
+  }>('GenresAndThemes', query, {}, ANILIST_REVALIDATE.GENRES);
+
+  const genres = (data.GenreCollection ?? []).filter((g) => g && g !== 'Hentai');
+  const validTags = new Set(
+    (data.MediaTagCollection ?? []).filter((t) => t.name && !t.isAdult).map((t) => t.name),
   );
-  return (data.GenreCollection ?? []).filter((g) => g && g !== 'Hentai');
+  const themes = DISCOVER_THEMES.filter((t) => validTags.has(t));
+
+  return { genres, themes };
+}
+
+export async function getAnimeGenres(): Promise<string[]> {
+  const { genres } = await getAnimeGenresAndThemes();
+  return genres;
 }
 
 export async function getAnimeDetail(id: number): Promise<AnimeDetail> {

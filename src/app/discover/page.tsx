@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { getAnimeGenres, getShufflePoolAnime } from '@/lib/anilist/client';
-import { searchReleasedAnimeWithCorrection } from '@/lib/anilist/searchTypo';
+import { getAnimeGenresAndThemes } from '@/lib/anilist/client';
+import { discoverAnime, isDefaultShuffleView } from '@/lib/anilist/discover';
 import { DiscoverClient } from '@/components/discover/DiscoverClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -35,42 +35,27 @@ async function DiscoverSection({
   const initialValues = {
     q,
     genres: readParam(sp.genres),
+    tags: readParam(sp.tags),
     year: readParam(sp.year),
     season: readParam(sp.season),
     type: readParam(sp.type),
     status: readParam(sp.status) === 'upcoming' ? '' : readParam(sp.status),
     min_score: readParam(sp.min_score),
-    order_by: orderByRaw || 'shuffle',
+    order_by: orderByRaw || (q.trim() ? 'relevance' : 'shuffle'),
   };
 
-  const hasFilters = Boolean(
-    initialValues.genres ||
-      initialValues.year ||
-      initialValues.season ||
-      initialValues.type ||
-      initialValues.status ||
-      initialValues.min_score ||
-      (orderByRaw && orderByRaw !== 'shuffle'),
-  );
-  const isShuffle = !q && !hasFilters;
+  const isShuffle = isDefaultShuffleView(initialValues);
 
-  const [searchRes, genresRes] = await Promise.allSettled([
-    isShuffle
-      ? getShufflePoolAnime({}, seed, 1, 18)
-      : searchReleasedAnimeWithCorrection(
-          {
-            ...initialValues,
-            order_by: initialValues.order_by === 'shuffle' ? undefined : initialValues.order_by,
-            sort: initialValues.order_by === 'title' ? 'asc' : 'desc',
-            page,
-            limit: 18,
-          },
-          true,
-        ),
-    getAnimeGenres(),
+  const [discoverRes, metaRes] = await Promise.allSettled([
+    discoverAnime({
+      ...initialValues,
+      page,
+      seed,
+    }),
+    getAnimeGenresAndThemes(),
   ]);
 
-  if (searchRes.status === 'rejected') {
+  if (discoverRes.status === 'rejected') {
     return (
       <SectionError
         title="Discover"
@@ -79,17 +64,16 @@ async function DiscoverSection({
     );
   }
 
-  const initialData = searchRes.value;
-  const genres = genresRes.status === 'fulfilled' ? genresRes.value : [];
+  const meta =
+    metaRes.status === 'fulfilled' ? metaRes.value : { genres: [], themes: [] };
 
   return (
     <DiscoverClient
-      initialItems={initialData.data}
-      initialPagination={initialData.pagination}
-      genres={genres}
+      initialResult={discoverRes.value}
+      genres={meta.genres}
+      themes={meta.themes}
       initialValues={initialValues}
       initialSeed={isShuffle ? seed : undefined}
-      isShuffle={isShuffle}
     />
   );
 }

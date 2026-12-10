@@ -1,42 +1,57 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import type { AiringScheduleEntry } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
-import { cn, getAnimeTitle } from '@/lib/utils';
+import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 import { SectionHeader } from './SectionHeader';
 
 const WEEKDAYS = [
-  { key: 'monday', label: 'Mon' },
-  { key: 'tuesday', label: 'Tue' },
-  { key: 'wednesday', label: 'Wed' },
-  { key: 'thursday', label: 'Thu' },
-  { key: 'friday', label: 'Fri' },
-  { key: 'saturday', label: 'Sat' },
-  { key: 'sunday', label: 'Sun' },
+  { key: 'monday', short: 'Mon' },
+  { key: 'tuesday', short: 'Tue' },
+  { key: 'wednesday', short: 'Wed' },
+  { key: 'thursday', short: 'Thu' },
+  { key: 'friday', short: 'Fri' },
+  { key: 'saturday', short: 'Sat' },
+  { key: 'sunday', short: 'Sun' },
 ] as const;
 
 type WeekdayKey = (typeof WEEKDAYS)[number]['key'];
 
-function getWeekdayKey(date: Date, tz: string): WeekdayKey {
+function getDatePartsInTz(date: Date, tz: string): {
+  weekday: WeekdayKey;
+  dayNum: number;
+  isoDate: string;
+} {
   try {
-    const name = new Intl.DateTimeFormat('en-US', {
-      weekday: 'long',
+    const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: tz,
-    })
-      .format(date)
-      .toLowerCase();
-    const found = WEEKDAYS.find((d) => d.key === name);
-    return found ? found.key : 'monday';
+      weekday: 'long',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const map = new Map(parts.map((p) => [p.type, p.value]));
+    const wdName = (map.get('weekday') ?? 'Monday').toLowerCase();
+    const weekday =
+      WEEKDAYS.find((d) => d.key === wdName)?.key ?? 'monday';
+    const dayNum = Number(map.get('day') ?? date.getDate());
+    const isoDate = `${map.get('year') ?? date.getFullYear()}-${map.get('month') ?? '01'}-${map.get('day') ?? '01'}`;
+    return { weekday, dayNum, isoDate };
   } catch {
-    return 'monday';
+    return {
+      weekday: 'monday',
+      dayNum: date.getDate(),
+      isoDate: date.toISOString().slice(0, 10),
+    };
   }
 }
 
 function formatTime24(unixSec: number, tz: string): string {
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat('en-GB', {
       timeZone: tz,
       hour: '2-digit',
       minute: '2-digit',
@@ -47,8 +62,44 @@ function formatTime24(unixSec: number, tz: string): string {
   }
 }
 
+function formatTimezoneSummary(tz: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      timeZoneName: 'shortOffset',
+    }).formatToParts(new Date());
+    const offset = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'UTC';
+    const shortName =
+      tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta'
+        ? 'IST'
+        : new Intl.DateTimeFormat('en-US', {
+            timeZone: tz,
+            timeZoneName: 'short',
+          })
+            .formatToParts(new Date())
+            .find((p) => p.type === 'timeZoneName')?.value ?? tz;
+    return `${shortName} (${offset.replace('GMT', 'UTC')})`;
+  } catch {
+    return tz;
+  }
+}
+
+function formatCountdown(diffSec: number): string {
+  if (diffSec <= 60) return 'in <1m';
+  const totalMins = Math.floor(diffSec / 60);
+  const days = Math.floor(totalMins / (60 * 24));
+  const hours = Math.floor((totalMins % (60 * 24)) / 60);
+  const mins = totalMins % 60;
+  if (days > 0) return hours > 0 ? `in ${days}d ${hours}h` : `in ${days}d`;
+  if (hours > 0) return mins > 0 ? `in ${hours}h ${mins}m` : `in ${hours}h`;
+  return `in ${mins}m`;
+}
+
 export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }) {
   const { user, entries, profileTimezone } = useLibrary();
+  const [scope, setScope] = useState<'all' | 'mine'>('all');
+  const [selectedDay, setSelectedDay] = useState<WeekdayKey | null>(null);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   const userTz = useMemo(() => {
     if (profileTimezone) return profileTimezone;
@@ -59,10 +110,52 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
     }
   }, [profileTimezone]);
 
-  const todayKey = useMemo(() => getWeekdayKey(new Date(), userTz), [userTz]);
+  useEffect(() => {
+    const update = () => setNowMs(Date.now());
+    const init = window.setTimeout(update, 0);
+    const timer = window.setInterval(update, 30_000);
+    return () => {
+      window.clearTimeout(init);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const todayInfo = useMemo(() => {
+    if (nowMs === null) return null;
+    return getDatePartsInTz(new Date(nowMs), userTz);
+  }, [nowMs, userTz]);
+
+  const weekDays = useMemo(() => {
+    if (!todayInfo || nowMs === null) {
+      return WEEKDAYS.map((d) => ({
+        key: d.key,
+        short: d.short,
+        dayNum: null as number | null,
+        isToday: false,
+      }));
+    }
+    const todayIdx = WEEKDAYS.findIndex((d) => d.key === todayInfo.weekday);
+    return WEEKDAYS.map((d, idx) => {
+      const offsetDays = idx - todayIdx;
+      const targetDate = new Date(nowMs + offsetDays * 86_400_000);
+      const parts = getDatePartsInTz(targetDate, userTz);
+      return {
+        key: d.key,
+        short: d.short,
+        dayNum: parts.dayNum,
+        isToday: idx === todayIdx,
+      };
+    });
+  }, [nowMs, todayInfo, userTz]);
+
+  const activeDay: WeekdayKey =
+    selectedDay ?? todayInfo?.weekday ?? 'monday';
 
   const byDay = useMemo(() => {
-    const grouped: Record<WeekdayKey, Array<{ entry: AiringScheduleEntry; time: string; followed: boolean }>> = {
+    const grouped: Record<
+      WeekdayKey,
+      Array<{ entry: AiringScheduleEntry; time: string; followed: boolean }>
+    > = {
       monday: [],
       tuesday: [],
       wednesday: [],
@@ -75,131 +168,194 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
     const seenPerDay = new Set<string>();
     for (const item of schedule) {
       if (!item.airingAt) continue;
-      const dayKey = getWeekdayKey(new Date(item.airingAt * 1000), userTz);
-      const dedupeKey = `${dayKey}:${item.media.id}`;
+      const { weekday } = getDatePartsInTz(new Date(item.airingAt * 1000), userTz);
+      const dedupeKey = `${weekday}:${item.media.id}`;
       if (seenPerDay.has(dedupeKey)) continue;
       seenPerDay.add(dedupeKey);
 
       const followed = Boolean(user && entries.has(item.media.id));
-      grouped[dayKey].push({
+      if (scope === 'mine' && !followed) continue;
+
+      grouped[weekday].push({
         entry: item,
         time: formatTime24(item.airingAt, userTz),
         followed,
       });
     }
 
-    const picked: Record<WeekdayKey, Array<{ entry: AiringScheduleEntry; time: string; followed: boolean }>> = {
-      monday: [],
-      tuesday: [],
-      wednesday: [],
-      thursday: [],
-      friday: [],
-      saturday: [],
-      sunday: [],
-    };
-
+    const nowSec = nowMs !== null ? Math.floor(nowMs / 1000) : null;
     for (const d of WEEKDAYS) {
-      const list = grouped[d.key];
-      list.sort((a, b) => {
+      grouped[d.key].sort((a, b) => {
+        if (nowSec !== null) {
+          const aFuture = a.entry.airingAt > nowSec;
+          const bFuture = b.entry.airingAt > nowSec;
+          if (aFuture !== bFuture) return aFuture ? -1 : 1;
+        }
         if (a.followed !== b.followed) return a.followed ? -1 : 1;
-        return (b.entry.media.score ?? 0) - (a.entry.media.score ?? 0);
+        return a.entry.airingAt - b.entry.airingAt;
       });
-      picked[d.key] = list.slice(0, 2);
     }
 
-    return picked;
-  }, [schedule, user, entries, userTz]);
+    return grouped;
+  }, [schedule, user, entries, userTz, scope, nowMs]);
+
+  const dayItems = byDay[activeDay].slice(0, 2);
+  const nowSec = nowMs !== null ? Math.floor(nowMs / 1000) : null;
+  const activeDayMeta = weekDays.find((d) => d.key === activeDay);
+  const subtitle =
+    nowMs !== null
+      ? `Times shown in ${formatTimezoneSummary(userTz)}`
+      : 'Times shown in your local timezone';
+
+  const rightSlot = (
+    <div
+      role="group"
+      aria-label="Filter schedule by scope"
+      className="inline-flex items-center rounded-full border border-border bg-card p-0.5"
+    >
+      <button
+        type="button"
+        aria-pressed={scope === 'all'}
+        onClick={() => setScope('all')}
+        className={cn(
+          'rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer',
+          scope === 'all' ? 'accent-gradient text-white' : 'text-muted hover:text-text',
+        )}
+      >
+        All
+      </button>
+      <button
+        type="button"
+        aria-pressed={scope === 'mine'}
+        onClick={() => setScope('mine')}
+        className={cn(
+          'rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer',
+          scope === 'mine' ? 'accent-gradient text-white' : 'text-muted hover:text-text',
+        )}
+      >
+        My list
+      </button>
+    </div>
+  );
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-3.5">
       <SectionHeader
         title="Airing this week"
-        subtitle="Your weekly schedule."
+        subtitle={subtitle}
         href="/calendar"
         linkLabel="Full calendar"
+        rightSlot={rightSlot}
       />
 
-      {/* Desktop 7-column grid */}
-      <div className="hidden gap-2.5 md:grid md:grid-cols-7">
-        {WEEKDAYS.map((day) => {
-          const isToday = day.key === todayKey;
-          const items = byDay[day.key];
+      {/* 7-day selector strip */}
+      <div className="no-scrollbar grid grid-flow-col auto-cols-[minmax(88px,1fr)] gap-2 overflow-x-auto pb-1 md:grid-flow-row md:grid-cols-7 md:overflow-visible md:pb-0">
+        {weekDays.map((day) => {
+          const isSelected = day.key === activeDay;
           return (
-            <div key={day.key} className="min-w-0 space-y-2">
-              <p
+            <button
+              key={day.key}
+              type="button"
+              onClick={() => setSelectedDay(day.key)}
+              aria-pressed={isSelected}
+              className={cn(
+                'flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent',
+                isSelected
+                  ? 'border-accent bg-accent/10 text-text shadow-[0_0_16px_rgba(124,58,237,0.2)]'
+                  : 'border-border bg-card text-muted hover:border-accent/40 hover:text-text',
+              )}
+            >
+              <span
                 className={cn(
-                  'px-1 text-xs font-semibold',
-                  isToday ? 'text-accent' : 'text-muted',
+                  'text-[11px] font-medium',
+                  day.isToday ? 'text-accent' : 'text-muted',
                 )}
               >
-                {day.label}
-              </p>
-              <div className="space-y-2">
-                {items.length === 0 ? (
-                  <div className="rounded-xl border border-border/60 bg-surface/50 px-3 py-4 text-[11px] text-muted">
-                    No shows
-                  </div>
-                ) : (
-                  items.map(({ entry, time, followed }) => (
-                    <Link
-                      key={entry.id}
-                      href={`/anime/${entry.media.id}`}
+                {day.isToday ? `Today · ${day.short}` : day.short}
+              </span>
+              <span className="mt-0.5 font-heading text-sm font-bold text-text tabular-nums">
+                {day.dayNum ?? '—'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Up to 2 episode cards + "More airing" card */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {dayItems.length === 0 ? (
+          <div className="flex min-h-[92px] items-center justify-center rounded-2xl border border-border bg-card px-4 text-center text-xs text-muted sm:col-span-2">
+            {scope === 'mine'
+              ? 'No anime from your library airing on this day.'
+              : 'No scheduled episodes found for this day.'}
+          </div>
+        ) : (
+          dayItems.map(({ entry, time }, idx) => {
+            const title = getAnimeTitle(entry.media);
+            const poster = getPosterUrl(entry.media);
+            const isFuture = nowSec !== null && entry.airingAt > nowSec;
+            const isNextHighlight = Boolean(activeDayMeta?.isToday && isFuture && idx === 0);
+
+            return (
+              <Link
+                key={entry.id}
+                href={`/anime/${entry.media.id}`}
+                className="flex min-h-[92px] items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl bg-elevated">
+                  {poster ? (
+                    <Image
+                      src={poster}
+                      alt={title}
+                      fill
+                      unoptimized
+                      sizes="48px"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="accent-gradient flex h-full w-full items-center justify-center font-heading text-base font-bold text-white">
+                      {title.slice(0, 1)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="line-clamp-1 font-heading text-sm font-semibold text-text">
+                    {title}
+                  </p>
+                  <p className="text-xs text-muted tabular-nums">
+                    Ep {entry.episode} · {time}
+                  </p>
+                  {isFuture && nowSec !== null ? (
+                    <span
                       className={cn(
-                        'block rounded-xl border bg-surface p-2.5 transition-colors hover:border-accent/60',
-                        followed ? 'border-accent/50' : 'border-border',
+                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                        isNextHighlight
+                          ? 'accent-gradient text-white'
+                          : 'border border-border bg-elevated text-accent',
                       )}
                     >
-                      <p className="truncate text-xs font-semibold text-text">
-                        {getAnimeTitle(entry.media)}
-                      </p>
-                      <p className="mt-1 text-[11px] text-muted tabular-nums">
-                        Ep {entry.episode} · {time}
-                      </p>
-                    </Link>
-                  ))
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Mobile vertical list grouped by day */}
-      <div className="space-y-3 md:hidden">
-        {WEEKDAYS.map((day) => {
-          const items = byDay[day.key];
-          if (items.length === 0) return null;
-          const isToday = day.key === todayKey;
-          return (
-            <div key={day.key} className="space-y-1.5">
-              <p className={cn('text-xs font-semibold', isToday ? 'text-accent' : 'text-muted')}>
-                {day.label}
-              </p>
-              <div className="grid grid-cols-1 gap-2">
-                {items.map(({ entry, time, followed }) => (
-                  <Link
-                    key={entry.id}
-                    href={`/anime/${entry.media.id}`}
-                    className={cn(
-                      'flex min-h-11 items-center justify-between gap-3 rounded-xl border bg-surface px-3.5 py-2.5',
-                      followed ? 'border-accent/50' : 'border-border',
-                    )}
-                  >
-                    <span className="truncate text-xs font-semibold text-text">
-                      {getAnimeTitle(entry.media)}
+                      {isNextHighlight ? `Next · ${formatCountdown(entry.airingAt - nowSec)}` : formatCountdown(entry.airingAt - nowSec)}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted tabular-nums">
-                      Ep {entry.episode} · {time}
+                  ) : (
+                    <span className="inline-block text-[11px] font-medium text-muted">
+                      Aired
                     </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                  )}
+                </div>
+              </Link>
+            );
+          })
+        )}
 
-      <p className="text-[11px] text-muted">Times shown in your timezone: {userTz}</p>
+        <Link
+          href="/calendar"
+          className="flex min-h-[92px] items-center justify-center rounded-2xl border border-border bg-card px-4 text-center text-xs font-medium text-muted transition-colors hover:border-accent/60 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          More airing {activeDayMeta?.isToday ? 'today' : activeDayMeta?.short ?? 'this week'} in
+          Calendar →
+        </Link>
+      </div>
     </section>
   );
 }
