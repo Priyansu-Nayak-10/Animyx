@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { safeEqual } from '@/lib/security';
 import {
   answerCallbackQuery,
   editTelegramMessage,
@@ -161,7 +162,7 @@ export async function POST(req: Request) {
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
   const gotSecret = req.headers.get('x-telegram-bot-api-secret-token')?.trim();
 
-  if (!expectedSecret || gotSecret !== expectedSecret) {
+  if (!expectedSecret || !safeEqual(gotSecret, expectedSecret)) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 

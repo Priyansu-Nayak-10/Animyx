@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { safeEqual } from '@/lib/security';
 import { getAnimeByIds } from '@/lib/anilist/client';
 import type { Anime } from '@/lib/anilist/types';
 import { formatStartDateLabel, formatStartDateString } from '@/lib/utils';
@@ -517,7 +518,7 @@ async function runDailyJob(
 async function handleCron(req: Request) {
   const secret = process.env.CRON_SECRET?.trim();
   const auth = req.headers.get('authorization')?.trim();
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!secret || !safeEqual(auth, `Bearer ${secret}`)) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
