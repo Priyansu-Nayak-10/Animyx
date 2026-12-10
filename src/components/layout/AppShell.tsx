@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       />
 
       {/* DESKTOP RAIL (md and up) */}
-      <aside className="fixed top-[14px] bottom-[14px] left-[14px] z-30 hidden w-[108px] flex-col items-center gap-1.5 rounded-[32px] border border-[#26223a] bg-[#12101a] py-4 md:flex">
+      <aside className="fixed top-[14px] bottom-[14px] left-[14px] z-30 hidden w-[120px] flex-col items-center overflow-y-auto rounded-[32px] border border-[#26223a] bg-[#12101a] pt-6 pb-[22px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex">
         {/* Top Logo Badge (58px) */}
         <Link
           href="/"
@@ -135,10 +135,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         {/* 40px x 2px divider */}
-        <div aria-hidden="true" className="my-1.5 h-[2px] w-10 shrink-0 bg-[#26223a]" />
+        <div aria-hidden="true" className="my-[3px] h-[2px] w-10 shrink-0 bg-[#26223a]" />
 
         {/* Nav Items */}
-        <nav aria-label="Main" className="flex w-full flex-col items-center gap-1.5">
+        <nav aria-label="Main" className="flex w-full flex-col items-center gap-2">
           {RAIL_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = item.match(pathname);
@@ -149,7 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-9 w-[5px] -translate-y-1/2 rounded-r-[5px] bg-gradient-to-b from-[#a78bfa] to-[#e879f9] shadow-[0_0_14px_#c026d3] motion-reduce:shadow-none"
+                    className="absolute left-0 top-1/2 h-12 w-[5px] -translate-y-1/2 rounded-r-[5px] bg-gradient-to-b from-[#a78bfa] to-[#e879f9] shadow-[0_0_14px_#c026d3] motion-reduce:shadow-none"
                   />
                 )}
 
@@ -158,30 +158,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group relative flex h-[54px] w-[54px] items-center justify-center rounded-[18px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
-                    active ? 'text-white' : 'text-[#a59fc4] hover:bg-[#1c1930] hover:text-white',
+                    'relative flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-[7px] rounded-[20px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
+                    active
+                      ? 'text-white'
+                      : 'text-[#a59fc4] hover:bg-[#1c1930] hover:text-white focus-visible:text-white',
                   )}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 -skew-x-[10deg] rounded-[15px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
+                      className="absolute inset-0 -skew-x-[10deg] rounded-[18px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
                     />
                   )}
 
                   <Icon
-                    className="relative z-10 h-[22px] w-[22px]"
+                    className="relative z-10 h-6 w-6 shrink-0"
                     strokeWidth={1.8}
                     aria-hidden="true"
                   />
 
-                  {/* Skewed Tooltip (visible on hover / focus-visible) */}
                   <span
-                    style={{
-                      background: 'linear-gradient(90deg, #6d28d9, #a21caf)',
-                      clipPath: 'polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)',
-                    }}
-                    className="pointer-events-none absolute left-[72px] z-50 whitespace-nowrap px-5 py-[9px] font-heading text-[13px] font-bold text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                    aria-hidden="true"
+                    className="relative z-10 whitespace-nowrap text-center font-heading text-xs font-semibold leading-none"
                   >
                     {item.label}
                   </span>
@@ -195,7 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="min-h-0 flex-1" />
 
         {/* Thin Bottom Divider (44px x 2px) */}
-        <div aria-hidden="true" className="my-1 h-[2px] w-11 shrink-0 bg-[#26223a]" />
+        <div aria-hidden="true" className="my-[3px] h-[2px] w-11 shrink-0 bg-[#26223a]" />
 
         {/* Bottom Auth Item (92x76, radius 20) */}
         {user ? (
@@ -203,24 +201,36 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             disabled={signingOut}
             onClick={() => void handleSignOut()}
-            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer motion-reduce:transition-none"
+            aria-label="Sign out"
+            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-[7px] rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer motion-reduce:transition-none"
           >
-            <LogOut className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
-            <span className="text-xs font-medium">Sign out</span>
+            <LogOut className="h-6 w-6 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span
+              aria-hidden="true"
+              className="whitespace-nowrap text-center font-heading text-xs font-semibold leading-none"
+            >
+              Sign out
+            </span>
           </button>
         ) : (
           <Link
             href={loginHref}
-            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[#1c1930] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
+            aria-label="Sign in"
+            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-[7px] rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[#1c1930] hover:text-white focus-visible:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
           >
-            <LogIn className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
-            <span className="text-xs font-medium">Sign in</span>
+            <LogIn className="h-6 w-6 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span
+              aria-hidden="true"
+              className="whitespace-nowrap text-center font-heading text-xs font-semibold leading-none"
+            >
+              Sign in
+            </span>
           </Link>
         )}
       </aside>
 
-      {/* MAIN CONTENT AREA (offset by 14px + 108px rail + 32px gap = 154px on md+, 32px right/mobile padding) */}
-      <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[154px]">
+      {/* MAIN CONTENT AREA (offset by 14px + 120px rail + 32px gap = 166px on md+, 32px right/mobile padding) */}
+      <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[166px]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
           {/* TOP BAR (md and up) */}
           <header className="sticky top-[14px] z-20 mb-[14px] hidden h-16 items-center gap-4 overflow-hidden rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex">
