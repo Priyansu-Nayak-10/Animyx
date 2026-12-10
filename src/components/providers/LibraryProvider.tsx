@@ -97,12 +97,9 @@ interface LibraryContextValue {
   follows: Map<number, ReleaseFollowEntry>;
   lists: CustomList[];
   listItems: CustomListItem[];
-  unreadAlertsCount: number;
   profileTimezone: string | null;
   profileUsername: string | null;
   profileLevel: number;
-  refreshUnreadCount: () => Promise<void>;
-  setUnreadAlertsCount: (n: number | ((prev: number) => number)) => void;
   saveLibraryStatus: (malId: number, status: LibraryStatus, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
   updateLibraryEntry: (
     malId: number,
@@ -137,7 +134,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [follows, setFollows] = useState<Map<number, ReleaseFollowEntry>>(new Map());
   const [lists, setLists] = useState<CustomList[]>([]);
   const [listItems, setListItems] = useState<CustomListItem[]>([]);
-  const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [profileTimezone, setProfileTimezone] = useState<string | null>(null);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [profileLevel, setProfileLevel] = useState<number>(1);
@@ -148,12 +144,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (!isSupabaseConfigured()) return;
       setDataLoading(true);
       try {
-        const [libRes, followRes, listsRes, listItemsRes, alertsCountRes, profileRes] = await Promise.all([
+        const [libRes, followRes, listsRes, listItemsRes, profileRes] = await Promise.all([
           supabase.from('library_entries').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
           supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('lists').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('list_items').select('*').eq('user_id', uid).order('position', { ascending: true }),
-          supabase.from('alerts').select('*', { count: 'exact', head: true }).eq('user_id', uid).eq('read', false),
           supabase.from('profiles').select('username, level, timezone').eq('id', uid).maybeSingle(),
         ]);
 
@@ -166,7 +161,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
         setLists(listRows.map((l) => ({ ...l, tags: l.tags ?? [] })));
         setListItems(itemRows);
-        setUnreadAlertsCount(alertsCountRes.count ?? 0);
         setProfileTimezone((profileRes.data?.timezone as string | null) ?? null);
         setProfileUsername((profileRes.data?.username as string | null) ?? null);
         setProfileLevel(Number(profileRes.data?.level ?? 1));
@@ -246,31 +240,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       sub.subscription.unsubscribe();
     };
   }, [supabase, loadUserData]);
-
-  const refreshUnreadCount = useCallback(async () => {
-    if (!user || !isSupabaseConfigured()) return;
-    const { count } = await supabase
-      .from('alerts')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .eq('read', false);
-    if (typeof count === 'number') setUnreadAlertsCount(count);
-  }, [user, supabase]);
-
-  useEffect(() => {
-    if (!user) return;
-    const onFocus = () => void refreshUnreadCount();
-    window.addEventListener('focus', onFocus);
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void refreshUnreadCount();
-      }
-    }, 60_000);
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      window.clearInterval(id);
-    };
-  }, [user, refreshUnreadCount]);
 
   const updateLibraryEntry = useCallback(
     async (
@@ -583,12 +552,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         follows,
         lists,
         listItems,
-        unreadAlertsCount,
         profileTimezone,
         profileUsername,
         profileLevel,
-        refreshUnreadCount,
-        setUnreadAlertsCount,
         saveLibraryStatus,
         updateLibraryEntry,
         removeLibraryEntry,
