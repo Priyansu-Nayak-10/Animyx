@@ -33,6 +33,14 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    npm run dev
    ```
 
+## Authentication & Supabase Setup
+
+- **Auth routes**: `/login`, `/signup`, `/forgot-password`, `/reset-password`, and `/auth/callback` (server-side PKCE / OTP exchange).
+- **Supabase Dashboard → Authentication → URL Configuration**:
+  - **Site URL**: `https://animyx-ani.vercel.app` (or your production domain)
+  - **Redirect URLs**: Add `https://animyx-ani.vercel.app/auth/callback`, `https://animyx-ani.vercel.app/**`, `http://localhost:3000/auth/callback`, and `http://localhost:3000/**`.
+- **Supabase Dashboard → Authentication → Providers → Email**: Email confirmation can be ON (shows check-email screen) or OFF (signs in immediately).
+
 ## Scheduling & Telegram Setup (Vercel + External Scheduler)
 
 1. Add all variables from `.env.example` in **Vercel -> Project Settings -> Environment Variables**.

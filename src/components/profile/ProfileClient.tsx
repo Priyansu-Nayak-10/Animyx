@@ -3,25 +3,17 @@
 import { Suspense, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  BarChart3,
-  Check,
-  Compass,
-  Edit3,
-  Settings,
-  Sparkles,
-  User,
-  X,
-} from 'lucide-react';
+import { Compass, Sparkles } from 'lucide-react';
 import type { ProfileStatsData } from '@/lib/actions/profile';
 import { updateUsernameAction } from '@/lib/actions/profile';
 import { useToast } from '@/components/ui/Toast';
 import { AnimeCard } from '@/components/anime/AnimeCard';
-import { Tabs, type TabItem } from '@/components/ui/Tabs';
 import { SettingsClient, type SettingsInitialData } from '@/components/settings/SettingsClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
+import { ProfileHero } from './ProfileHero';
+import { ProfileTabs, type ProfileTabKey } from './ProfileTabs';
 
-type ProfileTab = 'overview' | 'insights' | 'settings';
+type ProfileTab = ProfileTabKey;
 
 function formatWatchTime(totalMinutes: number): string {
   const totalHours = Math.floor(totalMinutes / 60);
@@ -76,96 +68,37 @@ function ProfileContent({
     showToast('Username updated', 'success');
   };
 
-  const tabItems: Array<TabItem<ProfileTab>> = [
-    { key: 'overview', label: 'Overview', icon: <User className="h-4 w-4" aria-hidden="true" /> },
-    { key: 'insights', label: 'Insights', icon: <BarChart3 className="h-4 w-4" aria-hidden="true" /> },
-    { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" aria-hidden="true" /> },
-  ];
-
   return (
     <div className="space-y-6">
-      {/* Header Card */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="accent-gradient flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-2xl font-bold text-white shadow-lg">
-              {initial}
-            </div>
+      {/* Scoped Profile Header Block */}
+      <div className="theme-anime">
+        <ProfileHero
+          displayName={displayName}
+          initial={initial}
+          level={initialData.level}
+          xp={initialData.xp}
+          nextLevelXp={initialData.nextLevelXp}
+          xpPct={xpPct}
+          editingName={editingName}
+          draftName={draftName}
+          savingName={savingName}
+          onStartEdit={() => {
+            setDraftName(username);
+            setEditingName(true);
+          }}
+          onDraftChange={setDraftName}
+          onSaveName={handleSaveUsername}
+          onCancelEdit={() => {
+            setEditingName(false);
+            setDraftName(username);
+          }}
+        />
 
-            <div className="min-w-0 space-y-1">
-              {editingName ? (
-                <form onSubmit={handleSaveUsername} className="flex flex-wrap items-center gap-2">
-                  <input
-                    autoFocus
-                    type="text"
-                    minLength={3}
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    aria-label="Edit username"
-                    className="h-11 rounded-xl border border-border bg-bg px-3 text-sm font-semibold text-text"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingName}
-                    aria-label="Save username"
-                    className="accent-gradient flex min-h-11 min-w-11 items-center justify-center rounded-xl text-white cursor-pointer"
-                  >
-                    <Check className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Cancel edit"
-                    onClick={() => {
-                      setEditingName(false);
-                      setDraftName(username);
-                    }}
-                    className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-elevated text-muted cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </form>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <h1 className="truncate font-heading text-2xl font-bold text-text">{displayName}</h1>
-                  <button
-                    type="button"
-                    aria-label="Edit username"
-                    onClick={() => {
-                      setDraftName(username);
-                      setEditingName(true);
-                    }}
-                    className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-elevated hover:text-text cursor-pointer"
-                  >
-                    <Edit3 className="h-4 w-4" />
-                  </button>
-                </div>
-              )}
-
-              <p className="text-xs font-medium text-accent tabular-nums">
-                Level {initialData.level} · {initialData.xp.toLocaleString()} / {initialData.nextLevelXp.toLocaleString()} XP
-              </p>
-            </div>
-          </div>
-
-          <div className="w-full space-y-1.5 sm:max-w-xs">
-            <div className="flex justify-between text-[11px] text-muted tabular-nums">
-              <span>Level {initialData.level}</span>
-              <span>{xpPct}% to Level {initialData.level + 1}</span>
-            </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-elevated">
-              <div className="accent-gradient h-full transition-all duration-300" style={{ width: `${xpPct}%` }} />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Shared Tabs */}
-      <Tabs
-        ariaLabel="Profile sections"
-        items={tabItems}
-        activeKey={activeTab}
-        onChange={(tab) => router.replace(`/profile?tab=${tab}`, { scroll: false })}
-      />
+        <ProfileTabs
+          activeTab={activeTab}
+          onChange={(tab) => router.replace(`/profile?tab=${tab}`, { scroll: false })}
+        />
+      </div>
 
       {activeTab === 'settings' ? (
         <SettingsClient initialData={initialSettings} embedded />

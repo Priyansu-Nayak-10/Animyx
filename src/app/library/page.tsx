@@ -13,7 +13,6 @@ import { Button, IconButton } from '@/components/ui/primitives';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { MyListsPanel } from '@/components/tracking/MyListsPanel';
 import { LibraryHero } from '@/components/library/LibraryHero';
-import { StatCards } from '@/components/library/StatCards';
 import { StatusTabs, type StatusTabItem } from '@/components/library/StatusTabs';
 import { LibraryToolbar } from '@/components/library/LibraryToolbar';
 import { LibraryGrid } from '@/components/library/LibraryGrid';
@@ -96,13 +95,6 @@ function LibraryContent() {
       for (const t of e.tags ?? []) set.add(t);
     }
     return Array.from(set).sort();
-  }, [allEntries]);
-
-  const meanScore = useMemo(() => {
-    const rated = allEntries.filter((e) => typeof e.rating === 'number' && e.rating > 0);
-    if (rated.length === 0) return null;
-    const sum = rated.reduce((acc, e) => acc + (e.rating ?? 0), 0);
-    return (sum / rated.length).toFixed(1);
   }, [allEntries]);
 
   const filtered = useMemo(() => {
@@ -188,13 +180,6 @@ function LibraryContent() {
         view={view}
         onViewChange={toggleView}
         showViewToggle={activeTab !== 'lists'}
-      />
-
-      <StatCards
-        total={allEntries.length}
-        watching={counts.watching}
-        completed={counts.completed}
-        meanScore={meanScore}
       />
 
       <StatusTabs

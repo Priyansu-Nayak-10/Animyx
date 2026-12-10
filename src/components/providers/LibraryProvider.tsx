@@ -10,8 +10,10 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { LogIn, X } from 'lucide-react';
+import { safeNext } from '@/lib/auth/safeNext';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
@@ -124,6 +126,7 @@ interface LibraryContextValue {
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const supabase = useMemo(() => createClient(), []);
   const { showToast } = useToast();
 
@@ -594,21 +597,34 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               Create a free Animyx account or sign in to add anime to your library, follow upcoming releases, and build custom lists.
             </p>
             <div className="mt-5 flex gap-3">
-              <Link
-                href="/login"
-                onClick={() => setPromptOpen(false)}
-                className="accent-gradient flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white"
-              >
-                <LogIn className="h-4 w-4" />
-                Sign In
-              </Link>
-              <Link
-                href="/signup"
-                onClick={() => setPromptOpen(false)}
-                className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-surface px-4 text-sm font-medium text-text hover:border-accent/50"
-              >
-                Sign Up
-              </Link>
+              {(() => {
+                const rawReturn =
+                  typeof window !== 'undefined'
+                    ? `${window.location.pathname}${window.location.search}`
+                    : pathname || '/';
+                const safeReturn = safeNext(rawReturn);
+                const nextParam =
+                  safeReturn !== '/' ? `?next=${encodeURIComponent(safeReturn)}` : '';
+                return (
+                  <>
+                    <Link
+                      href={`/login${nextParam}`}
+                      onClick={() => setPromptOpen(false)}
+                      className="accent-gradient flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white"
+                    >
+                      <LogIn className="h-4 w-4" />
+                      Sign In
+                    </Link>
+                    <Link
+                      href={`/signup${nextParam}`}
+                      onClick={() => setPromptOpen(false)}
+                      className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-border bg-surface px-4 text-sm font-medium text-text hover:border-accent/50"
+                    >
+                      Sign Up
+                    </Link>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

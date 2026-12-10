@@ -1,15 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { CalendarDays, Radio } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionError } from '@/components/ui/SectionError';
-import { Tabs } from '@/components/ui/Tabs';
-import { cn, getAnimeTitle } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { useRollingSchedule } from '@/hooks/useRollingSchedule';
 import {
   buildRollingWindowDays,
@@ -19,6 +17,9 @@ import {
   getYmdInTz,
 } from './scheduleUtils';
 import { ScheduleTimeline, type TimelineEntry } from './ScheduleTimeline';
+import { CalendarHero } from './CalendarHero';
+import { CalendarTabs } from './CalendarTabs';
+import { UpNextBanner } from './UpNextBanner';
 
 function LiveClock({ tz, initialMs }: { tz: string; initialMs: number }) {
   const [clockMs, setClockMs] = useState<number>(initialMs);
@@ -244,33 +245,24 @@ export function CalendarClient({
 
   return (
     <div className="space-y-5">
-      {/* Top Bar: Tabs + Following Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          ariaLabel="Calendar views"
-          items={[
-            { key: 'schedule', label: 'Weekly Schedule' },
-            { key: 'upcoming', label: 'Upcoming', count: initialUpcoming.length },
-          ]}
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          className="pb-0"
+      {/* Scoped Calendar Header Block */}
+      <div className="theme-anime">
+        <CalendarHero />
+
+        <CalendarTabs
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          upcomingCount={initialUpcoming.length}
+          followingOnly={followingOnly}
+          onToggleFollowing={handleToggleFollowing}
         />
 
-        {activeTab === 'schedule' && (
-          <button
-            type="button"
-            aria-pressed={followingOnly}
-            onClick={handleToggleFollowing}
-            className={cn(
-              'min-h-11 rounded-xl border px-3.5 text-xs font-medium transition-colors cursor-pointer',
-              followingOnly
-                ? 'accent-gradient border-transparent text-white'
-                : 'border-border bg-surface text-muted hover:text-text',
-            )}
-          >
-            Following only
-          </button>
+        {activeTab === 'schedule' && upNext && (
+          <UpNextBanner
+            anime={upNext.anime}
+            episode={upNext.episode}
+            inLabel={upNext.inLabel}
+          />
         )}
       </div>
 
@@ -292,25 +284,6 @@ export function CalendarClient({
         )
       ) : (
         <>
-          {/* Up Next Banner */}
-          {upNext && (
-            <Link
-              href={`/anime/${upNext.anime.id}`}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-surface px-5 py-3.5 transition-colors hover:border-accent"
-            >
-              <div className="flex items-center gap-3">
-                <span className="accent-gradient inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white">
-                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                  Up next in {upNext.inLabel}
-                </span>
-                <span className="text-sm font-semibold text-text">
-                  {getAnimeTitle(upNext.anime)} • Episode {upNext.episode}
-                </span>
-              </div>
-              <span className="text-xs font-medium text-accent">View details →</span>
-            </Link>
-          )}
-
           {/* Estimated Schedule Card */}
           <section className="overflow-hidden rounded-2xl border border-border bg-[#0b0b12] shadow-2xl">
             {/* Header & Rolling 7-Day Strip */}
@@ -339,14 +312,14 @@ export function CalendarClient({
               {/* Title Row + Read-Only Rolling Range */}
               <div className="relative flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-heading flex items-center gap-2 text-xl font-bold tracking-wider uppercase sm:text-2xl">
+                  <h2 className="font-heading flex items-center gap-2 text-xl font-bold tracking-wider uppercase sm:text-2xl">
                     <span className="bg-gradient-to-r from-white via-purple-100 to-fuchsia-300 bg-clip-text text-transparent">
                       ESTIMATED SCHEDULE
                     </span>
                     <span aria-hidden="true" className="text-base text-fuchsia-400">
                       ✦
                     </span>
-                  </h1>
+                  </h2>
                   <LiveClock tz={userTz} initialMs={initialServerNowSec * 1000} />
                 </div>
 

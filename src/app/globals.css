@@ -107,6 +107,31 @@
   animation: pulseDot 1.4s infinite;
 }
 
+@keyframes axXpShimmer {
+  to {
+    background-position: 140px 0;
+  }
+}
+
+.ax-xp-shimmer {
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent) -60px 0 / 60px 100% no-repeat;
+  animation: axXpShimmer 2.4s infinite;
+}
+
+@keyframes axFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-9px) rotate(var(--r, 0deg));
+  }
+}
+
+.ax-float {
+  animation: axFloat 6s ease-in-out infinite;
+}
+
 .ax-schedule-scroll {
   overscroll-behavior: contain;
   scrollbar-width: thin;

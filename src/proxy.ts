@@ -23,8 +23,10 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+const AUTH_REFRESH_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password'];
+
   // Only refresh session on protected routes or auth pages when cookie exists
-  if (!isProtected && pathname !== '/login' && pathname !== '/signup') {
+  if (!isProtected && !AUTH_REFRESH_ROUTES.includes(pathname)) {
     return response;
   }
 
