@@ -19,6 +19,7 @@ import {
 import type { AnimeDetail, FuzzyDate } from '@/lib/anilist/types';
 import type { WatchOrderItem } from '@/lib/anilist/watchOrder';
 import type { DubStatus } from '@/lib/dubs/mydublist';
+import { getAudioLabels } from '@/lib/dubs/audioLabels';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
@@ -212,27 +213,7 @@ export function AnimeDetailClient({
   const youtubeId = anime.trailer?.site === 'youtube' ? anime.trailer.id : null;
 
   // SUB / DUB summary labels (never invent a dub episode count)
-  const subLabel = (() => {
-    if (isUpcoming) return null;
-    if (anime.rawStatus === 'FINISHED' || anime.status === 'Finished') {
-      return anime.episodes ? `SUB ${anime.episodes}` : 'SUB';
-    }
-    if (anime.rawStatus === 'RELEASING' || anime.status === 'Airing') {
-      const aired = anime.nextEpisode ? Math.max(0, anime.nextEpisode.episode - 1) : null;
-      if (aired !== null && aired > 0) return `SUB ${aired}`;
-      if (aired === 0) return null;
-      return 'SUB';
-    }
-    return 'SUB';
-  })();
-
-  const dubLabel = (() => {
-    if (dubStatus === 'full') {
-      return anime.episodes ? `DUB ${anime.episodes}` : 'DUB Full';
-    }
-    if (dubStatus === 'partial') return 'DUB Partial';
-    return 'No English dub listed';
-  })();
+  const { sub: subLabel, dub: dubLabel, dubTitle } = getAudioLabels(anime, dubStatus);
 
   // Score ring SVG math (r=26 => circumference ~163.36)
   const scoreValue = anime.score ?? null;
@@ -387,27 +368,30 @@ export function AnimeDetailClient({
             )}
 
             {/* Audio / Release Availability (SUB & DUB) */}
-            <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
-              {subLabel && (
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[rgba(13,13,21,0.72)] px-2.5 py-1 font-semibold text-[#e9d5ff] tabular-nums">
-                  {subLabel}
-                  {anime.episodes || anime.rawStatus === 'RELEASING' ? ' eps' : ''}
-                </span>
-              )}
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-lg border px-2.5 py-1 font-semibold tabular-nums',
-                  dubStatus === 'full'
-                    ? 'border-[#a855f7]/50 bg-[#7c3aed]/25 text-white'
-                    : dubStatus === 'partial'
-                      ? 'border-[#c026d3]/45 bg-[#c026d3]/18 text-[#f0abfc]'
-                      : 'border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.55)] text-[#7a76a0]',
+            {(subLabel || dubLabel) && (
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
+                {subLabel && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[rgba(13,13,21,0.72)] px-2.5 py-1 font-semibold text-[#e9d5ff] tabular-nums">
+                    {subLabel}
+                  </span>
                 )}
-              >
-                {dubLabel}
-                {dubStatus === 'full' && anime.episodes ? ' eps' : ''}
-              </span>
-            </div>
+                {dubLabel && (
+                  <span
+                    title={dubTitle}
+                    className={cn(
+                      'inline-flex items-center rounded-lg border px-2.5 py-1 font-semibold tabular-nums',
+                      dubStatus === 'full'
+                        ? 'border-[#a855f7]/50 bg-[#7c3aed]/25 text-white'
+                        : dubStatus === 'partial'
+                          ? 'border-[#c026d3]/45 bg-[#c026d3]/18 text-[#f0abfc]'
+                          : 'border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.55)] text-[#7a76a0]',
+                    )}
+                  >
+                    {dubLabel}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               {isUpcoming && (

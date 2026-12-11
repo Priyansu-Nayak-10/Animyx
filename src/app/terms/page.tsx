@@ -5,6 +5,9 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
+  const contactEmail =
+    process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || 'nayakpriyansu385@gmail.com';
+
   return (
     <div className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-border bg-surface p-6 sm:p-8">
       <h1 className="font-heading text-2xl font-bold text-text">Terms of Service</h1>
@@ -13,7 +16,7 @@ export default function TermsPage() {
       <div className="space-y-3 text-sm leading-relaxed text-muted">
         <p>
           Animyx is a free personal anime tracking and discovery service operated by{' '}
-          <span className="text-text">[YOUR_NAME_OR_HANDLE]</span>. Anime metadata, airing
+          <span className="text-text">priyansu</span>. Anime metadata, airing
           schedules, character birthdays, and studio/creator records are sourced from AniList.
           Animyx does not host, upload, or stream any video content.
         </p>
@@ -29,7 +32,13 @@ export default function TermsPage() {
         </p>
         <p>
           Questions about these terms? Reach out at{' '}
-          <span className="text-text">[YOUR_CONTACT_EMAIL]</span>.
+          <a
+            href={`mailto:${contactEmail}`}
+            className="text-text underline-offset-4 hover:underline"
+          >
+            {contactEmail}
+          </a>
+          .
         </p>
       </div>
     </div>

@@ -224,34 +224,40 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[166px]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
           {/* TOP BAR (md and up) */}
-          <header className="sticky top-[14px] z-20 mb-[14px] hidden h-16 items-center gap-4 overflow-hidden rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex">
-            {/* Faint screentone dots in right 380px */}
+          <header className="sticky top-[14px] z-30 mb-[14px] hidden h-16 items-center justify-between gap-4 rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex lg:gap-6">
+            {/* Faint screentone dots in right 380px (clipped to bar radius without clipping search dropdown) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-[380px]"
-              style={{
-                backgroundImage:
-                  'radial-gradient(circle, rgba(167,139,250,.3) 1.2px, transparent 1.7px)',
-                backgroundSize: '9px 9px',
-                maskImage: 'linear-gradient(to right, transparent, black 75%)',
-                WebkitMaskImage: 'linear-gradient(to right, transparent, black 75%)',
-              }}
-            />
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+            >
+              <div
+                className="absolute inset-y-0 right-0 w-[380px]"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(circle, rgba(167,139,250,.3) 1.2px, transparent 1.7px)',
+                  backgroundSize: '9px 9px',
+                  maskImage: 'linear-gradient(to right, transparent, black 75%)',
+                  WebkitMaskImage: 'linear-gradient(to right, transparent, black 75%)',
+                }}
+              />
+            </div>
 
             {/* Left: ANIMYX Brush Wordmark */}
             <div className="relative z-10 flex shrink-0 items-center">
               <AnimyxWordmark height={37} />
             </div>
 
-            {/* Up Next Pill (right after ANIMYX wordmark) */}
-            <TopBarUpNext />
+            {/* Up Next Pill */}
+            <div className="relative z-10 flex shrink-0 items-center">
+              <TopBarUpNext />
+            </div>
 
-            {/* Spacer */}
-            <div aria-hidden="true" className="hidden min-w-0 flex-1 lg:block" />
-
-            {/* Search Field (shrinks first at 768/1024) */}
-            <div className="relative z-10 flex min-w-0 flex-1 justify-end lg:flex-initial lg:w-[320px]">
-              <SearchBar placeholder="Search anime..." enableGlobalShortcut />
+            {/* Search Field (centered with equal spacing, expands cleanly up to 460px) */}
+            <div className="relative z-20 flex min-w-0 flex-1 max-w-[460px]">
+              <SearchBar
+                placeholder="Search anime..."
+                enableGlobalShortcut
+              />
             </div>
 
             {/* Live IST · JST Clock */}
@@ -286,6 +292,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </div>
           </header>
+
+          {/* MOBILE TOP SEARCH (below md, fits viewport without overflow) */}
+          <div className="relative z-30 mb-3 md:hidden">
+            <SearchBar placeholder="Search anime..." showShortcutHint={false} />
+          </div>
 
           <main className="animate-page-fade w-full flex-1">
             {children}

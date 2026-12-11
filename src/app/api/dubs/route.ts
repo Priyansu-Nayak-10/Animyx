@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDubStatusMap } from '@/lib/dubs/mydublist';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 const MAX_BATCH_IDS = 100;
 
 export async function GET(req: NextRequest) {
+  const limited = checkRateLimit(req, { scope: 'dubs', limit: 60, windowMs: 60_000 });
+  if (limited) return limited;
   const rawIds = req.nextUrl.searchParams.get('ids') ?? '';
   const ids = rawIds
     .split(',')
