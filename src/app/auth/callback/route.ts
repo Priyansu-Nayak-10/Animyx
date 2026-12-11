@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code');
   const tokenHash = searchParams.get('token_hash');
   const type = searchParams.get('type');
-  const target = safeNext(searchParams.get('next'));
+  const target = safeNext(searchParams.get('next'), { allowResetPassword: true });
 
   const supabase = await createClient();
 

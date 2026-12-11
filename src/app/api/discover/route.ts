@@ -1,10 +1,28 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AniListError } from '@/lib/anilist/client';
 import { discoverAnime } from '@/lib/anilist/discover';
+import {
+  checkRateLimit,
+  getCachedApiResponse,
+  setCachedApiResponse,
+} from '@/lib/rateLimit';
 
 export async function GET(request: NextRequest) {
+  const sp = request.nextUrl.searchParams;
+  const cacheKey = `discover:${sp.toString()}`;
+  const cached = getCachedApiResponse(cacheKey);
+  if (cached) {
+    return NextResponse.json(cached, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=300',
+      },
+    });
+  }
+
+  const limited = checkRateLimit(request, { scope: 'discover', limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
+
   try {
-    const sp = request.nextUrl.searchParams;
     const page = Math.max(1, Number.parseInt(sp.get('page') || '1', 10) || 1);
 
     const result = await discoverAnime({
@@ -20,6 +38,8 @@ export async function GET(request: NextRequest) {
       page,
       seed: sp.get('seed') || undefined,
     });
+
+    setCachedApiResponse(cacheKey, result, 300_000);
 
     return NextResponse.json(result, {
       headers: {

@@ -9,7 +9,7 @@ import { SectionError } from '@/components/ui/SectionError';
 import { SectionHeader } from '@/components/home/SectionHeader';
 import { HomeAiringWeek } from '@/components/home/HomeAiringWeek';
 import { HomeSeasonSection } from '@/components/home/HomeSeasonSection';
-import { HomeNewsSection } from '@/components/home/HomeNewsSection';
+import { HomeUpdatesSection } from '@/components/home/HomeUpdatesSection';
 import { HomeRecommended } from '@/components/home/HomeRecommended';
 import { HomeImportBanner } from '@/components/home/HomeImportBanner';
 import { HomeTelegramBanner } from '@/components/home/HomeTelegramBanner';
@@ -21,7 +21,7 @@ import {
   getTrendingAnime,
   getWeeklyAiringSchedule,
 } from '@/lib/anilist/client';
-import { fetchAllAnimeNews } from '@/lib/news/fetchNews';
+import { getAnimeUpdates } from '@/lib/anilist/features';
 
 export const metadata: Metadata = {
   title: 'Home',
@@ -150,14 +150,19 @@ async function SeasonNowSection() {
   );
 }
 
-async function NewsSection() {
-  let news = null;
+async function UpdatesSection() {
+  const serverNowSec = getNowSec();
+  let updates = null;
   try {
-    news = await fetchAllAnimeNews();
+    const data = await getAnimeUpdates();
+    updates = data.updates;
   } catch {
-    return <SectionError title="Latest news" message="Could not load anime news headlines." />;
+    updates = null;
   }
-  return <HomeNewsSection items={news.items} />;
+  if (!updates) {
+    return <SectionError title="Latest updates" message="Could not load anime updates." />;
+  }
+  return <HomeUpdatesSection items={updates} serverNowSec={serverNowSec} />;
 }
 
 export default function HomePage() {
@@ -183,9 +188,9 @@ export default function HomePage() {
         <SeasonNowSection />
       </Suspense>
 
-      {/* 5. Latest news (5-story bento) */}
-      <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
-        <NewsSection />
+      {/* 5. Latest updates */}
+      <Suspense fallback={<Skeleton className="h-44 w-full rounded-2xl" />}>
+        <UpdatesSection />
       </Suspense>
 
       {/* 6. Recommended for you (logged-in users with >= 3 Completed entries) */}

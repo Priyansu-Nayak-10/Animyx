@@ -51,7 +51,6 @@ export default async function ProfilePage() {
           notifications: {
             notify_new_episode: true,
             notify_sequel: true,
-            notify_weekly_summary: true,
           },
           lastImportResult: null,
           telegram: null,

@@ -6,7 +6,7 @@ const AUTH_PATHS = [
   '/auth/callback',
 ];
 
-function isValidRelativePath(value: string): boolean {
+function isValidRelativePath(value: string, allowResetPassword = false): boolean {
   if (!value.startsWith('/')) return false;
   if (value.startsWith('//') || value.startsWith('/\\')) return false;
   if (/[\u0000-\u001f\u007f]/.test(value)) return false;
@@ -14,6 +14,7 @@ function isValidRelativePath(value: string): boolean {
 
   const pathOnly = value.split(/[?#]/)[0] || '/';
   for (const authPath of AUTH_PATHS) {
+    if (allowResetPassword && authPath === '/reset-password') continue;
     if (pathOnly === authPath || pathOnly.startsWith(`${authPath}/`)) {
       return false;
     }
@@ -25,10 +26,14 @@ function isValidRelativePath(value: string): boolean {
  * Validates and sanitizes a `next` redirect path to prevent open redirects
  * and auth redirect loops. Returns `/` for any unsafe or invalid target.
  */
-export function safeNext(raw?: string | null): string {
+export function safeNext(
+  raw?: string | null,
+  opts?: { allowResetPassword?: boolean },
+): string {
   if (!raw || typeof raw !== 'string') return '/';
   const trimmed = raw.trim();
-  if (!trimmed || !isValidRelativePath(trimmed)) return '/';
+  const allowReset = Boolean(opts?.allowResetPassword);
+  if (!trimmed || !isValidRelativePath(trimmed, allowReset)) return '/';
 
   let decoded: string;
   try {
@@ -37,6 +42,6 @@ export function safeNext(raw?: string | null): string {
     return '/';
   }
 
-  if (!isValidRelativePath(decoded)) return '/';
+  if (!isValidRelativePath(decoded, allowReset)) return '/';
   return trimmed;
 }

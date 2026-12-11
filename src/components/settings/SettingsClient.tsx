@@ -22,8 +22,8 @@ import {
   type LastImportResult,
   type MalImportRowInput,
   type NotificationPrefs,
+  type TelegramLinkState,
 } from '@/lib/actions/settings';
-import type { TelegramLinkState } from './TelegramCard';
 import { DeleteConfirmModal } from '@/components/profile/DeleteConfirmModal';
 import { cn } from '@/lib/utils';
 
@@ -121,7 +121,13 @@ function mapMalStatus(
   return null;
 }
 
+const MAX_MAL_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_DECOMPRESSED_MAL_BYTES = 25 * 1024 * 1024;
+
 async function readXmlFileText(file: File): Promise<string> {
+  if (file.size > MAX_MAL_FILE_BYTES) {
+    throw new Error('File is too large. Maximum allowed size is 10 MB.');
+  }
   if (file.name.toLowerCase().endsWith('.gz')) {
     if (typeof DecompressionStream === 'undefined') {
       throw new Error(
@@ -129,7 +135,24 @@ async function readXmlFileText(file: File): Promise<string> {
       );
     }
     const decompressedStream = file.stream().pipeThrough(new DecompressionStream('gzip'));
-    return await new Response(decompressedStream).text();
+    const reader = decompressedStream.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    let text = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_DECOMPRESSED_MAL_BYTES) {
+          await reader.cancel();
+          throw new Error('Decompressed XML exceeds the 25 MB safety limit.');
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+    }
+    text += decoder.decode();
+    return text;
   }
   return await file.text();
 }
@@ -251,7 +274,6 @@ export function SettingsClient({
     initialData.notifications ?? {
       notify_new_episode: true,
       notify_sequel: true,
-      notify_weekly_summary: true,
     },
   );
   const [savingPrefKey, setSavingPrefKey] = useState<keyof NotificationPrefs | null>(null);
@@ -704,7 +726,6 @@ export function SettingsClient({
                   [
                     { key: 'notify_new_episode', label: 'New episode released' },
                     { key: 'notify_sequel', label: 'Sequel or new season announced' },
-                    { key: 'notify_weekly_summary', label: 'Weekly summary' },
                   ] as const
                 ).map((item) => {
                   const checked = prefs[item.key];

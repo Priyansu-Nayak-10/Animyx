@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
+import { normalizeAvatarUrl } from '@/config/avatars';
 import { cn } from '@/lib/utils';
 
 interface ProfileHeroProps {
@@ -27,7 +28,8 @@ export function ProfileAvatarTile({
   textClass: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const showImage = Boolean(avatarUrl) && !imgFailed;
+  const resolvedUrl = normalizeAvatarUrl(avatarUrl);
+  const showImage = Boolean(resolvedUrl) && !imgFailed;
 
   return (
     <div
@@ -41,7 +43,7 @@ export function ProfileAvatarTile({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={avatarUrl!}
+          src={resolvedUrl!}
           alt=""
           onError={() => setImgFailed(true)}
           className="h-full w-full object-cover"

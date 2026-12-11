@@ -1031,14 +1031,18 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
     ...base,
     popularity: raw.popularity ?? null,
     trailer:
-      raw.trailer?.id && raw.trailer?.site
+      raw.trailer?.id &&
+      raw.trailer?.site &&
+      /^[a-zA-Z0-9_-]{6,32}$/.test(raw.trailer.id)
         ? { id: raw.trailer.id, site: raw.trailer.site }
         : null,
-    externalLinks: (raw.externalLinks ?? []).map((l) => ({
-      site: l.site,
-      url: l.url,
-      type: l.type ?? null,
-    })),
+    externalLinks: (raw.externalLinks ?? [])
+      .filter((l) => /^https?:\/\//i.test(l.url))
+      .map((l) => ({
+        site: l.site,
+        url: l.url,
+        type: l.type ?? null,
+      })),
     rankings: (raw.rankings ?? []).map((r) => ({
       rank: r.rank,
       type: r.type,

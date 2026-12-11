@@ -14,6 +14,12 @@ export interface MalImportRowInput {
   tags: string[];
 }
 
+export interface TelegramLinkState {
+  chat_id: string | null;
+  linked_at: string | null;
+  send_enabled: boolean;
+}
+
 export interface LastImportResult {
   added: number;
   updated: number;
@@ -24,7 +30,6 @@ export interface LastImportResult {
 export interface NotificationPrefs {
   notify_new_episode: boolean;
   notify_sequel: boolean;
-  notify_weekly_summary: boolean;
 }
 
 export async function getSettingsInitialDataAction() {
@@ -38,7 +43,7 @@ export async function getSettingsInitialDataAction() {
     supabase
       .from('profiles')
       .select(
-        'username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_weekly_summary, last_import_result',
+        'username, timezone, avatar_url, notify_new_episode, notify_sequel, last_import_result',
       )
       .eq('id', user.id)
       .maybeSingle(),
@@ -51,7 +56,6 @@ export async function getSettingsInitialDataAction() {
     avatar_url?: string | null;
     notify_new_episode?: boolean | null;
     notify_sequel?: boolean | null;
-    notify_weekly_summary?: boolean | null;
     last_import_result?: LastImportResult | null;
   } | null;
 
@@ -73,7 +77,6 @@ export async function getSettingsInitialDataAction() {
       notifications: {
         notify_new_episode: profileRow?.notify_new_episode ?? true,
         notify_sequel: profileRow?.notify_sequel ?? true,
-        notify_weekly_summary: profileRow?.notify_weekly_summary ?? true,
       },
       lastImportResult: profileRow?.last_import_result ?? null,
       telegram: tgRes.data
@@ -101,7 +104,6 @@ export async function updateNotificationPrefsAction(prefs: NotificationPrefs) {
         id: user.id,
         notify_new_episode: Boolean(prefs.notify_new_episode),
         notify_sequel: Boolean(prefs.notify_sequel),
-        notify_weekly_summary: Boolean(prefs.notify_weekly_summary),
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'id' },
@@ -335,6 +337,24 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
   };
 }
 
+async function removeUserStorageAvatars(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+): Promise<string | null> {
+  const { data: files, error: listErr } = await admin.storage
+    .from('avatars')
+    .list(userId, { limit: 100 });
+  if (listErr) {
+    // If bucket doesn't exist yet, treat as non-fatal only when not found
+    if (listErr.message.toLowerCase().includes('not found')) return null;
+    return listErr.message;
+  }
+  if (!files || files.length === 0) return null;
+  const paths = files.map((f) => `${userId}/${f.name}`);
+  const { error: rmErr } = await admin.storage.from('avatars').remove(paths);
+  return rmErr ? rmErr.message : null;
+}
+
 export async function deleteUserDataAction(confirmationText: string) {
   if (confirmationText.trim() !== 'DELETE') {
     return { error: 'Type DELETE to confirm' };
@@ -347,13 +367,22 @@ export async function deleteUserDataAction(confirmationText: string) {
   if (!user) return { error: 'Not authenticated' };
 
   const admin = createAdminClient();
-  await Promise.all([
+  const results = await Promise.all([
     supabase.from('library_entries').delete().eq('user_id', user.id),
     supabase.from('release_follows').delete().eq('user_id', user.id),
     supabase.from('lists').delete().eq('user_id', user.id),
     supabase.from('alerts').delete().eq('user_id', user.id),
     admin.from('telegram_links').delete().eq('user_id', user.id),
+    supabase
+      .from('profiles')
+      .update({ last_import_result: null, updated_at: new Date().toISOString() })
+      .eq('id', user.id),
   ]);
+
+  const firstErr = results.find((r) => r.error)?.error;
+  if (firstErr) {
+    return { error: firstErr.message };
+  }
 
   return { ok: true };
 }
@@ -370,6 +399,11 @@ export async function deleteUserAccountAction(confirmationText: string) {
   if (!user) return { error: 'Not authenticated' };
 
   const admin = createAdminClient();
+  const storageErr = await removeUserStorageAvatars(admin, user.id);
+  if (storageErr) {
+    return { error: `Could not remove uploaded avatar files: ${storageErr}` };
+  }
+
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) return { error: error.message };
 

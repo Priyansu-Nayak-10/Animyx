@@ -54,14 +54,25 @@ export async function upsertLibraryEntryAction(input: {
   const nextCompletedAt =
     input.status === 'completed' ? existing?.completed_at || now : null;
 
+  const rawTags: string[] = Array.isArray(input.tags)
+    ? input.tags
+    : ((existing?.tags as string[] | null) ?? []);
+  const cleanTags = rawTags
+    .map((t: string) => String(t).trim().slice(0, 40))
+    .filter(Boolean)
+    .slice(0, 20);
+  const rawNotes = input.notes !== undefined ? input.notes : (existing?.notes ?? null);
+  const cleanNotes =
+    typeof rawNotes === 'string' ? rawNotes.trim().slice(0, 2000) || null : null;
+
   const payload = {
     user_id: user.id,
     anilist_id: input.anilist_id,
     mal_id: input.snapshot?.mal_id ?? existing?.mal_id ?? resolved?.mal_id ?? null,
     status: input.status,
     rating: input.rating !== undefined ? input.rating : (existing?.rating ?? null),
-    tags: input.tags ?? existing?.tags ?? [],
-    notes: input.notes !== undefined ? input.notes : (existing?.notes ?? null),
+    tags: cleanTags,
+    notes: cleanNotes,
     notify_episodes:
       input.notify_episodes !== undefined
         ? input.notify_episodes

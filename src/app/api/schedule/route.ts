@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getWeeklyAiringSchedule } from '@/lib/anilist/client';
+import {
+  checkRateLimit,
+  getCachedApiResponse,
+  setCachedApiResponse,
+} from '@/lib/rateLimit';
 
 const ONE_DAY_SEC = 86400;
 const EIGHT_DAYS_SEC = 8 * ONE_DAY_SEC;
@@ -32,11 +37,33 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid start/end parameters' }, { status: 400 });
   }
 
+  const cacheKey = `schedule:${start}:${end}`;
+  const cached = getCachedApiResponse(cacheKey);
+  if (cached) {
+    return NextResponse.json(cached, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=300',
+      },
+    });
+  }
+
+  const limited = checkRateLimit(req, { scope: 'schedule', limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
+
   try {
     const entries = await getWeeklyAiringSchedule(start, end);
-    return NextResponse.json({ entries });
+    const payload = { entries };
+    setCachedApiResponse(cacheKey, payload, 300_000);
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=300',
+      },
+    });
   } catch (err) {
     console.error('[api/schedule] failed:', err);
-    return NextResponse.json({ error: 'Failed to fetch schedule' }, { status: 502 });
+    return NextResponse.json(
+      { error: 'Failed to fetch schedule' },
+      { status: 502, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 }

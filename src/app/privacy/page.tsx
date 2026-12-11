@@ -1,27 +1,59 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
+
+export const metadata: Metadata = {
+  title: 'Privacy Policy',
+};
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-border bg-surface p-6 sm:p-8">
+    <div className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-border bg-surface p-6 sm:p-8">
       <h1 className="font-heading text-2xl font-bold text-text">Privacy Policy</h1>
-      <p className="text-sm leading-relaxed text-muted">
-        Animyx is a free hobby anime tracker. We store only the account details, library entries,
-        ratings, notes, and custom lists you choose to save. Accounts and database storage are
-        powered by Supabase, and the site is hosted on Vercel.
-      </p>
-      <p className="text-sm leading-relaxed text-muted">
-        If you link Telegram for episode or release alerts, your Telegram chat ID is stored solely
-        to deliver those notifications. Anime metadata is fetched from AniList. Animyx uses no ads
-        and no third-party analytics or tracking scripts.
-      </p>
-      <p className="text-sm leading-relaxed text-muted">
-        You can export your data or permanently delete your account and all saved entries anytime
-        from{' '}
-        <Link href="/profile?tab=settings" className="text-accent hover:underline">
-          Profile → Settings
-        </Link>
-        .
-      </p>
+      <p className="text-xs text-muted">Last updated: December 2026</p>
+
+      <div className="space-y-3 text-sm leading-relaxed text-muted">
+        <p>
+          Animyx is a free anime tracking and discovery application operated by{' '}
+          <span className="text-text">[YOUR_NAME_OR_HANDLE]</span>. We collect only the minimum
+          data needed to run your account and library:
+        </p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            <strong className="text-text">Account &amp; Profile:</strong> Your email address,
+            authentication session cookies, username, timezone, and optional profile avatar
+            (stored in Supabase Auth, Postgres, and Supabase Storage).
+          </li>
+          <li>
+            <strong className="text-text">Library &amp; Lists:</strong> Anime statuses, ratings,
+            personal notes, tags, custom lists, release follows, and your last MyAnimeList import
+            summary.
+          </li>
+          <li>
+            <strong className="text-text">Telegram Alerts (optional):</strong> If you connect
+            Telegram, we store your Telegram chat ID and notification preferences (new episode and
+            sequel/release toggles) solely to deliver alerts.
+          </li>
+        </ul>
+        <p>
+          <strong className="text-text">Third-party services:</strong> Account authentication and
+          data storage are hosted on Supabase; the application runs on Vercel; anime metadata,
+          schedules, and studio/character info are fetched from AniList. Animyx uses no third-party
+          advertising or behavioral tracking scripts.
+        </p>
+        <p>
+          <strong className="text-text">Your rights:</strong> You can export your library, lists,
+          and follows (JSON or CSV), delete your library data, or permanently delete your account
+          and uploaded avatar files anytime from{' '}
+          <Link href="/profile?tab=settings" className="text-accent hover:underline">
+            Profile → Settings
+          </Link>
+          .
+        </p>
+        <p>
+          For privacy questions or data requests, contact{' '}
+          <span className="text-text">[YOUR_CONTACT_EMAIL]</span>.
+        </p>
+      </div>
     </div>
   );
 }

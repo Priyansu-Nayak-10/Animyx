@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { normalizeAvatarUrl } from '@/config/avatars';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
 
 export interface ProfileStatsData {
@@ -49,7 +50,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     supabase.from('profiles').select('username, avatar_url').eq('id', user.id).maybeSingle(),
     supabase
       .from('library_entries')
-      .select('anilist_id, status, progress, rating, genres, format, duration_minutes')
+      .select('anilist_id, status, rating, genres, format, episodes_total, duration_minutes')
       .eq('user_id', user.id),
   ]);
 
@@ -69,10 +70,10 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
   const libRows = (libRes.data ?? []) as Array<{
     anilist_id: number;
     status: string;
-    progress: number | null;
     rating: number | null;
     genres: string[] | null;
     format: string | null;
+    episodes_total: number | null;
     duration_minutes: number | null;
   }>;
 
@@ -118,12 +119,12 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     else if (r.status === 'completed') {
       statusCounts.completed += 1;
       completedCount += 1;
-    }
-
-    const watchedEps = typeof r.progress === 'number' && r.progress > 0 ? r.progress : 0;
-    episodesWatched += watchedEps;
-    if (watchedEps > 0 && typeof r.duration_minutes === 'number' && r.duration_minutes > 0) {
-      watchTimeMinutes += watchedEps * r.duration_minutes;
+      const completedEps =
+        typeof r.episodes_total === 'number' && r.episodes_total > 0 ? r.episodes_total : 0;
+      episodesWatched += completedEps;
+      if (completedEps > 0 && typeof r.duration_minutes === 'number' && r.duration_minutes > 0) {
+        watchTimeMinutes += completedEps * r.duration_minutes;
+      }
     }
 
     if (typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 10) {
@@ -170,7 +171,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
         (user.user_metadata?.username as string | null) ??
         null,
       email: user.email ?? null,
-      avatarUrl: (profileData?.avatar_url as string | null) ?? null,
+      avatarUrl: normalizeAvatarUrl((profileData?.avatar_url as string | null) ?? null),
       memberSince: formatMemberSince(user.created_at),
       totalEntries,
       completedCount,
@@ -206,12 +207,12 @@ export async function updateProfileAction(input: {
 
   let cleanAvatar: string | null = null;
   if (typeof input.avatarUrl === 'string' && input.avatarUrl.trim()) {
-    const candidate = input.avatarUrl.trim();
+    const candidate = normalizeAvatarUrl(input.avatarUrl.trim());
     if (
-      candidate.startsWith('/avatars/') ||
-      candidate.startsWith('https://') ||
-      candidate.startsWith('http://') ||
-      candidate.startsWith('data:image/')
+      candidate &&
+      (candidate.startsWith('/avatars/') ||
+        candidate.startsWith('https://') ||
+        candidate.startsWith('http://'))
     ) {
       cleanAvatar = candidate;
     } else {
@@ -237,29 +238,4 @@ export async function updateProfileAction(input: {
   }
 
   return { username: cleanUsername, avatarUrl: cleanAvatar };
-}
-
-export async function updateUsernameAction(username: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const clean = username.trim();
-  if (!USERNAME_REGEX.test(clean)) {
-    return {
-      error: 'Username must be 3 to 20 characters using letters, numbers, and underscores.',
-    };
-  }
-
-  const { error } = await supabase
-    .from('profiles')
-    .upsert({ id: user.id, username: clean, updated_at: new Date().toISOString() }, { onConflict: 'id' });
-
-  if (error) {
-    if (error.code === '23505') return { error: 'That username is already taken.' };
-    return { error: error.message };
-  }
-  return { username: clean };
 }

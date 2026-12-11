@@ -1,17 +1,37 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Terms of Service',
+};
+
 export default function TermsPage() {
   return (
-    <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-border bg-surface p-6 sm:p-8">
+    <div className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-border bg-surface p-6 sm:p-8">
       <h1 className="font-heading text-2xl font-bold text-text">Terms of Service</h1>
-      <p className="text-sm leading-relaxed text-muted">
-        Animyx is a free personal hobby project for tracking and discovering anime. Anime metadata
-        is provided by AniList, and news headlines link to external RSS publishers. Animyx does
-        not host, upload, or stream any video content.
-      </p>
-      <p className="text-sm leading-relaxed text-muted">
-        The service is provided as-is without uptime guarantees. By using Animyx, you agree to use
-        it responsibly and not abuse or automate requests against the site or its upstream data
-        sources.
-      </p>
+      <p className="text-xs text-muted">Last updated: December 2026</p>
+
+      <div className="space-y-3 text-sm leading-relaxed text-muted">
+        <p>
+          Animyx is a free personal anime tracking and discovery service operated by{' '}
+          <span className="text-text">[YOUR_NAME_OR_HANDLE]</span>. Anime metadata, airing
+          schedules, character birthdays, and studio/creator records are sourced from AniList.
+          Animyx does not host, upload, or stream any video content.
+        </p>
+        <p>
+          The service is provided &ldquo;as is&rdquo; without uptime or data-retention guarantees.
+          You are responsible for keeping backups of your library (via Profile → Settings → Export)
+          and for any content you store in your personal notes, custom lists, or uploaded avatar.
+        </p>
+        <p>
+          You agree not to abuse, scrape, or automate high-volume requests against Animyx or its
+          upstream providers (AniList, Supabase, and Telegram). Accounts that abuse the service may
+          be suspended or removed.
+        </p>
+        <p>
+          Questions about these terms? Reach out at{' '}
+          <span className="text-text">[YOUR_CONTACT_EMAIL]</span>.
+        </p>
+      </div>
     </div>
   );
 }

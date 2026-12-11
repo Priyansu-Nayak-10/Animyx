@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -68,31 +68,10 @@ const RAIL_ITEMS: NavItem[] = [
   },
 ];
 
-const XP_RING_RADIUS = 22;
-const XP_RING_CIRCUMFERENCE = 2 * Math.PI * XP_RING_RADIUS;
-
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const xpGradId = useId();
-  const { user, entries, profileUsername, profileLevel, signOut } = useLibrary();
+  const { user, profileUsername, profileAvatarUrl, signOut } = useLibrary();
   const [signingOut, setSigningOut] = useState(false);
-
-  // Derive XP progress to next level using the same formula as src/lib/actions/profile.ts
-  const { displayLevel, xpProgress } = useMemo(() => {
-    let completedCount = 0;
-    let ratedCount = 0;
-    for (const row of entries.values()) {
-      if (row.status === 'completed') completedCount += 1;
-      if (row.rating !== null) ratedCount += 1;
-    }
-    const xp = Math.max(0, entries.size * 25 + completedCount * 100 + ratedCount * 25);
-    const derivedLevel = Math.floor(Math.sqrt(xp / 50)) + 1;
-    const lvl = Math.max(1, profileLevel || derivedLevel);
-    const floorXp = 50 * Math.pow(lvl - 1, 2);
-    const nextXp = 50 * Math.pow(lvl, 2);
-    const ratio = Math.min(1, Math.max(0, (xp - floorXp) / Math.max(1, nextXp - floorXp)));
-    return { displayLevel: lvl, xpProgress: ratio };
-  }, [entries, profileLevel]);
 
   const isAuthPage =
     pathname === '/login' ||
@@ -274,57 +253,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* Live IST · JST Clock */}
             <TopBarClock />
 
-            {/* Far Right: Profile Avatar + XP Ring OR Sign in Ghost Button */}
+            {/* Far Right: Profile Avatar OR Sign in Ghost Button */}
             <div className="relative z-10 flex shrink-0 items-center">
               {user ? (
                 <Link
                   href="/profile"
-                  aria-label={`Profile, level ${displayLevel}`}
+                  aria-label={`Profile (${displayName})`}
                   aria-current={isProfileActive ? 'page' : undefined}
-                  className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+                  className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[#3b2f6b] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
                 >
-                  <svg
-                    width="52"
-                    height="52"
-                    viewBox="0 0 52 52"
-                    aria-hidden="true"
-                    className="absolute inset-0"
-                  >
-                    <defs>
-                      <linearGradient id={xpGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#a78bfa" />
-                        <stop offset="100%" stopColor="#e879f9" />
-                      </linearGradient>
-                    </defs>
-                    <circle
-                      cx="26"
-                      cy="26"
-                      r={XP_RING_RADIUS}
-                      fill="none"
-                      stroke="#26223a"
-                      strokeWidth="3"
+                  {profileAvatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={profileAvatarUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
                     />
-                    <circle
-                      cx="26"
-                      cy="26"
-                      r={XP_RING_RADIUS}
-                      fill="none"
-                      stroke={`url(#${xpGradId})`}
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeDasharray={XP_RING_CIRCUMFERENCE}
-                      strokeDashoffset={XP_RING_CIRCUMFERENCE * (1 - xpProgress)}
-                      transform="rotate(-90 26 26)"
-                    />
-                  </svg>
-
-                  <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white">
-                    {avatarInitial}
-                  </span>
-
-                  <span className="absolute -right-1 -bottom-0.5 rounded-[7px] border border-[#2f2a4d] bg-[#1b1830] px-1.5 py-[1px] font-heading text-[10px] leading-tight font-bold text-[#e9e5ff] tabular-nums">
-                    LV {displayLevel}
-                  </span>
+                  ) : (
+                    <span>{avatarInitial}</span>
+                  )}
                 </Link>
               ) : (
                 <Link
@@ -392,8 +339,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="absolute h-12 w-12 -skew-x-[10deg] rounded-[15px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
               />
             )}
-            <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white ring-2 ring-[#26223a]">
-              {avatarInitial}
+            <span className="relative z-10 flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white ring-2 ring-[#26223a]">
+              {profileAvatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={profileAvatarUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                avatarInitial
+              )}
             </span>
           </Link>
         ) : (

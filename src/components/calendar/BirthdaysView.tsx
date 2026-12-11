@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CharacterBirthdayItem } from '@/lib/anilist/features';
 import { useLibrary } from '@/components/providers/LibraryProvider';
-import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
 
 const MONTHS = [
@@ -47,8 +46,7 @@ export function BirthdaysView({
   followingOnly: boolean;
   initialNowMs: number;
 }) {
-  const { user, entries, openSignInPrompt } = useLibrary();
-  const { showToast } = useToast();
+  const { entries } = useLibrary();
 
   const today = useMemo(() => new Date(initialNowMs), [initialNowMs]);
   const [viewYear, setViewYear] = useState(today.getFullYear());
@@ -58,7 +56,6 @@ export function BirthdaysView({
     month: today.getMonth(),
     day: today.getDate(),
   });
-  const [remindOnTelegram, setRemindOnTelegram] = useState(false);
 
   const filteredBirthdays = useMemo(() => {
     if (!followingOnly) return birthdays;
@@ -113,21 +110,6 @@ export function BirthdaysView({
       month: today.getMonth(),
       day: today.getDate(),
     });
-  };
-
-  const handleToggleRemind = () => {
-    if (!user) {
-      openSignInPrompt();
-      return;
-    }
-    const next = !remindOnTelegram;
-    setRemindOnTelegram(next);
-    showToast(
-      next
-        ? 'Birthday reminders enabled for Telegram'
-        : 'Birthday reminders paused',
-      next ? 'success' : 'info',
-    );
   };
 
   return (
@@ -371,31 +353,7 @@ export function BirthdaysView({
           </div>
         )}
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={remindOnTelegram}
-          onClick={handleToggleRemind}
-          className="mt-2.5 flex w-full items-center justify-between gap-3 border-t border-[var(--ax-line)] px-1 pt-3.5 text-left text-[0.88rem] font-medium text-[var(--ax-text)] cursor-pointer"
-        >
-          <span>Remind me on Telegram</span>
-          <span
-            aria-hidden="true"
-            className={cn(
-              'relative h-5 w-[34px] shrink-0 rounded-full transition-colors',
-              remindOnTelegram ? 'bg-[image:var(--ax-brand)]' : 'bg-[#2a2940]',
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-[3px] h-3.5 w-3.5 rounded-full transition-all',
-                remindOnTelegram ? 'left-[17px] bg-white' : 'left-[3px] bg-[#8f8ab5]',
-              )}
-            />
-          </span>
-        </button>
-
-        <p className="mt-2.5 px-1 text-[0.8rem] text-[var(--ax-muted)]">
+        <p className="mt-3 border-t border-[var(--ax-line)] px-1 pt-3 text-[0.8rem] text-[var(--ax-muted)]">
           With Following only on, you see characters from anime in your library.
         </p>
       </aside>

@@ -23,11 +23,15 @@ SET
   file_size_limit = EXCLUDED.file_size_limit,
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
--- Storage RLS policies for avatars bucket
-DROP POLICY IF EXISTS "Public read avatars" ON storage.objects;
-CREATE POLICY "Public read avatars"
+-- Storage RLS policies for avatars bucket (owner-only read/write)
+DROP POLICY IF EXISTS "Users can read own avatar" ON storage.objects;
+CREATE POLICY "Users can read own avatar"
   ON storage.objects FOR SELECT
-  USING (bucket_id = 'avatars');
+  TO authenticated
+  USING (
+    bucket_id = 'avatars'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+  );
 
 DROP POLICY IF EXISTS "Users can upload own avatar" ON storage.objects;
 CREATE POLICY "Users can upload own avatar"

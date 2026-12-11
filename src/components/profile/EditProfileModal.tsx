@@ -9,7 +9,7 @@ import {
   type FormEvent,
 } from 'react';
 import { Upload, X } from 'lucide-react';
-import { PRESET_AVATARS } from '@/config/avatars';
+import { PRESET_AVATARS, normalizeAvatarUrl } from '@/config/avatars';
 import { updateProfileAction } from '@/lib/actions/profile';
 import { createClient } from '@/lib/supabase/client';
 import { useLibrary } from '@/components/providers/LibraryProvider';
@@ -112,7 +112,7 @@ export function EditProfileModal({
 
     const timer = window.setTimeout(() => {
       setUsername(initialUsername);
-      setAvatarUrl(initialAvatarUrl);
+      setAvatarUrl(normalizeAvatarUrl(initialAvatarUrl));
       setPendingBlob(null);
       setPendingPreviewUrl(null);
       setCropSrc(null);
@@ -248,25 +248,26 @@ export function EditProfileModal({
     let finalAvatarUrl = avatarUrl;
 
     if (pendingBlob && user) {
-      try {
-        const supabase = createClient();
-        const filePath = `${user.id}/avatar-${Date.now()}.png`;
-        const { error: uploadErr } = await supabase.storage
-          .from('avatars')
-          .upload(filePath, pendingBlob, {
-            contentType: 'image/png',
-            upsert: true,
-          });
-        if (!uploadErr) {
-          const { data: pub } = supabase.storage.from('avatars').getPublicUrl(filePath);
-          if (pub?.publicUrl) finalAvatarUrl = pub.publicUrl;
-        } else if (pendingPreviewUrl) {
-          // Fallback to cropped data URL if storage bucket isn't provisioned yet
-          finalAvatarUrl = pendingPreviewUrl;
-        }
-      } catch {
-        if (pendingPreviewUrl) finalAvatarUrl = pendingPreviewUrl;
+      const supabase = createClient();
+      const filePath = `${user.id}/avatar-${Date.now()}.png`;
+      const { error: uploadErr } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, pendingBlob, {
+          contentType: 'image/png',
+          upsert: true,
+        });
+      if (uploadErr) {
+        setSaving(false);
+        setAvatarError('Could not upload photo. Please try again or choose a preset avatar.');
+        return;
       }
+      const { data: pub } = supabase.storage.from('avatars').getPublicUrl(filePath);
+      if (!pub?.publicUrl) {
+        setSaving(false);
+        setAvatarError('Could not resolve uploaded photo URL. Please try again.');
+        return;
+      }
+      finalAvatarUrl = pub.publicUrl;
     }
 
     const res = await updateProfileAction({
@@ -458,7 +459,7 @@ export function EditProfileModal({
                 <PresetAvatarButton
                   key={preset.id}
                   avatar={preset}
-                  selected={displayedPreviewUrl === preset.src}
+                  selected={normalizeAvatarUrl(displayedPreviewUrl) === preset.src}
                   onSelect={() => {
                     setAvatarError(null);
                     setPendingBlob(null);

@@ -23,6 +23,22 @@ function addUtcDays(date: Date, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+interface TelegramRecipient {
+  chatId: string;
+  notifyNewEpisode: boolean;
+  notifySequel: boolean;
+}
+
+const EPISODE_ALERT_TYPES = new Set<AlertType>(['new_episode', 'finished_airing']);
+const SEQUEL_ALERT_TYPES = new Set<AlertType>([
+  'new_release',
+  'next_season',
+  'release_day_before',
+  'release_day',
+  'date_confirmed',
+  'date_changed',
+]);
+
 async function getActiveTelegramMap(admin: ReturnType<typeof createAdminClient>) {
   const { data } = await admin
     .from('telegram_links')
@@ -30,16 +46,41 @@ async function getActiveTelegramMap(admin: ReturnType<typeof createAdminClient>)
     .eq('send_enabled', true)
     .not('chat_id', 'is', null);
 
-  const map = new Map<string, string>();
+  const userIds = (data ?? []).map((r) => r.user_id as string).filter(Boolean);
+  const prefsByUser = new Map<string, { notifyNewEpisode: boolean; notifySequel: boolean }>();
+
+  if (userIds.length > 0) {
+    const { data: profiles } = await admin
+      .from('profiles')
+      .select('id, notify_new_episode, notify_sequel')
+      .in('id', userIds);
+
+    for (const p of profiles ?? []) {
+      prefsByUser.set(p.id as string, {
+        notifyNewEpisode: p.notify_new_episode !== false,
+        notifySequel: p.notify_sequel !== false,
+      });
+    }
+  }
+
+  const map = new Map<string, TelegramRecipient>();
   for (const row of data ?? []) {
-    if (row.chat_id) map.set(row.user_id as string, row.chat_id as string);
+    if (row.chat_id) {
+      const uid = row.user_id as string;
+      const prefs = prefsByUser.get(uid);
+      map.set(uid, {
+        chatId: row.chat_id as string,
+        notifyNewEpisode: prefs?.notifyNewEpisode ?? true,
+        notifySequel: prefs?.notifySequel ?? true,
+      });
+    }
   }
   return map;
 }
 
 async function sendDedupedTelegramCard(params: {
   admin: ReturnType<typeof createAdminClient>;
-  tgMap: Map<string, string>;
+  tgMap: Map<string, TelegramRecipient>;
   userId: string;
   type: AlertType;
   anilistId: number;
@@ -51,8 +92,11 @@ async function sendDedupedTelegramCard(params: {
   htmlCaption: string;
   inlineKeyboard?: InlineKeyboardButton[][];
 }): Promise<boolean> {
-  const chatId = params.tgMap.get(params.userId);
-  if (!chatId) return false;
+  const recipient = params.tgMap.get(params.userId);
+  if (!recipient) return false;
+  if (EPISODE_ALERT_TYPES.has(params.type) && !recipient.notifyNewEpisode) return false;
+  if (SEQUEL_ALERT_TYPES.has(params.type) && !recipient.notifySequel) return false;
+  const chatId = recipient.chatId;
 
   const { error: insertErr } = await params.admin.from('alerts').insert({
     user_id: params.userId,
@@ -83,7 +127,7 @@ async function sendDedupedTelegramCard(params: {
 
 async function sendFinishedAiringForAnime(params: {
   admin: ReturnType<typeof createAdminClient>;
-  tgMap: Map<string, string>;
+  tgMap: Map<string, TelegramRecipient>;
   appUrl: string;
   anime: Anime;
 }): Promise<number> {
@@ -151,7 +195,7 @@ async function sendFinishedAiringForAnime(params: {
 
 async function runEpisodesJob(
   admin: ReturnType<typeof createAdminClient>,
-  tgMap: Map<string, string>,
+  tgMap: Map<string, TelegramRecipient>,
 ) {
   const nowSec = Math.floor(Date.now() / 1000);
   const appUrl = getAppBaseUrl();
@@ -332,7 +376,7 @@ async function runEpisodesJob(
 
 async function runDailyJob(
   admin: ReturnType<typeof createAdminClient>,
-  tgMap: Map<string, string>,
+  tgMap: Map<string, TelegramRecipient>,
 ) {
   const appUrl = getAppBaseUrl();
   let sent = 0;

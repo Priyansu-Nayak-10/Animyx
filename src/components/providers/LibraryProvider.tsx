@@ -14,6 +14,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { LogIn, X } from 'lucide-react';
 import { safeNext } from '@/lib/auth/safeNext';
+import { normalizeAvatarUrl } from '@/config/avatars';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
@@ -102,7 +103,6 @@ interface LibraryContextValue {
   profileTimezone: string | null;
   profileUsername: string | null;
   profileAvatarUrl: string | null;
-  profileLevel: number;
   setProfileIdentity: (patch: { username?: string | null; avatarUrl?: string | null }) => void;
   clearLocalUserData: () => void;
   saveLibraryStatus: (malId: number, status: LibraryStatus, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
@@ -144,7 +144,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [profileTimezone, setProfileTimezone] = useState<string | null>(null);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
-  const [profileLevel, setProfileLevel] = useState<number>(1);
   const [promptOpen, setPromptOpen] = useState(false);
 
   const loadUserData = useCallback(
@@ -157,7 +156,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('lists').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('list_items').select('*').eq('user_id', uid).order('position', { ascending: true }),
-          supabase.from('profiles').select('username, avatar_url, level, timezone').eq('id', uid).maybeSingle(),
+          supabase.from('profiles').select('username, avatar_url, timezone').eq('id', uid).maybeSingle(),
         ]);
 
         const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
@@ -172,13 +171,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         let resolvedProfile = profileRes.data as {
           username?: string | null;
           avatar_url?: string | null;
-          level?: number | null;
           timezone?: string | null;
         } | null;
         if (profileRes.error) {
           const fallbackProfile = await supabase
             .from('profiles')
-            .select('username, level, timezone')
+            .select('username, timezone')
             .eq('id', uid)
             .maybeSingle();
           resolvedProfile = fallbackProfile.data as typeof resolvedProfile;
@@ -186,8 +184,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
         setProfileTimezone((resolvedProfile?.timezone as string | null) ?? null);
         setProfileUsername((resolvedProfile?.username as string | null) ?? null);
-        setProfileAvatarUrl((resolvedProfile?.avatar_url as string | null) ?? null);
-        setProfileLevel(Number(resolvedProfile?.level ?? 1));
+        setProfileAvatarUrl(normalizeAvatarUrl((resolvedProfile?.avatar_url as string | null) ?? null));
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
@@ -571,7 +568,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setProfileTimezone(null);
       setProfileUsername(null);
       setProfileAvatarUrl(null);
-      setProfileLevel(1);
       setPromptOpen(false);
       router.replace('/');
       router.refresh();
@@ -611,7 +607,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         profileTimezone,
         profileUsername,
         profileAvatarUrl,
-        profileLevel,
         setProfileIdentity,
         clearLocalUserData,
         saveLibraryStatus,

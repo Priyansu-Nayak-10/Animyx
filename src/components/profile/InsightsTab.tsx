@@ -62,7 +62,7 @@ export function InsightsTab({ data }: InsightsTabProps) {
           <p className="mt-2 text-[34px] leading-none font-bold text-[#60a5fa] tabular-nums">
             {episodesWatched}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">across all statuses</p>
+          <p className="mt-2 text-xs text-[#a9a5c4]">from completed anime</p>
         </div>
 
         <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
@@ -70,7 +70,7 @@ export function InsightsTab({ data }: InsightsTabProps) {
           <p className="mt-2 text-[34px] leading-none font-bold text-[#f2f0fa] tabular-nums">
             {formatWatchHoursMinutes(watchTimeMinutes)}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">from watched episodes</p>
+          <p className="mt-2 text-xs text-[#a9a5c4]">from completed episodes</p>
         </div>
 
         <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
