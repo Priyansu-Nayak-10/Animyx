@@ -99,10 +99,10 @@ export function OverviewTab({ data }: OverviewTabProps) {
                 No anime in your library yet. Start tracking shows to see your status breakdown.
               </p>
               <Link
-                href="/discover"
+                href="/explore"
                 className="inline-flex items-center rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
               >
-                Explore Discover
+                Open Explore
               </Link>
             </div>
           ) : (
@@ -164,10 +164,10 @@ export function OverviewTab({ data }: OverviewTabProps) {
                 Add anime to your library to uncover your top genres.
               </p>
               <Link
-                href="/discover"
+                href="/explore"
                 className="inline-flex items-center rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
               >
-                Explore Discover
+                Open Explore
               </Link>
             </div>
           ) : (

@@ -23,11 +23,11 @@ import type { LibraryTab, SortKey } from '@/components/library/libraryUtils';
 const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'lists'>, { title: string; message: string }> = {
   watching: {
     title: 'Nothing in Watching yet',
-    message: 'Find something airing or finished in Discover to start tracking.',
+    message: 'Find something airing or finished in Explore to start tracking.',
   },
   plan_to_watch: {
     title: 'Nothing in Plan to Watch yet',
-    message: 'Save upcoming or future picks from Discover and Calendar.',
+    message: 'Save upcoming or future picks from Explore and Calendar.',
   },
   completed: {
     title: 'Nothing in Completed yet',

@@ -3,13 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass } from 'lucide-react';
 import type { DiscoverResult } from '@/lib/anilist/discover';
+import type { StudioOrCreatorItem } from '@/lib/anilist/features';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { StudiosClient } from '@/components/studios/StudiosClient';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
+import { cn } from '@/lib/utils';
 import { DiscoverHero } from './DiscoverHero';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { Paginator } from './Paginator';
+
+export type ExploreTabKey = 'anime' | 'studios' | 'creators';
 
 interface DiscoverClientProps {
   initialResult: DiscoverResult;
@@ -17,6 +22,9 @@ interface DiscoverClientProps {
   themes: string[];
   initialValues: DiscoverFilterValues;
   initialSeed?: string;
+  initialTab?: ExploreTabKey;
+  studios?: StudioOrCreatorItem[];
+  creators?: StudioOrCreatorItem[];
 }
 
 function makeSeed(): string {
@@ -41,8 +49,13 @@ function buildQueryParams(
   vals: DiscoverFilterValues,
   page: number,
   seed?: string,
+  tab: ExploreTabKey = 'anime',
 ): URLSearchParams {
   const sp = new URLSearchParams();
+  if (tab !== 'anime') {
+    sp.set('tab', tab);
+    return sp;
+  }
   if (vals.q.trim()) sp.set('q', vals.q.trim());
   if (vals.genres) sp.set('genres', vals.genres);
   if (vals.tags) sp.set('tags', vals.tags);
@@ -69,8 +82,12 @@ function parseValuesFromSearch(search: string): {
   vals: DiscoverFilterValues;
   page: number;
   seed?: string;
+  tab: ExploreTabKey;
 } {
   const sp = new URLSearchParams(search);
+  const rawTab = sp.get('tab');
+  const tab: ExploreTabKey =
+    rawTab === 'studios' || rawTab === 'creators' ? rawTab : 'anime';
   const q = sp.get('q') ?? '';
   const orderRaw = sp.get('order_by') ?? '';
   const vals: DiscoverFilterValues = {
@@ -86,7 +103,7 @@ function parseValuesFromSearch(search: string): {
   };
   const page = Math.max(1, Number.parseInt(sp.get('page') || '1', 10) || 1);
   const seed = sp.get('seed') ?? undefined;
-  return { vals, page, seed };
+  return { vals, page, seed, tab };
 }
 
 const MAX_CLIENT_CACHE = 60;
@@ -97,7 +114,11 @@ export function DiscoverClient({
   themes,
   initialValues,
   initialSeed,
+  initialTab = 'anime',
+  studios = [],
+  creators = [],
 }: DiscoverClientProps) {
+  const [activeTab, setActiveTab] = useState<ExploreTabKey>(initialTab);
   const [values, setValues] = useState<DiscoverFilterValues>(initialValues);
   const [page, setPage] = useState<number>(initialResult.currentPage);
   const [seed, setSeed] = useState<string | undefined>(initialSeed);
@@ -128,6 +149,7 @@ export function DiscoverClient({
     initialValues,
     initialResult.currentPage,
     initialSeed,
+    initialTab,
   ).toString();
   const prevInitialKeyRef = useRef<string>(initialKey);
 
@@ -137,6 +159,7 @@ export function DiscoverClient({
       prevInitialKeyRef.current = initialKey;
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
       abortRef.current?.abort();
+      setActiveTab(initialTab);
       setValues(initialValues);
       setPage(initialResult.currentPage);
       setSeed(initialSeed);
@@ -144,7 +167,7 @@ export function DiscoverClient({
       setLoading(false);
       setErrorState(null);
     }
-  }, [initialKey, initialResult, initialValues, initialSeed, setCache]);
+  }, [initialKey, initialResult, initialValues, initialSeed, initialTab, setCache]);
 
   const runFetch = useCallback(
     (
@@ -166,9 +189,9 @@ export function DiscoverClient({
       setSeed(nextSeed);
       setErrorState(null);
 
-      const sp = buildQueryParams(nextVals, nextPage, nextSeed);
+      const sp = buildQueryParams(nextVals, nextPage, nextSeed, 'anime');
       const qs = sp.toString();
-      const pageUrl = qs ? `/discover?${qs}` : '/discover';
+      const pageUrl = qs ? `/explore?${qs}` : '/explore';
 
       if (historyMode === 'push') {
         window.history.pushState(null, '', pageUrl);
@@ -225,7 +248,7 @@ export function DiscoverClient({
             window.history.replaceState(
               null,
               '',
-              correctedQs ? `/discover?${correctedQs}` : '/discover',
+              correctedQs ? `/explore?${correctedQs}` : '/explore',
             );
           }
           setResult(data);
@@ -256,10 +279,13 @@ export function DiscoverClient({
   useEffect(() => {
     const onPopState = () => {
       const parsed = parseValuesFromSearch(window.location.search);
-      runFetch(parsed.vals, parsed.page, parsed.seed, {
-        debounceMs: 0,
-        historyMode: 'none',
-      });
+      setActiveTab(parsed.tab);
+      if (parsed.tab === 'anime') {
+        runFetch(parsed.vals, parsed.page, parsed.seed, {
+          debounceMs: 0,
+          historyMode: 'none',
+        });
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => {
@@ -268,6 +294,13 @@ export function DiscoverClient({
       abortRef.current?.abort();
     };
   }, [runFetch]);
+
+  const handleTabChange = (nextTab: ExploreTabKey) => {
+    setActiveTab(nextTab);
+    const sp = buildQueryParams(values, page, seed, nextTab);
+    const qs = sp.toString();
+    window.history.pushState(null, '', qs ? `/explore?${qs}` : '/explore');
+  };
 
   const isShuffle = computeIsShuffle(values);
 
@@ -349,6 +382,7 @@ export function DiscoverClient({
       <div className="theme-anime space-y-[18px]">
         <DiscoverHero
           q={values.q}
+          activeTab={activeTab}
           isShuffle={isShuffle}
           mode={result.mode}
           currentPage={result.currentPage}
@@ -358,19 +392,62 @@ export function DiscoverClient({
           onClearQuery={clearQuery}
         />
 
-        <FilterPanel
-          values={values}
-          genres={genres}
-          themes={themes}
-          isShuffle={isShuffle}
-          onApplyFilter={handleFilterChange}
-          onApplyGenresAndThemes={handleApplyGenresAndThemes}
-          onReset={handleReset}
-          onShuffle={handleShuffle}
-        />
+        {/* Explore Tabs: Anime / Studios / Creators */}
+        <div
+          role="tablist"
+          aria-label="Explore sections"
+          className="no-scrollbar flex items-center gap-2.5 overflow-x-auto px-0.5 py-1"
+        >
+          {(
+            [
+              { key: 'anime', label: 'Anime' },
+              { key: 'studios', label: 'Studios' },
+              { key: 'creators', label: 'Creators' },
+            ] as const
+          ).map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleTabChange(t.key)}
+                className={cn(
+                  'shrink-0 rounded-xl border px-[18px] py-[11px] text-[0.9rem] font-medium transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed] motion-reduce:transition-none',
+                  active
+                    ? 'border-transparent bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white shadow-[0_6px_22px_rgba(192,38,211,0.45)] motion-reduce:shadow-none'
+                    : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
+                )}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === 'anime' && (
+          <FilterPanel
+            values={values}
+            genres={genres}
+            themes={themes}
+            isShuffle={isShuffle}
+            onApplyFilter={handleFilterChange}
+            onApplyGenresAndThemes={handleApplyGenresAndThemes}
+            onReset={handleReset}
+            onShuffle={handleShuffle}
+          />
+        )}
       </div>
 
-      {loading ? (
+      {activeTab === 'studios' || activeTab === 'creators' ? (
+        <StudiosClient
+          key={activeTab}
+          studios={studios}
+          creators={creators}
+          embeddedKind={activeTab}
+        />
+      ) : loading ? (
         <div
           aria-busy="true"
           aria-label="Loading anime results"

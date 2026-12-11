@@ -201,7 +201,7 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
               {anime.genres.map((g) => (
                 <Link
                   key={g}
-                  href={`/discover?genres=${encodeURIComponent(g)}`}
+                  href={`/explore?genres=${encodeURIComponent(g)}`}
                   className="rounded-full border border-border bg-elevated px-3 py-0.5 text-xs text-muted transition-colors hover:border-accent/60 hover:text-text"
                 >
                   {g}

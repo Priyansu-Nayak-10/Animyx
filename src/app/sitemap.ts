@@ -7,9 +7,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   );
   const routes = [
     '',
-    '/discover',
+    '/explore',
     '/calendar',
-    '/studios',
     '/updates',
     '/privacy',
     '/terms',

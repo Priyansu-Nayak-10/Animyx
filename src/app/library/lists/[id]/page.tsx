@@ -216,9 +216,9 @@ export default function LibraryListDetailPage({ params }: { params: Promise<{ id
         <EmptyState
           icon={ListPlus}
           title="No anime in this list yet"
-          message="Add titles from Discover or any anime detail page."
-          actionLabel="Browse Discover"
-          actionHref="/discover"
+          message="Add titles from Explore or any anime detail page."
+          actionLabel="Browse Explore"
+          actionHref="/explore"
         />
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">

@@ -58,7 +58,7 @@ export function HomeSeasonSection({ current, next }: HomeSeasonSectionProps) {
       <SectionHeader
         title="This season"
         subtitle="New releases, no repeats from the rows above"
-        href={`/discover?season=${active.seasonParam}&year=${active.year}&order_by=popularity`}
+        href={`/explore?season=${active.seasonParam}&year=${active.year}&order_by=popularity`}
         linkLabel="View all"
         rightSlot={rightSlot}
       />

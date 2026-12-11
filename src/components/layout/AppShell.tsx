@@ -6,12 +6,12 @@ import { usePathname } from 'next/navigation';
 import {
   BellRing,
   Bookmark,
-  Building2,
   CalendarDays,
   Compass,
   Home,
   LogIn,
   LogOut,
+  User,
   type LucideIcon,
 } from 'lucide-react';
 import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
@@ -37,10 +37,14 @@ const RAIL_ITEMS: NavItem[] = [
     match: (p) => p === '/',
   },
   {
-    href: '/discover',
-    label: 'Discover',
+    href: '/explore',
+    label: 'Explore',
     icon: Compass,
-    match: (p) => p.startsWith('/discover') || p.startsWith('/anime/'),
+    match: (p) =>
+      p.startsWith('/explore') ||
+      p.startsWith('/discover') ||
+      p.startsWith('/studios') ||
+      p.startsWith('/anime/'),
   },
   {
     href: '/calendar',
@@ -55,16 +59,16 @@ const RAIL_ITEMS: NavItem[] = [
     match: (p) => p.startsWith('/library') || p.startsWith('/lists'),
   },
   {
-    href: '/studios',
-    label: 'Studios',
-    icon: Building2,
-    match: (p) => p.startsWith('/studios'),
-  },
-  {
     href: '/updates',
     label: 'Updates',
     icon: BellRing,
     match: (p) => p.startsWith('/updates') || p.startsWith('/news'),
+  },
+  {
+    href: '/profile',
+    label: 'Profile',
+    icon: User,
+    match: (p) => p.startsWith('/profile') || p.startsWith('/settings'),
   },
 ];
 
@@ -86,7 +90,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     user?.email?.split('@')[0] ||
     'Guest';
   const avatarInitial = displayName.slice(0, 1).toUpperCase();
-  const isProfileActive = pathname.startsWith('/profile') || pathname.startsWith('/settings');
 
   const safeReturn = safeNext(pathname || '/');
   const loginHref =
@@ -253,14 +256,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* Live IST · JST Clock */}
             <TopBarClock />
 
-            {/* Far Right: Profile Avatar OR Sign in Ghost Button */}
+            {/* Far Right: Non-interactive Profile Avatar OR Sign in Ghost Button */}
             <div className="relative z-10 flex shrink-0 items-center">
               {user ? (
-                <Link
-                  href="/profile"
-                  aria-label={`Profile (${displayName})`}
-                  aria-current={isProfileActive ? 'page' : undefined}
-                  className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[#3b2f6b] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
+                <div
+                  aria-label={`Signed in as ${displayName}`}
+                  className="relative flex h-10 w-10 select-none items-center justify-center overflow-hidden rounded-full border border-[#3b2f6b] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white"
                 >
                   {profileAvatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -272,7 +273,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   ) : (
                     <span>{avatarInitial}</span>
                   )}
-                </Link>
+                </div>
               ) : (
                 <Link
                   href={loginHref}
@@ -290,21 +291,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {/* MOBILE BOTTOM DOCK (below md, layout unchanged) */}
+      {/* MOBILE BOTTOM DOCK (below md, 6 destinations fitting 360px+) */}
       <nav
         aria-label="Main"
         style={{ bottom: 'calc(14px + env(safe-area-inset-bottom))' }}
-        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-7 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-2 shadow-2xl md:hidden"
+        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-6 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-2 shadow-2xl md:hidden"
       >
         {RAIL_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.match(pathname);
+          const isProfileSlot = item.href === '/profile';
 
           return (
             <Link
               key={item.href}
-              href={item.href}
-              aria-label={item.label}
+              href={isProfileSlot && !user ? loginHref : item.href}
+              aria-label={isProfileSlot && !user ? 'Sign in' : item.label}
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'relative flex h-12 w-full items-center justify-center rounded-2xl transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
@@ -317,50 +319,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="absolute h-12 w-12 -skew-x-[10deg] rounded-[15px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
                 />
               )}
-              <Icon className="relative z-10 h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+              {isProfileSlot && user ? (
+                <span className="relative z-10 flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white ring-2 ring-[#26223a]">
+                  {profileAvatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={profileAvatarUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    avatarInitial
+                  )}
+                </span>
+              ) : (
+                <Icon className="relative z-10 h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+              )}
             </Link>
           );
         })}
-
-        {/* 6th Slot: Profile Avatar or Log in */}
-        {user ? (
-          <Link
-            href="/profile"
-            aria-label={`Profile (${displayName})`}
-            aria-current={isProfileActive ? 'page' : undefined}
-            className={cn(
-              'relative flex h-12 w-full items-center justify-center rounded-2xl transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
-              isProfileActive ? '-translate-y-4 text-white' : 'text-[#a59fc4]',
-            )}
-          >
-            {isProfileActive && (
-              <span
-                aria-hidden="true"
-                className="absolute h-12 w-12 -skew-x-[10deg] rounded-[15px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
-              />
-            )}
-            <span className="relative z-10 flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white ring-2 ring-[#26223a]">
-              {profileAvatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={profileAvatarUrl}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                avatarInitial
-              )}
-            </span>
-          </Link>
-        ) : (
-          <Link
-            href={loginHref}
-            aria-label="Log in"
-            className="relative flex h-12 w-full items-center justify-center rounded-2xl text-[#a59fc4] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
-          >
-            <LogIn className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
-          </Link>
-        )}
       </nav>
     </div>
   );

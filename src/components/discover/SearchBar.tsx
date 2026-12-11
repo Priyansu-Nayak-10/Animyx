@@ -31,7 +31,7 @@ export function SearchBar({
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    router.push(`/discover?q=${encodeURIComponent(trimmed)}`);
+    router.push(`/explore?q=${encodeURIComponent(trimmed)}`);
   };
 
   return (

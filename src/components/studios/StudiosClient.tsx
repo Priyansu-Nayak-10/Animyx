@@ -14,13 +14,18 @@ function formatFavs(n: number): string {
 export function StudiosClient({
   studios,
   creators,
+  embeddedKind,
 }: {
   studios: StudioOrCreatorItem[];
   creators: StudioOrCreatorItem[];
+  embeddedKind?: 'studios' | 'creators';
 }) {
-  const [kind, setKind] = useState<'studios' | 'creators'>('studios');
+  const [localKind, setLocalKind] = useState<'studios' | 'creators'>('studios');
+  const kind = embeddedKind ?? localKind;
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<number | null>(studios[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<number | null>(
+    (kind === 'studios' ? studios[0]?.id : creators[0]?.id) ?? null,
+  );
   const [sortBy, setSortBy] = useState<'new' | 'top'>('new');
 
   const pool = kind === 'studios' ? studios : creators;
@@ -51,7 +56,7 @@ export function StudiosClient({
   }, [activeItem, sortBy]);
 
   const handleSwitchKind = (next: 'studios' | 'creators') => {
-    setKind(next);
+    setLocalKind(next);
     setQuery('');
     const nextPool = next === 'studios' ? studios : creators;
     setSelectedId(nextPool[0]?.id ?? null);
@@ -60,44 +65,48 @@ export function StudiosClient({
   return (
     <div className="space-y-4">
       <div className="theme-anime">
-        <PageHero
-          title="Studios & Creators"
-          subtitle="Find who made the anime you love"
-          kanji="夢"
-        />
+        {!embeddedKind && (
+          <PageHero
+            title="Studios & Creators"
+            subtitle="Find who made the anime you love"
+            kanji="夢"
+          />
+        )}
 
         {/* Tabs + Search Bar */}
-        <div className="mt-4 flex flex-wrap items-center gap-2.5 py-1.5">
-          <div role="tablist" aria-label="Studios or Creators" className="flex shrink-0 items-center gap-2.5">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={kind === 'studios'}
-              onClick={() => handleSwitchKind('studios')}
-              className={cn(
-                'rounded-xl border px-[18px] py-[11px] text-[0.9rem] font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed]',
-                kind === 'studios'
-                  ? 'border-transparent bg-[image:var(--ax-brand)] text-white shadow-[0_6px_22px_rgba(192,38,211,0.45)]'
-                  : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
-              )}
-            >
-              Studios
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={kind === 'creators'}
-              onClick={() => handleSwitchKind('creators')}
-              className={cn(
-                'rounded-xl border px-[18px] py-[11px] text-[0.9rem] font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed]',
-                kind === 'creators'
-                  ? 'border-transparent bg-[image:var(--ax-brand)] text-white shadow-[0_6px_22px_rgba(192,38,211,0.45)]'
-                  : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
-              )}
-            >
-              Creators
-            </button>
-          </div>
+        <div className={cn('flex flex-wrap items-center gap-2.5 py-1.5', !embeddedKind && 'mt-4')}>
+          {!embeddedKind && (
+            <div role="tablist" aria-label="Studios or Creators" className="flex shrink-0 items-center gap-2.5">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={kind === 'studios'}
+                onClick={() => handleSwitchKind('studios')}
+                className={cn(
+                  'rounded-xl border px-[18px] py-[11px] text-[0.9rem] font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed]',
+                  kind === 'studios'
+                    ? 'border-transparent bg-[image:var(--ax-brand)] text-white shadow-[0_6px_22px_rgba(192,38,211,0.45)]'
+                    : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
+                )}
+              >
+                Studios
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={kind === 'creators'}
+                onClick={() => handleSwitchKind('creators')}
+                className={cn(
+                  'rounded-xl border px-[18px] py-[11px] text-[0.9rem] font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed]',
+                  kind === 'creators'
+                    ? 'border-transparent bg-[image:var(--ax-brand)] text-white shadow-[0_6px_22px_rgba(192,38,211,0.45)]'
+                    : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
+                )}
+              >
+                Creators
+              </button>
+            </div>
+          )}
 
           <label className="relative min-w-[200px] flex-1">
             <Search

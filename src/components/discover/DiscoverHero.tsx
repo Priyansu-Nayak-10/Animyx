@@ -6,6 +6,7 @@ import type { DiscoverPaginationMode } from '@/lib/anilist/discover';
 
 interface DiscoverHeroProps {
   q?: string;
+  activeTab?: 'anime' | 'studios' | 'creators';
   isShuffle?: boolean;
   mode?: DiscoverPaginationMode;
   currentPage?: number;
@@ -17,6 +18,7 @@ interface DiscoverHeroProps {
 
 export function DiscoverHero({
   q,
+  activeTab = 'anime',
   isShuffle = true,
   mode = 'shuffle',
   currentPage = 1,
@@ -25,11 +27,14 @@ export function DiscoverHero({
   loading = false,
   onClearQuery,
 }: DiscoverHeroProps) {
-  const title = q ? `Results for “${q}”` : 'Discover';
+  const title = activeTab === 'anime' && q ? `Results for “${q}”` : 'Explore';
 
-  const subtitle = loading ? (
-    'Finding matching anime…'
-  ) : q ? (
+  const subtitle =
+    activeTab !== 'anime' ? (
+      'Find the studios and creators behind the anime you love.'
+    ) : loading ? (
+      'Finding matching anime…'
+    ) : q ? (
     mode === 'exact' && typeof totalCount === 'number' ? (
       <>
         <b className="font-semibold text-[var(--ax-accent)]">{totalCount}</b>{' '}

@@ -88,7 +88,7 @@ async function TrendingSection() {
       <SectionHeader
         title="Trending now"
         subtitle="Most popular anime right now, after the top 5 above"
-        href="/discover?order_by=trending"
+        href="/explore?order_by=trending"
         linkLabel="View all"
       />
       <HorizontalAnimeRow items={trending} showRank rankStart={rankStart} />
