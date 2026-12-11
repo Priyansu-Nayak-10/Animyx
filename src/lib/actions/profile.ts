@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { normalizeAvatarUrl } from '@/config/avatars';
+import { isAllowedAvatarUrl } from '@/config/characterAvatars';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
 
 export interface ProfileStatsData {
@@ -208,12 +209,7 @@ export async function updateProfileAction(input: {
   let cleanAvatar: string | null = null;
   if (typeof input.avatarUrl === 'string' && input.avatarUrl.trim()) {
     const candidate = normalizeAvatarUrl(input.avatarUrl.trim());
-    if (
-      candidate &&
-      (candidate.startsWith('/avatars/') ||
-        candidate.startsWith('https://') ||
-        candidate.startsWith('http://'))
-    ) {
+    if (candidate && isAllowedAvatarUrl(candidate)) {
       cleanAvatar = candidate;
     } else {
       return { error: 'Invalid avatar value' };

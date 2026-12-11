@@ -8,8 +8,10 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { Upload, X } from 'lucide-react';
-import { PRESET_AVATARS, normalizeAvatarUrl } from '@/config/avatars';
+import dynamic from 'next/dynamic';
+import { Sparkles, Upload, X } from 'lucide-react';
+import { normalizeAvatarUrl } from '@/config/avatars';
+import type { CharacterAvatarEntry } from '@/config/characterAvatars';
 import { updateProfileAction } from '@/lib/actions/profile';
 import { createClient } from '@/lib/supabase/client';
 import { useLibrary } from '@/components/providers/LibraryProvider';
@@ -30,47 +32,16 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png']);
 
-function PresetAvatarButton({
-  avatar,
-  selected,
-  onSelect,
-}: {
-  avatar: (typeof PRESET_AVATARS)[number];
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  return (
-    <button
-      type="button"
-      aria-label={avatar.label}
-      aria-pressed={selected}
-      onClick={onSelect}
-      className={cn(
-        'relative aspect-square w-full overflow-hidden rounded-[20px] border border-[#26233b] bg-[#1a1826] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
-        selected && 'ring-[3px] ring-[#a855f7] ring-offset-2 ring-offset-[#14131c]',
-      )}
-    >
-      {!imgFailed ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={avatar.src}
-          alt=""
-          onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <span
-          className="flex h-full w-full items-center justify-center text-xs font-semibold text-[#f2f0fa]/90"
-          style={{ background: avatar.gradient }}
-        >
-          {avatar.label}
-        </span>
-      )}
-    </button>
-  );
-}
+const CharacterAvatarPicker = dynamic(
+  () => import('./CharacterAvatarPicker').then((m) => m.CharacterAvatarPicker),
+  {
+    loading: () => (
+      <div className="flex h-64 items-center justify-center text-xs text-[#a9a5c4]">
+        Loading character gallery...
+      </div>
+    ),
+  },
+);
 
 export function EditProfileModal({
   open,
@@ -104,6 +75,7 @@ export function EditProfileModal({
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [view, setView] = useState<'form' | 'character-picker'>('form');
 
   // Reset form state & manage focus when opening/closing
   useEffect(() => {
@@ -118,6 +90,7 @@ export function EditProfileModal({
       setCropSrc(null);
       setAvatarError(null);
       setUsernameError(null);
+      setView('form');
       const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
         'button, input, [tabindex]:not([tabindex="-1"])',
       );
@@ -301,23 +274,42 @@ export function EditProfileModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[90dvh] w-full max-w-[560px] overflow-y-auto rounded-[24px] border border-[#3a2a63] bg-[#14131c] p-6 shadow-2xl"
+        className={cn(
+          'max-h-[90dvh] w-full overflow-y-auto rounded-[24px] border border-[#3a2a63] bg-[#14131c] p-6 shadow-2xl transition-[max-width] duration-200 motion-reduce:transition-none',
+          view === 'character-picker' ? 'max-w-[760px]' : 'max-w-[560px]',
+        )}
       >
-        <div className="flex items-center justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-bold text-[#f2f0fa]">
-            Edit profile
-          </h2>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#26233b] bg-[#1a1826] text-[#a9a5c4] transition-colors hover:border-[#3a2a63] hover:text-[#f2f0fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+        {view === 'character-picker' ? (
+          <CharacterAvatarPicker
+            currentAvatarUrl={displayedPreviewUrl}
+            onBack={() => setView('form')}
+            onClose={onClose}
+            onSelect={(entry: CharacterAvatarEntry) => {
+              setAvatarError(null);
+              setPendingBlob(null);
+              setPendingPreviewUrl(null);
+              setCropSrc(null);
+              setAvatarUrl(entry.imageUrl);
+              setView('form');
+            }}
+          />
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <h2 id={titleId} className="text-xl font-bold text-[#f2f0fa]">
+                Edit profile
+              </h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={onClose}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#26233b] bg-[#1a1826] text-[#a9a5c4] transition-colors hover:border-[#3a2a63] hover:text-[#f2f0fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-6">
+            <form onSubmit={handleSubmit} className="mt-5 space-y-6">
           {/* Avatar Upload Row */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-4">
@@ -345,6 +337,15 @@ export function EditProfileModal({
                   >
                     <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Upload photo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setView('character-picker')}
+                    className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#3a2a63] bg-[linear-gradient(135deg,rgba(124,58,237,0.18),rgba(192,38,211,0.18))] px-4 text-xs font-semibold text-[#e9d5ff] transition-colors hover:border-[#a855f7] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#c084fc]" aria-hidden="true" />
+                    <span>Choose Anime Character</span>
                   </button>
 
                   {displayedPreviewUrl && (
@@ -451,27 +452,6 @@ export function EditProfileModal({
             )}
           </div>
 
-          {/* Preset Avatars Grid */}
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-[#f2f0fa]">Or choose an avatar</p>
-            <div className="grid grid-cols-4 gap-3">
-              {PRESET_AVATARS.map((preset) => (
-                <PresetAvatarButton
-                  key={preset.id}
-                  avatar={preset}
-                  selected={normalizeAvatarUrl(displayedPreviewUrl) === preset.src}
-                  onSelect={() => {
-                    setAvatarError(null);
-                    setPendingBlob(null);
-                    setPendingPreviewUrl(null);
-                    setCropSrc(null);
-                    setAvatarUrl(preset.src);
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-
           {/* Username Field */}
           <div className="space-y-1.5">
             <label htmlFor={usernameId} className="block text-xs font-semibold text-[#f2f0fa]">
@@ -517,6 +497,8 @@ export function EditProfileModal({
             </button>
           </div>
         </form>
+          </>
+        )}
       </div>
     </div>
   );

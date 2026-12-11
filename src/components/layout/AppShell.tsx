@@ -76,6 +76,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, profileUsername, profileAvatarUrl, signOut } = useLibrary();
   const [signingOut, setSigningOut] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const effectiveAvatarUrl =
+    profileAvatarUrl && profileAvatarUrl !== failedAvatarUrl ? profileAvatarUrl : null;
 
   const isAuthPage =
     pathname === '/login' ||
@@ -260,11 +263,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={`Signed in as ${displayName}`}
                   className="relative flex h-10 w-10 select-none items-center justify-center overflow-hidden rounded-full border border-[#3b2f6b] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white"
                 >
-                  {profileAvatarUrl ? (
+                  {effectiveAvatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={profileAvatarUrl}
+                      src={effectiveAvatarUrl}
                       alt=""
+                      onError={() => setFailedAvatarUrl(effectiveAvatarUrl)}
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -318,11 +322,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
               {isProfileSlot && user ? (
                 <span className="relative z-10 flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-xs font-bold text-white ring-2 ring-[#26223a]">
-                  {profileAvatarUrl ? (
+                  {effectiveAvatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={profileAvatarUrl}
+                      src={effectiveAvatarUrl}
                       alt=""
+                      onError={() => setFailedAvatarUrl(effectiveAvatarUrl)}
                       className="h-full w-full object-cover"
                     />
                   ) : (
