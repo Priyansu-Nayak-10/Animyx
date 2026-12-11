@@ -285,7 +285,7 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
         })}
       </div>
 
-      {/* Up to 3 episode cards (3/row desktop, 2/row tablet, 1/row mobile) + "More airing" link */}
+      {/* Up to 3 episode cards (3/row desktop, 2/row tablet, 1/row mobile) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {dayItems.length === 0 ? (
           <div className="flex min-h-[92px] items-center justify-center rounded-2xl border border-border bg-card px-4 text-center text-xs text-muted sm:col-span-2 lg:col-span-3">
@@ -356,14 +356,6 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
             );
           })
         )}
-
-        <Link
-          href="/calendar"
-          className="flex min-h-[48px] items-center justify-center rounded-2xl border border-border bg-card px-4 text-center text-xs font-medium text-muted transition-colors hover:border-accent/60 hover:text-text focus-visible:outline-2 focus-visible:outline-accent sm:col-span-2 lg:col-span-3"
-        >
-          More airing {activeDayMeta?.isToday ? 'today' : activeDayMeta?.short ?? 'this week'} in
-          Calendar →
-        </Link>
       </div>
     </section>
   );
