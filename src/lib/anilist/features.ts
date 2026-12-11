@@ -1,4 +1,5 @@
 import { anilistQuery } from './client';
+import { readPersistentCache, writePersistentCache } from './persistentCache';
 import type { AniListMediaStatus, Anime } from './types';
 
 export interface CharacterBirthdayItem {
@@ -349,7 +350,7 @@ export async function getAnimeUpdates(): Promise<{
         media(type: ANIME, isAdult: false, status_in: [RELEASING, NOT_YET_RELEASED], sort: UPDATED_AT_DESC) {
           id
           title { english romaji }
-          coverImage { large extraLarge }
+          coverImage { large }
           status
           format
           startDate { year month day }
@@ -372,7 +373,7 @@ export async function getAnimeUpdates(): Promise<{
   const data = await anilistQuery<{
     recent?: { media?: RawMediaNode[] };
     topAiring?: { media?: RawMediaNode[] };
-  }>('AnimeUpdates', query, {}, 300);
+  }>('AnimeUpdates', query, {}, 300, { timeoutMs: 20000, retries: 1 });
 
   const updates: AnimeUpdateItem[] = (data.recent?.media ?? []).map((m) => {
     const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;
@@ -429,4 +430,32 @@ export async function getAnimeUpdates(): Promise<{
     });
 
   return { updates, topEpisodes };
+}
+
+export async function getAnimeUpdatesWithFallback(): Promise<{
+  data: { updates: AnimeUpdateItem[]; topEpisodes: TopRatedEpisodeItem[] } | null;
+  fromCache: boolean;
+  updatedAt: string | null;
+}> {
+  const cacheKey = 'latest_updates';
+  try {
+    const data = await getAnimeUpdates();
+    if (data.updates.length > 0) {
+      void writePersistentCache('anime_updates_cache', cacheKey, data);
+    }
+    return { data, fromCache: false, updatedAt: null };
+  } catch {
+    const saved = await readPersistentCache<{
+      updates: AnimeUpdateItem[];
+      topEpisodes: TopRatedEpisodeItem[];
+    }>('anime_updates_cache', cacheKey);
+    if (saved && saved.data?.updates?.length > 0) {
+      return {
+        data: saved.data,
+        fromCache: true,
+        updatedAt: saved.updatedAt,
+      };
+    }
+    return { data: null, fromCache: false, updatedAt: null };
+  }
 }

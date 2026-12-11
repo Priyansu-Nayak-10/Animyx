@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { readPersistentCache, writePersistentCache } from './persistentCache';
 import type {
   AiringScheduleEntry,
   AniListMediaStatus,
@@ -132,6 +133,7 @@ async function executeAniListPost<T>(
   query: string,
   variables: Record<string, unknown>,
   retries = 2,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<{ data: T; retriesUsed: number }> {
   let retriesUsed = 0;
   let lastError: AniListError | null = null;
@@ -150,7 +152,7 @@ async function executeAniListPost<T>(
         },
         body: JSON.stringify({ query, variables }),
         cache: 'no-store',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
       thrownErr = err;
@@ -213,21 +215,36 @@ async function executeAniListPost<T>(
   throw lastError ?? new AniListError(`AniList request failed for ${operationName}`, { operationName });
 }
 
+const inflightQueries = new Map<string, Promise<unknown>>();
+
 export async function anilistQuery<T>(
   operationName: string,
   query: string,
   variables: Record<string, unknown>,
   revalidateSeconds: number,
+  opts?: { timeoutMs?: number; retries?: number },
 ): Promise<T> {
   const startedAt = Date.now();
   const cacheKey = `${operationName}:${JSON.stringify(variables)}`;
+
+  const existingInflight = inflightQueries.get(cacheKey);
+  if (existingInflight) {
+    return existingInflight as Promise<T>;
+  }
+
   let didExecuteFetch = false;
   let retriesUsed = 0;
 
   const cachedFn = unstable_cache(
     async () => {
       didExecuteFetch = true;
-      const res = await executeAniListPost<T>(operationName, query, variables);
+      const res = await executeAniListPost<T>(
+        operationName,
+        query,
+        variables,
+        opts?.retries ?? 2,
+        opts?.timeoutMs ?? REQUEST_TIMEOUT_MS,
+      );
       retriesUsed = res.retriesUsed;
       setStaleCache(cacheKey, res.data);
       return res.data;
@@ -236,29 +253,36 @@ export async function anilistQuery<T>(
     { revalidate: revalidateSeconds },
   );
 
-  try {
-    const data = await cachedFn();
-    setStaleCache(cacheKey, data);
-    if (process.env.DEBUG_LOGS === 'true') {
-      console.log(
-        `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} ${didExecuteFetch ? 'MISS' : 'HIT'}`,
-      );
-    }
-    return data;
-  } catch (err) {
-    if (staleCache.has(cacheKey)) {
-      console.warn(
-        `[anilist] ${operationName} serving STALE after error:`,
+  const runPromise = (async () => {
+    try {
+      const data = await cachedFn();
+      setStaleCache(cacheKey, data);
+      if (process.env.DEBUG_LOGS === 'true') {
+        console.log(
+          `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${retriesUsed} ${didExecuteFetch ? 'MISS' : 'HIT'}`,
+        );
+      }
+      return data;
+    } catch (err) {
+      if (staleCache.has(cacheKey)) {
+        console.warn(
+          `[anilist] ${operationName} serving STALE after error:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        return staleCache.get(cacheKey) as T;
+      }
+      console.error(
+        `[anilist] ${operationName} failed (${Date.now() - startedAt}ms, retries=${retriesUsed}):`,
         err instanceof Error ? err.message : String(err),
       );
-      return staleCache.get(cacheKey) as T;
+      throw err;
+    } finally {
+      inflightQueries.delete(cacheKey);
     }
-    console.error(
-      `[anilist] ${operationName} failed (${Date.now() - startedAt}ms, retries=${retriesUsed}):`,
-      err instanceof Error ? err.message : String(err),
-    );
-    throw err;
-  }
+  })();
+
+  inflightQueries.set(cacheKey, runPromise);
+  return runPromise;
 }
 
 // --- Normalization helpers ---
@@ -1091,6 +1115,10 @@ export async function getWeeklyAiringSchedule(
   startUnix: number,
   endUnix: number,
 ): Promise<AiringScheduleEntry[]> {
+  // Quantize to hour boundaries so page.tsx & calendar/page.tsx share the cache key
+  const start = Math.floor(startUnix / 3600) * 3600;
+  const end = Math.ceil(endUnix / 3600) * 3600;
+
   const query = `
     query WeeklyAiringSchedule($page: Int, $perPage: Int, $start: Int, $end: Int) {
       Page(page: $page, perPage: $perPage) {
@@ -1102,7 +1130,20 @@ export async function getWeeklyAiringSchedule(
           episode
           airingAt
           media {
-            ${MEDIA_CARD_FRAGMENT}
+            id
+            idMal
+            isAdult
+            title {
+              english
+              romaji
+            }
+            coverImage {
+              large
+            }
+            averageScore
+            format
+            episodes
+            status
           }
         }
       }
@@ -1128,12 +1169,13 @@ export async function getWeeklyAiringSchedule(
     }>(
       'WeeklyAiringSchedule',
       query,
-      { page, perPage: 50, start: startUnix, end: endUnix },
+      { page, perPage: 50, start, end },
       ANILIST_REVALIDATE.SCHEDULE,
+      { timeoutMs: 20000, retries: 1 },
     );
 
     for (const entry of data.Page?.airingSchedules ?? []) {
-      if (!entry.media) continue;
+      if (!entry.media || entry.media.isAdult) continue;
       results.push({
         id: entry.id,
         episode: entry.episode,
@@ -1147,6 +1189,37 @@ export async function getWeeklyAiringSchedule(
   }
 
   return results;
+}
+
+export async function getWeeklyAiringScheduleWithFallback(
+  startUnix: number,
+  endUnix: number,
+): Promise<{
+  entries: AiringScheduleEntry[] | null;
+  fromCache: boolean;
+  updatedAt: string | null;
+}> {
+  const cacheKey = 'latest_week';
+  try {
+    const entries = await getWeeklyAiringSchedule(startUnix, endUnix);
+    if (entries.length > 0) {
+      void writePersistentCache('airing_schedule_cache', cacheKey, entries);
+    }
+    return { entries, fromCache: false, updatedAt: null };
+  } catch {
+    const saved = await readPersistentCache<AiringScheduleEntry[]>(
+      'airing_schedule_cache',
+      cacheKey,
+    );
+    if (saved && Array.isArray(saved.data) && saved.data.length > 0) {
+      return {
+        entries: saved.data,
+        fromCache: true,
+        updatedAt: saved.updatedAt,
+      };
+    }
+    return { entries: null, fromCache: false, updatedAt: null };
+  }
 }
 
 export async function getAnimeByIds(ids: number[]): Promise<Anime[]> {

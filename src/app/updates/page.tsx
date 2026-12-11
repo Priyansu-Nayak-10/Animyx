@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { getAnimeUpdates } from '@/lib/anilist/features';
+import { getAnimeUpdatesWithFallback } from '@/lib/anilist/features';
+import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 import { UpdatesClient } from '@/components/updates/UpdatesClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -17,12 +18,7 @@ function getNowSec() {
 
 async function UpdatesSection() {
   const serverNowSec = getNowSec();
-  let data: Awaited<ReturnType<typeof getAnimeUpdates>> | null = null;
-  try {
-    data = await getAnimeUpdates();
-  } catch {
-    data = null;
-  }
+  const { data, fromCache, updatedAt } = await getAnimeUpdatesWithFallback();
 
   if (!data) {
     return (
@@ -34,11 +30,18 @@ async function UpdatesSection() {
   }
 
   return (
-    <UpdatesClient
-      updates={data.updates}
-      topEpisodes={data.topEpisodes}
-      serverNowSec={serverNowSec}
-    />
+    <div className="space-y-2">
+      {fromCache && updatedAt && (
+        <p className="text-right text-xs text-muted">
+          {formatLastUpdatedNote(updatedAt)}
+        </p>
+      )}
+      <UpdatesClient
+        updates={data.updates}
+        topEpisodes={data.topEpisodes}
+        serverNowSec={serverNowSec}
+      />
+    </div>
   );
 }
 

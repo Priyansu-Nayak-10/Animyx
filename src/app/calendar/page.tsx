@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { getUpcomingAnime, getWeeklyAiringSchedule } from '@/lib/anilist/client';
+import { getUpcomingAnime, getWeeklyAiringScheduleWithFallback } from '@/lib/anilist/client';
 import { getCharacterBirthdays } from '@/lib/anilist/features';
+import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 import { CalendarClient } from '@/components/calendar/CalendarClient';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -23,13 +24,12 @@ async function CalendarSection() {
   const endUnix = nowSec + 7 * 86400;
 
   const [scheduleRes, upcomingRes, birthdaysRes] = await Promise.allSettled([
-    getWeeklyAiringSchedule(startUnix, endUnix),
+    getWeeklyAiringScheduleWithFallback(startUnix, endUnix),
     getUpcomingAnime(18),
     getCharacterBirthdays(),
   ]);
 
-  if (scheduleRes.status === 'rejected') {
-    console.error('[calendar] getWeeklyAiringSchedule failed:', scheduleRes.reason);
+  if (scheduleRes.status === 'rejected' || !scheduleRes.value.entries) {
     return <SectionError title="Airing Calendar" />;
   }
   if (upcomingRes.status === 'rejected') {
@@ -40,13 +40,20 @@ async function CalendarSection() {
   const birthdays = birthdaysRes.status === 'fulfilled' ? birthdaysRes.value : [];
 
   return (
-    <CalendarClient
-      initialServerNowSec={nowSec}
-      initialEntries={scheduleRes.value}
-      initialUpcoming={upcoming}
-      initialBirthdays={birthdays}
-      upcomingError={upcomingError}
-    />
+    <div className="space-y-2">
+      {scheduleRes.value.fromCache && scheduleRes.value.updatedAt && (
+        <p className="text-right text-xs text-muted">
+          {formatLastUpdatedNote(scheduleRes.value.updatedAt)}
+        </p>
+      )}
+      <CalendarClient
+        initialServerNowSec={nowSec}
+        initialEntries={scheduleRes.value.entries}
+        initialUpcoming={upcoming}
+        initialBirthdays={birthdays}
+        upcomingError={upcomingError}
+      />
+    </div>
   );
 }
 

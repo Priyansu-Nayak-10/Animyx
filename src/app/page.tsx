@@ -17,9 +17,10 @@ import {
   getNextAnimeSeason,
   getSeasonAnime,
   getTrendingAnime,
-  getWeeklyAiringSchedule,
+  getWeeklyAiringScheduleWithFallback,
 } from '@/lib/anilist/client';
-import { getAnimeUpdates } from '@/lib/anilist/features';
+import { getAnimeUpdatesWithFallback } from '@/lib/anilist/features';
+import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 
 export const metadata: Metadata = {
   title: 'Home',
@@ -48,13 +49,23 @@ async function HeroSection() {
 
 async function AiringWeekSection() {
   const nowSec = getNowSec();
-  let schedule = null;
-  try {
-    schedule = await getWeeklyAiringSchedule(nowSec - 3 * 86400, nowSec + 7 * 86400);
-  } catch {
+  const { entries, fromCache, updatedAt } = await getWeeklyAiringScheduleWithFallback(
+    nowSec - 3 * 86400,
+    nowSec + 7 * 86400,
+  );
+  if (!entries) {
     return <SectionError title="Airing this week" />;
   }
-  return <HomeAiringWeek schedule={schedule} />;
+  return (
+    <div className="space-y-1.5">
+      <HomeAiringWeek schedule={entries} />
+      {fromCache && updatedAt && (
+        <p className="text-right text-[11px] text-muted">
+          {formatLastUpdatedNote(updatedAt)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 async function TrendingSection() {
@@ -150,17 +161,20 @@ async function SeasonNowSection() {
 
 async function UpdatesSection() {
   const serverNowSec = getNowSec();
-  let updates = null;
-  try {
-    const data = await getAnimeUpdates();
-    updates = data.updates;
-  } catch {
-    updates = null;
-  }
-  if (!updates) {
+  const { data, fromCache, updatedAt } = await getAnimeUpdatesWithFallback();
+  if (!data) {
     return <SectionError title="Latest updates" message="Could not load anime updates." />;
   }
-  return <HomeUpdatesSection items={updates} serverNowSec={serverNowSec} />;
+  return (
+    <div className="space-y-1.5">
+      <HomeUpdatesSection items={data.updates} serverNowSec={serverNowSec} />
+      {fromCache && updatedAt && (
+        <p className="text-right text-[11px] text-muted">
+          {formatLastUpdatedNote(updatedAt)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function HomePage() {
