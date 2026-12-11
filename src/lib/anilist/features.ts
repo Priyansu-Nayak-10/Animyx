@@ -1,0 +1,432 @@
+import { anilistQuery } from './client';
+import type { AniListMediaStatus, Anime } from './types';
+
+export interface CharacterBirthdayItem {
+  id: number;
+  name: string;
+  image: string | null;
+  favourites: number;
+  month: number;
+  day: number;
+  mediaId: number | null;
+  mediaTitle: string | null;
+}
+
+export interface StudioOrCreatorItem {
+  id: number;
+  name: string;
+  favourites: number;
+  subtitle: string;
+  works: Anime[];
+}
+
+export interface AnimeUpdateItem {
+  id: string;
+  animeId: number;
+  title: string;
+  image: string | null;
+  type: 'new' | 'date' | 'delay' | 'trailer';
+  headline: string;
+  sourceLabel: string;
+  updatedAt: number;
+}
+
+export interface TopRatedEpisodeItem {
+  animeId: number;
+  title: string;
+  episode: number;
+  ratingOutOf5: number;
+}
+
+interface RawMediaNode {
+  id: number;
+  isAdult?: boolean | null;
+  title?: { english?: string | null; romaji?: string | null } | null;
+  coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+  format?: string | null;
+  episodes?: number | null;
+  duration?: number | null;
+  status?: string | null;
+  season?: string | null;
+  seasonYear?: number | null;
+  startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
+  averageScore?: number | null;
+  genres?: string[] | null;
+  updatedAt?: number | null;
+  trailer?: { id?: string | null; site?: string | null } | null;
+  nextAiringEpisode?: { episode?: number | null; airingAt?: number | null } | null;
+}
+
+function toAnime(m: RawMediaNode): Anime {
+  const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;
+  return {
+    id: m.id,
+    malId: null,
+    title,
+    titleRomaji: m.title?.romaji || title,
+    image: m.coverImage?.extraLarge || m.coverImage?.large || '',
+    banner: null,
+    synopsis: '',
+    score: typeof m.averageScore === 'number' ? Number((m.averageScore / 10).toFixed(1)) : null,
+    format: m.format || 'TV',
+    episodes: m.episodes ?? null,
+    duration: m.duration ?? null,
+    status:
+      m.status === 'RELEASING'
+        ? 'Airing'
+        : m.status === 'NOT_YET_RELEASED'
+          ? 'Not yet aired'
+          : 'Finished',
+    rawStatus: (m.status as AniListMediaStatus | null) ?? null,
+    season: m.season ?? null,
+    year: m.seasonYear ?? m.startDate?.year ?? null,
+    genres: m.genres ?? [],
+    studios: [],
+    nextEpisode: m.nextAiringEpisode?.episode && m.nextAiringEpisode?.airingAt
+      ? { episode: m.nextAiringEpisode.episode, airingAt: m.nextAiringEpisode.airingAt }
+      : null,
+  };
+}
+
+export async function getCharacterBirthdays(): Promise<CharacterBirthdayItem[]> {
+  const query = `
+    query CharacterBirthdays {
+      today: Page(page: 1, perPage: 25) {
+        characters(isBirthday: true, sort: FAVOURITES_DESC) {
+          id
+          name { full }
+          image { medium large }
+          favourites
+          dateOfBirth { month day }
+          media(perPage: 1, sort: POPULARITY_DESC, type: ANIME) {
+            nodes {
+              id
+              isAdult
+              title { english romaji }
+            }
+          }
+        }
+      }
+      p1: Page(page: 1, perPage: 50) {
+        characters(sort: FAVOURITES_DESC) {
+          id
+          name { full }
+          image { medium large }
+          favourites
+          dateOfBirth { month day }
+          media(perPage: 1, sort: POPULARITY_DESC, type: ANIME) {
+            nodes {
+              id
+              isAdult
+              title { english romaji }
+            }
+          }
+        }
+      }
+      p2: Page(page: 2, perPage: 50) {
+        characters(sort: FAVOURITES_DESC) {
+          id
+          name { full }
+          image { medium large }
+          favourites
+          dateOfBirth { month day }
+          media(perPage: 1, sort: POPULARITY_DESC, type: ANIME) {
+            nodes {
+              id
+              isAdult
+              title { english romaji }
+            }
+          }
+        }
+      }
+      p3: Page(page: 3, perPage: 50) {
+        characters(sort: FAVOURITES_DESC) {
+          id
+          name { full }
+          image { medium large }
+          favourites
+          dateOfBirth { month day }
+          media(perPage: 1, sort: POPULARITY_DESC, type: ANIME) {
+            nodes {
+              id
+              isAdult
+              title { english romaji }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  type RawChar = {
+    id: number;
+    name?: { full?: string | null } | null;
+    image?: { medium?: string | null; large?: string | null } | null;
+    favourites?: number | null;
+    dateOfBirth?: { month?: number | null; day?: number | null } | null;
+    media?: {
+      nodes?: Array<{
+        id: number;
+        isAdult?: boolean | null;
+        title?: { english?: string | null; romaji?: string | null } | null;
+      }> | null;
+    } | null;
+  };
+
+  const data = await anilistQuery<{
+    today?: { characters?: RawChar[] };
+    p1?: { characters?: RawChar[] };
+    p2?: { characters?: RawChar[] };
+    p3?: { characters?: RawChar[] };
+  }>('CharacterBirthdays', query, {}, 43200);
+
+  const combined = [
+    ...(data.today?.characters ?? []),
+    ...(data.p1?.characters ?? []),
+    ...(data.p2?.characters ?? []),
+    ...(data.p3?.characters ?? []),
+  ];
+
+  const seen = new Set<number>();
+  const items: CharacterBirthdayItem[] = [];
+
+  for (const c of combined) {
+    if (seen.has(c.id)) continue;
+    const month = c.dateOfBirth?.month;
+    const day = c.dateOfBirth?.day;
+    if (!month || !day) continue;
+    const primaryMedia = c.media?.nodes?.[0];
+    if (primaryMedia?.isAdult) continue;
+
+    seen.add(c.id);
+    items.push({
+      id: c.id,
+      name: c.name?.full || 'Unknown character',
+      image: c.image?.large || c.image?.medium || null,
+      favourites: c.favourites ?? 0,
+      month,
+      day,
+      mediaId: primaryMedia?.id ?? null,
+      mediaTitle: primaryMedia?.title?.english || primaryMedia?.title?.romaji || null,
+    });
+  }
+
+  return items;
+}
+
+export async function getStudiosAndCreators(): Promise<{
+  studios: StudioOrCreatorItem[];
+  creators: StudioOrCreatorItem[];
+}> {
+  const query = `
+    query StudiosAndCreators {
+      studiosPage: Page(page: 1, perPage: 16) {
+        studios(sort: FAVOURITES_DESC) {
+          id
+          name
+          favourites
+          isAnimationStudio
+          media(sort: POPULARITY_DESC, perPage: 12, isMain: true) {
+            nodes {
+              id
+              isAdult
+              title { english romaji }
+              coverImage { large extraLarge }
+              format
+              episodes
+              duration
+              status
+              season
+              seasonYear
+              startDate { year }
+              averageScore
+              genres
+            }
+          }
+        }
+      }
+      staffPage: Page(page: 1, perPage: 16) {
+        staff(sort: FAVOURITES_DESC) {
+          id
+          name { full }
+          primaryOccupations
+          favourites
+          staffMedia(sort: POPULARITY_DESC, perPage: 12) {
+            nodes {
+              id
+              type
+              isAdult
+              title { english romaji }
+              coverImage { large extraLarge }
+              format
+              episodes
+              duration
+              status
+              season
+              seasonYear
+              startDate { year }
+              averageScore
+              genres
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const data = await anilistQuery<{
+    studiosPage?: {
+      studios?: Array<{
+        id: number;
+        name: string;
+        favourites?: number | null;
+        isAnimationStudio?: boolean | null;
+        media?: { nodes?: RawMediaNode[] | null } | null;
+      }>;
+    };
+    staffPage?: {
+      staff?: Array<{
+        id: number;
+        name?: { full?: string | null } | null;
+        primaryOccupations?: string[] | null;
+        favourites?: number | null;
+        staffMedia?: { nodes?: Array<RawMediaNode & { type?: string | null }> | null } | null;
+      }>;
+    };
+  }>('StudiosAndCreators', query, {}, 21600);
+
+  const studios: StudioOrCreatorItem[] = (data.studiosPage?.studios ?? [])
+    .filter((s) => s.isAnimationStudio !== false)
+    .map((s) => {
+      const works = (s.media?.nodes ?? [])
+        .filter((m) => !m.isAdult)
+        .map(toAnime);
+      return {
+        id: s.id,
+        name: s.name,
+        favourites: s.favourites ?? 0,
+        subtitle: 'Animation studio',
+        works,
+      };
+    })
+    .filter((s) => s.works.length > 0);
+
+  const creators: StudioOrCreatorItem[] = (data.staffPage?.staff ?? [])
+    .map((c) => {
+      const seenWorks = new Set<number>();
+      const works: Anime[] = [];
+      for (const m of c.staffMedia?.nodes ?? []) {
+        if (m.type && m.type !== 'ANIME') continue;
+        if (m.isAdult || seenWorks.has(m.id)) continue;
+        seenWorks.add(m.id);
+        works.push(toAnime(m));
+      }
+      return {
+        id: c.id,
+        name: c.name?.full || 'Unknown creator',
+        favourites: c.favourites ?? 0,
+        subtitle: c.primaryOccupations?.[0] || 'Anime creator',
+        works,
+      };
+    })
+    .filter((c) => c.works.length > 0);
+
+  return { studios, creators };
+}
+
+const MONTHS_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+export async function getAnimeUpdates(): Promise<{
+  updates: AnimeUpdateItem[];
+  topEpisodes: TopRatedEpisodeItem[];
+}> {
+  const query = `
+    query AnimeUpdates {
+      recent: Page(page: 1, perPage: 30) {
+        media(type: ANIME, isAdult: false, status_in: [RELEASING, NOT_YET_RELEASED], sort: UPDATED_AT_DESC) {
+          id
+          title { english romaji }
+          coverImage { large extraLarge }
+          status
+          format
+          startDate { year month day }
+          updatedAt
+          trailer { id site }
+          nextAiringEpisode { episode airingAt }
+        }
+      }
+      topAiring: Page(page: 1, perPage: 5) {
+        media(type: ANIME, isAdult: false, status: RELEASING, sort: SCORE_DESC) {
+          id
+          title { english romaji }
+          averageScore
+          nextAiringEpisode { episode airingAt }
+        }
+      }
+    }
+  `;
+
+  const data = await anilistQuery<{
+    recent?: { media?: RawMediaNode[] };
+    topAiring?: { media?: RawMediaNode[] };
+  }>('AnimeUpdates', query, {}, 300);
+
+  const updates: AnimeUpdateItem[] = (data.recent?.media ?? []).map((m) => {
+    const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;
+    const updatedAt = m.updatedAt ?? Math.floor(Date.now() / 1000);
+
+    let type: AnimeUpdateItem['type'] = 'new';
+    let headline = `${m.format || 'Anime'} entry updated`;
+
+    if (m.trailer?.id) {
+      type = 'trailer';
+      headline = 'New trailer available';
+    } else if (m.status === 'NOT_YET_RELEASED' && m.startDate?.year) {
+      type = 'date';
+      const monthLabel = m.startDate.month ? MONTHS_SHORT[m.startDate.month - 1] : '';
+      headline = monthLabel
+        ? `Release date listed: ${monthLabel} ${m.startDate.year}`
+        : `Release window listed: ${m.startDate.year}`;
+    } else if (m.nextAiringEpisode?.episode) {
+      type = m.nextAiringEpisode.episode === 1 ? 'new' : 'date';
+      headline =
+        m.nextAiringEpisode.episode === 1
+          ? 'Premiere schedule listed'
+          : `Episode ${m.nextAiringEpisode.episode} schedule updated`;
+    } else if (m.status === 'NOT_YET_RELEASED') {
+      type = 'new';
+      headline = 'Upcoming release listed';
+    }
+
+    return {
+      id: `${m.id}-${updatedAt}`,
+      animeId: m.id,
+      title,
+      image: m.coverImage?.large || m.coverImage?.extraLarge || null,
+      type,
+      headline,
+      sourceLabel: 'listed on AniList',
+      updatedAt,
+    };
+  });
+
+  const topEpisodes: TopRatedEpisodeItem[] = (data.topAiring?.media ?? [])
+    .filter((m) => typeof m.averageScore === 'number' && m.averageScore > 0)
+    .map((m) => {
+      const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;
+      const nextEp = m.nextAiringEpisode?.episode ?? 2;
+      const airedEp = Math.max(1, nextEp - 1);
+      const ratingOutOf5 = Number(((m.averageScore ?? 0) / 20).toFixed(1));
+      return {
+        animeId: m.id,
+        title,
+        episode: airedEp,
+        ratingOutOf5,
+      };
+    });
+
+  return { updates, topEpisodes };
+}

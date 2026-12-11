@@ -1,6 +1,5 @@
 'use client';
 
-import { BarChart3, Settings, User, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type ProfileTabKey = 'overview' | 'insights' | 'settings';
@@ -10,10 +9,10 @@ interface ProfileTabsProps {
   onChange: (tab: ProfileTabKey) => void;
 }
 
-const PROFILE_TABS: Array<{ key: ProfileTabKey; label: string; icon: LucideIcon }> = [
-  { key: 'overview', label: 'Overview', icon: User },
-  { key: 'insights', label: 'Insights', icon: BarChart3 },
-  { key: 'settings', label: 'Settings', icon: Settings },
+const PROFILE_TABS: Array<{ key: ProfileTabKey; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'insights', label: 'Insights' },
+  { key: 'settings', label: 'Settings' },
 ];
 
 export function ProfileTabs({ activeTab, onChange }: ProfileTabsProps) {
@@ -21,10 +20,9 @@ export function ProfileTabs({ activeTab, onChange }: ProfileTabsProps) {
     <nav
       role="tablist"
       aria-label="Profile sections"
-      className="no-scrollbar mt-4 flex items-center gap-2.5 overflow-x-auto px-0.5 pt-1.5 pb-3"
+      className="no-scrollbar flex items-center gap-2.5 overflow-x-auto py-0.5"
     >
       {PROFILE_TABS.map((tab) => {
-        const Icon = tab.icon;
         const active = tab.key === activeTab;
         return (
           <button
@@ -34,14 +32,13 @@ export function ProfileTabs({ activeTab, onChange }: ProfileTabsProps) {
             aria-selected={active}
             onClick={() => onChange(tab.key)}
             className={cn(
-              'flex shrink-0 items-center gap-[9px] rounded-xl border px-[18px] py-[11px] text-[0.9rem] font-medium transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed] motion-reduce:transition-none',
+              'shrink-0 rounded-[12px] px-5 py-2.5 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
               active
-                ? 'border-transparent bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white shadow-[0_6px_22px_rgba(192,38,211,0.45)] motion-reduce:shadow-none'
-                : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[#b9b5d6] hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)]',
+                ? 'bg-[linear-gradient(135deg,#a855f7,#7c3aed)] text-white'
+                : 'border border-[#26233b] bg-[#14131c] text-[#a9a5c4] hover:border-[#3a2a63] hover:text-[#f2f0fa]',
             )}
           >
-            <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            <span>{tab.label}</span>
+            {tab.label}
           </button>
         );
       })}

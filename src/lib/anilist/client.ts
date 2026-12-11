@@ -213,7 +213,7 @@ async function executeAniListPost<T>(
   throw lastError ?? new AniListError(`AniList request failed for ${operationName}`, { operationName });
 }
 
-async function anilistQuery<T>(
+export async function anilistQuery<T>(
   operationName: string,
   query: string,
   variables: Record<string, unknown>,

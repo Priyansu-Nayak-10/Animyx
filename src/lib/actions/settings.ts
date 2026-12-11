@@ -14,6 +14,19 @@ export interface MalImportRowInput {
   tags: string[];
 }
 
+export interface LastImportResult {
+  added: number;
+  updated: number;
+  skipped: number;
+  importedAt?: string;
+}
+
+export interface NotificationPrefs {
+  notify_new_episode: boolean;
+  notify_sequel: boolean;
+  notify_weekly_summary: boolean;
+}
+
 export async function getSettingsInitialDataAction() {
   const supabase = await createClient();
   const {
@@ -22,15 +35,47 @@ export async function getSettingsInitialDataAction() {
   if (!user) return { error: 'Not authenticated' };
 
   const [profileRes, tgRes] = await Promise.all([
-    supabase.from('profiles').select('username, timezone').eq('id', user.id).maybeSingle(),
+    supabase
+      .from('profiles')
+      .select(
+        'username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_weekly_summary, last_import_result',
+      )
+      .eq('id', user.id)
+      .maybeSingle(),
     supabase.from('telegram_links').select('chat_id, linked_at, send_enabled').eq('user_id', user.id).maybeSingle(),
   ]);
+
+  let profileRow = profileRes.data as {
+    username?: string | null;
+    timezone?: string | null;
+    avatar_url?: string | null;
+    notify_new_episode?: boolean | null;
+    notify_sequel?: boolean | null;
+    notify_weekly_summary?: boolean | null;
+    last_import_result?: LastImportResult | null;
+  } | null;
+
+  if (profileRes.error) {
+    const fallback = await supabase
+      .from('profiles')
+      .select('username, timezone')
+      .eq('id', user.id)
+      .maybeSingle();
+    profileRow = fallback.data as typeof profileRow;
+  }
 
   return {
     data: {
       email: user.email ?? '',
-      username: (profileRes.data?.username as string | null) ?? '',
-      timezone: (profileRes.data?.timezone as string | null) ?? null,
+      username: (profileRow?.username as string | null) ?? '',
+      timezone: (profileRow?.timezone as string | null) ?? null,
+      avatarUrl: (profileRow?.avatar_url as string | null) ?? null,
+      notifications: {
+        notify_new_episode: profileRow?.notify_new_episode ?? true,
+        notify_sequel: profileRow?.notify_sequel ?? true,
+        notify_weekly_summary: profileRow?.notify_weekly_summary ?? true,
+      },
+      lastImportResult: profileRow?.last_import_result ?? null,
       telegram: tgRes.data
         ? {
             chat_id: tgRes.data.chat_id as string | null,
@@ -40,6 +85,59 @@ export async function getSettingsInitialDataAction() {
         : null,
     },
   };
+}
+
+export async function updateNotificationPrefsAction(prefs: NotificationPrefs) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const { error } = await supabase
+    .from('profiles')
+    .upsert(
+      {
+        id: user.id,
+        notify_new_episode: Boolean(prefs.notify_new_episode),
+        notify_sequel: Boolean(prefs.notify_sequel),
+        notify_weekly_summary: Boolean(prefs.notify_weekly_summary),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' },
+    );
+
+  if (error) return { error: error.message };
+  return { notifications: prefs };
+}
+
+export async function saveLastImportResultAction(result: LastImportResult) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const payload: LastImportResult = {
+    added: Math.max(0, Math.trunc(result.added)),
+    updated: Math.max(0, Math.trunc(result.updated)),
+    skipped: Math.max(0, Math.trunc(result.skipped)),
+    importedAt: new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from('profiles')
+    .upsert(
+      {
+        id: user.id,
+        last_import_result: payload,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' },
+    );
+
+  if (error) return { error: error.message };
+  return { lastImportResult: payload };
 }
 
 export async function updateTimezoneAction(timezone: string) {

@@ -1,163 +1,151 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Edit3, X } from 'lucide-react';
-import { KanjiWatermark } from '@/components/ui/KanjiWatermark';
+import { useState } from 'react';
+import { Pencil } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface ProfileHeroProps {
+  variant: 'full' | 'slim';
   displayName: string;
   initial: string;
-  level: number;
-  xp: number;
-  nextLevelXp: number;
-  xpPct: number;
-  editingName: boolean;
-  draftName: string;
-  savingName: boolean;
-  onStartEdit: () => void;
-  onDraftChange: (value: string) => void;
-  onSaveName: (e: FormEvent) => void;
-  onCancelEdit: () => void;
+  avatarUrl: string | null;
+  memberSince: string | null;
+  onEditProfile: () => void;
+}
+
+export function ProfileAvatarTile({
+  avatarUrl,
+  initial,
+  sizeClass,
+  radiusClass,
+  textClass,
+}: {
+  avatarUrl: string | null;
+  initial: string;
+  sizeClass: string;
+  radiusClass: string;
+  textClass: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const showImage = Boolean(avatarUrl) && !imgFailed;
+
+  return (
+    <div
+      className={cn(
+        'relative flex shrink-0 items-center justify-center overflow-hidden bg-[linear-gradient(135deg,#a855f7,#7c3aed)] font-bold text-[#f2f0fa] shadow-[0_8px_24px_rgba(124,58,237,0.35)]',
+        sizeClass,
+        radiusClass,
+        textClass,
+      )}
+    >
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={avatarUrl!}
+          alt=""
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span aria-hidden="true">{initial}</span>
+      )}
+    </div>
+  );
 }
 
 export function ProfileHero({
+  variant,
   displayName,
   initial,
-  level,
-  xp,
-  nextLevelXp,
-  xpPct,
-  editingName,
-  draftName,
-  savingName,
-  onStartEdit,
-  onDraftChange,
-  onSaveName,
-  onCancelEdit,
+  avatarUrl,
+  memberSince,
+  onEditProfile,
 }: ProfileHeroProps) {
-  const [fillWidth, setFillWidth] = useState(0);
-
-  useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      const id = window.setTimeout(() => setFillWidth(xpPct), 0);
-      return () => window.clearTimeout(id);
-    }
-    const id = window.setTimeout(() => setFillWidth(xpPct), 150);
-    return () => window.clearTimeout(id);
-  }, [xpPct]);
+  const isFull = variant === 'full';
 
   return (
-    <section className="ax-hero px-4 py-5 sm:px-6 sm:py-[26px]">
-      {/* Speed lines */}
-      <div aria-hidden="true" className="ax-speed-lines pointer-events-none absolute inset-0" />
-
-      {/* Halftone dots */}
+    <section
+      className={cn(
+        'relative overflow-hidden rounded-[24px] border border-[#3a2a63]',
+        isFull ? 'p-5 sm:p-[30px]' : 'px-5 py-4 sm:px-6',
+      )}
+      style={{
+        background: 'linear-gradient(135deg, #2b1559 0%, #15131f 100%)',
+      }}
+    >
+      {/* Subtle diagonal line pattern */}
       <div
         aria-hidden="true"
-        className="ax-halftone pointer-events-none absolute -top-5 -right-5 h-[210px] w-[340px]"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(115deg, transparent 0 22px, rgba(196,181,253,0.04) 22px 24px)',
+        }}
       />
 
-      {/* Giant faint kanji watermark */}
-      <KanjiWatermark
-        char="夢"
-        className="absolute right-1.5 -top-4 text-[7rem] opacity-10 sm:right-[60px] sm:-top-[30px] sm:text-[12rem] sm:opacity-[0.14]"
-      />
-
-      <div className="relative z-10 grid grid-cols-[auto_1fr] items-center gap-[18px] md:grid-cols-[auto_1fr_minmax(260px,420px)] md:gap-6">
-        {/* Avatar + Outer Ring + LV Badge */}
-        <div className="font-ax-display relative grid h-[68px] w-[68px] shrink-0 place-items-center rounded-[20px] bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-[2.4rem] leading-none text-white shadow-[0_8px_28px_rgba(192,38,211,0.5)] before:pointer-events-none before:absolute before:-inset-1.5 before:rounded-[25px] before:border before:border-[rgba(196,181,253,0.35)] md:h-[92px] md:w-[92px] md:rounded-[26px] md:text-[3.4rem] md:before:rounded-[31px]">
-          <span>{initial}</span>
-          <span className="font-ax-display absolute -right-2.5 -bottom-2.5 rounded-full border border-[var(--ax-violet)] bg-[#0d0d15] px-2.5 py-[3px] text-base leading-none tracking-[0.08em] text-[var(--ax-accent)] tabular-nums">
-            LV {level}
-          </span>
-        </div>
-
-        {/* Name Row + Level XP Summary */}
-        <div className="min-w-0">
-          {editingName ? (
-            <form onSubmit={onSaveName} className="flex flex-wrap items-center gap-2">
-              <input
-                autoFocus
-                type="text"
-                minLength={3}
-                value={draftName}
-                onChange={(e) => onDraftChange(e.target.value)}
-                aria-label="Edit username"
-                className="h-10 rounded-xl border border-[var(--ax-line)] bg-[#0d0d15] px-3 text-sm font-semibold text-[var(--ax-text)] outline-none focus:border-[var(--ax-magenta)]"
+      <div
+        className={cn(
+          'relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between',
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+          {isFull ? (
+            <div className="relative shrink-0">
+              <ProfileAvatarTile
+                avatarUrl={avatarUrl}
+                initial={initial}
+                sizeClass="h-24 w-24 sm:h-[112px] sm:w-[112px]"
+                radiusClass="rounded-[28px]"
+                textClass="text-4xl sm:text-[44px]"
               />
               <button
-                type="submit"
-                disabled={savingName}
-                aria-label="Save username"
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white shadow-[0_4px_14px_rgba(192,38,211,0.4)] transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
-              >
-                <Check className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
                 type="button"
-                aria-label="Cancel edit"
-                onClick={onCancelEdit}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--ax-line)] bg-[var(--ax-card)] text-[var(--ax-muted)] transition-colors hover:border-[var(--ax-violet)] hover:text-[var(--ax-text)] cursor-pointer"
+                aria-label="Change avatar"
+                onClick={onEditProfile}
+                className="absolute -right-1.5 -bottom-1.5 flex h-10 w-10 items-center justify-center rounded-full border border-[#3a2a63] bg-[#14131c] text-[#f2f0fa] shadow-md transition-colors hover:border-[#a855f7] hover:bg-[#1e1a2e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </form>
-          ) : (
-            <div className="flex items-center gap-2.5">
-              <h1 className="truncate text-[1.5rem] font-semibold leading-[1.1] text-[var(--ax-text)] md:text-[2.1rem]">
-                {displayName}
-              </h1>
-              <button
-                type="button"
-                aria-label="Edit name"
-                onClick={onStartEdit}
-                className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border border-[var(--ax-line)] bg-[rgba(19,19,28,0.7)] text-[var(--ax-accent)] transition-colors hover:border-[var(--ax-violet)] hover:bg-[rgba(124,58,237,0.28)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed] cursor-pointer motion-reduce:transition-none"
-              >
-                <Edit3 className="h-4 w-4" aria-hidden="true" />
+                <Pencil className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
+          ) : (
+            <ProfileAvatarTile
+              avatarUrl={avatarUrl}
+              initial={initial}
+              sizeClass="h-14 w-14"
+              radiusClass="rounded-[16px]"
+              textClass="text-xl"
+            />
           )}
 
-          <p className="mt-2 text-[0.88rem] font-medium text-[var(--ax-accent)] tabular-nums">
-            Level {level} · {xp.toLocaleString()} / {nextLevelXp.toLocaleString()} XP
-          </p>
-        </div>
-
-        {/* XP Progress Block */}
-        <div className="col-span-full w-full md:col-span-1 md:max-w-[420px]">
-          <div className="mb-2.5 flex items-center justify-between text-[0.8rem] tabular-nums">
-            <b className="font-semibold text-[var(--ax-accent)]">Level {level}</b>
-            <span className="text-[var(--ax-muted)]">
-              {xpPct}% to Level {level + 1}
-            </span>
-          </div>
-
-          <div
-            role="progressbar"
-            aria-valuenow={xpPct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`Level ${level} XP progress`}
-            className="h-3 w-full rounded-full bg-white/[0.07]"
-          >
-            <div
-              className="relative h-full rounded-full bg-[linear-gradient(135deg,#7c3aed,#c026d3)] shadow-[0_0_18px_rgba(192,38,211,0.65)] transition-[width] duration-[1300ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:shadow-none motion-reduce:transition-none"
-              style={{ width: `${fillWidth}%` }}
+          <div className="min-w-0">
+            <h1
+              className={cn(
+                'truncate font-bold tracking-tight text-[#f2f0fa]',
+                isFull ? 'text-2xl sm:text-[36px] sm:leading-[1.15]' : 'text-[22px] leading-tight',
+              )}
             >
-              <span
-                aria-hidden="true"
-                className="ax-xp-shimmer pointer-events-none absolute inset-0 rounded-full motion-reduce:hidden"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-2.5 top-1/2 -translate-y-1/2 text-[1.15rem] leading-none text-white [text-shadow:0_0_10px_#e879f9]"
-              >
-                ✦
-              </span>
-            </div>
+              {displayName}
+            </h1>
+            {memberSince && (
+              <p className={cn('mt-1 text-[#a9a5c4]', isFull ? 'text-sm' : 'text-xs')}>
+                Member since {memberSince}
+              </p>
+            )}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onEditProfile}
+          className={cn(
+            'inline-flex shrink-0 items-center justify-center rounded-[12px] font-semibold transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer',
+            isFull
+              ? 'self-start sm:self-auto bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 py-2.5 text-sm text-white hover:opacity-95'
+              : 'self-start sm:self-auto border border-[#3a2a63] bg-[#14131c]/80 px-4 py-2 text-xs text-[#f2f0fa] hover:border-[#a855f7]',
+          )}
+        >
+          Edit profile
+        </button>
       </div>
     </section>
   );

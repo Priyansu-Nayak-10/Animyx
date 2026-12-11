@@ -101,7 +101,10 @@ interface LibraryContextValue {
   listItems: CustomListItem[];
   profileTimezone: string | null;
   profileUsername: string | null;
+  profileAvatarUrl: string | null;
   profileLevel: number;
+  setProfileIdentity: (patch: { username?: string | null; avatarUrl?: string | null }) => void;
+  clearLocalUserData: () => void;
   saveLibraryStatus: (malId: number, status: LibraryStatus, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
   updateLibraryEntry: (
     malId: number,
@@ -140,6 +143,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [listItems, setListItems] = useState<CustomListItem[]>([]);
   const [profileTimezone, setProfileTimezone] = useState<string | null>(null);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [profileLevel, setProfileLevel] = useState<number>(1);
   const [promptOpen, setPromptOpen] = useState(false);
 
@@ -153,7 +157,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('lists').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
           supabase.from('list_items').select('*').eq('user_id', uid).order('position', { ascending: true }),
-          supabase.from('profiles').select('username, level, timezone').eq('id', uid).maybeSingle(),
+          supabase.from('profiles').select('username, avatar_url, level, timezone').eq('id', uid).maybeSingle(),
         ]);
 
         const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
@@ -165,9 +169,25 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
         setLists(listRows.map((l) => ({ ...l, tags: l.tags ?? [] })));
         setListItems(itemRows);
-        setProfileTimezone((profileRes.data?.timezone as string | null) ?? null);
-        setProfileUsername((profileRes.data?.username as string | null) ?? null);
-        setProfileLevel(Number(profileRes.data?.level ?? 1));
+        let resolvedProfile = profileRes.data as {
+          username?: string | null;
+          avatar_url?: string | null;
+          level?: number | null;
+          timezone?: string | null;
+        } | null;
+        if (profileRes.error) {
+          const fallbackProfile = await supabase
+            .from('profiles')
+            .select('username, level, timezone')
+            .eq('id', uid)
+            .maybeSingle();
+          resolvedProfile = fallbackProfile.data as typeof resolvedProfile;
+        }
+
+        setProfileTimezone((resolvedProfile?.timezone as string | null) ?? null);
+        setProfileUsername((resolvedProfile?.username as string | null) ?? null);
+        setProfileAvatarUrl((resolvedProfile?.avatar_url as string | null) ?? null);
+        setProfileLevel(Number(resolvedProfile?.level ?? 1));
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
@@ -550,6 +570,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setListItems([]);
       setProfileTimezone(null);
       setProfileUsername(null);
+      setProfileAvatarUrl(null);
       setProfileLevel(1);
       setPromptOpen(false);
       router.replace('/');
@@ -561,6 +582,21 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       return false;
     }
   }, [supabase, showToast, router]);
+
+  const setProfileIdentity = useCallback(
+    (patch: { username?: string | null; avatarUrl?: string | null }) => {
+      if (patch.username !== undefined) setProfileUsername(patch.username);
+      if (patch.avatarUrl !== undefined) setProfileAvatarUrl(patch.avatarUrl);
+    },
+    [],
+  );
+
+  const clearLocalUserData = useCallback(() => {
+    setEntries(new Map());
+    setFollows(new Map());
+    setLists([]);
+    setListItems([]);
+  }, []);
 
   return (
     <LibraryContext.Provider
@@ -574,7 +610,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         listItems,
         profileTimezone,
         profileUsername,
+        profileAvatarUrl,
         profileLevel,
+        setProfileIdentity,
+        clearLocalUserData,
         saveLibraryStatus,
         updateLibraryEntry,
         removeLibraryEntry,

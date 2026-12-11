@@ -20,7 +20,7 @@ export default async function ProfilePage() {
         <EmptyState
           icon={User}
           title="Sign in to view your profile"
-          message="See your insights, XP level, top genres, personalized picks, and Telegram alert settings."
+          message="See your library stats, insights, and account settings."
           actionLabel="Sign in"
           actionHref="/login?next=/profile"
           secondaryActionLabel="Create account"
@@ -42,7 +42,21 @@ export default async function ProfilePage() {
   return (
     <ProfileClient
       initialData={res.data}
-      initialSettings={settingsRes.data ?? { email: res.data.email ?? '', username: res.data.username ?? '', timezone: null, telegram: null }}
+      initialSettings={
+        settingsRes.data ?? {
+          email: res.data.email ?? '',
+          username: res.data.username ?? '',
+          timezone: null,
+          avatarUrl: res.data.avatarUrl,
+          notifications: {
+            notify_new_episode: true,
+            notify_sequel: true,
+            notify_weekly_summary: true,
+          },
+          lastImportResult: null,
+          telegram: null,
+        }
+      }
     />
   );
 }

@@ -1,39 +1,39 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  AlertTriangle,
-  Check,
-  Download,
-  FileUp,
-  Globe,
-  KeyRound,
-  Search,
-  Trash2,
-  User,
-  X,
-} from 'lucide-react';
+import { ExternalLink, FileUp } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { createClient } from '@/lib/supabase/client';
-import { updateUsernameAction } from '@/lib/actions/profile';
+import {
+  createTelegramLinkAction,
+  disconnectTelegramAction,
+  sendTelegramTestAction,
+} from '@/lib/actions/alerts';
 import {
   deleteUserAccountAction,
   deleteUserDataAction,
   exportUserDataAction,
   importMalBatchAction,
-  type MalImportRowInput,
+  saveLastImportResultAction,
+  updateNotificationPrefsAction,
   updateTimezoneAction,
+  type LastImportResult,
+  type MalImportRowInput,
+  type NotificationPrefs,
 } from '@/lib/actions/settings';
-import { TelegramCard, type TelegramLinkState } from './TelegramCard';
-import { Dropdown } from '@/components/ui/Dropdown';
-import { Button, Card, IconButton, Input, Label } from '@/components/ui/primitives';
+import type { TelegramLinkState } from './TelegramCard';
+import { DeleteConfirmModal } from '@/components/profile/DeleteConfirmModal';
+import { cn } from '@/lib/utils';
 
 export interface SettingsInitialData {
   email: string;
   username: string;
   timezone: string | null;
+  avatarUrl?: string | null;
+  notifications?: NotificationPrefs;
+  lastImportResult?: LastImportResult | null;
   telegram?: TelegramLinkState | null;
 }
 
@@ -73,7 +73,7 @@ function getAvailableTimezones(): string[] {
       if (list.length > 0) return list;
     }
   } catch {
-    // Fallback below
+    // fallback
   }
   return FALLBACK_TIMEZONES;
 }
@@ -86,7 +86,22 @@ function getBrowserTimezone(): string {
   }
 }
 
-function mapMalStatus(raw: string): { status: MalImportRowInput['status']; tags: string[]; label: string } | null {
+function formatLocalTimeNow(tz: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz.trim(),
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return '--:--';
+  }
+}
+
+function mapMalStatus(
+  raw: string,
+): { status: MalImportRowInput['status']; tags: string[]; label: string } | null {
   const normalized = raw.trim().toLowerCase();
   if (normalized === 'watching' || normalized === '1') {
     return { status: 'watching', tags: [], label: 'Watching' };
@@ -109,7 +124,9 @@ function mapMalStatus(raw: string): { status: MalImportRowInput['status']; tags:
 async function readXmlFileText(file: File): Promise<string> {
   if (file.name.toLowerCase().endsWith('.gz')) {
     if (typeof DecompressionStream === 'undefined') {
-      throw new Error('This browser cannot decompress .xml.gz files. Please upload an uncompressed .xml file.');
+      throw new Error(
+        'This browser cannot decompress .xml.gz files. Please upload an uncompressed .xml file.',
+      );
     }
     const decompressedStream = file.stream().pipeThrough(new DecompressionStream('gzip'));
     return await new Response(decompressedStream).text();
@@ -155,116 +172,142 @@ function parseMalXml(xmlText: string): ParsedMalPreviewRow[] {
   return rows;
 }
 
+function SectionHeading({ label, barColor }: { label: string; barColor: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="h-4 w-1 rounded-full"
+        style={{ backgroundColor: barColor }}
+      />
+      <h2
+        className="text-xs font-bold tracking-[0.12em] uppercase"
+        style={{ color: barColor }}
+      >
+        {label}
+      </h2>
+    </div>
+  );
+}
+
 export function SettingsClient({
   initialData,
-  embedded = false,
+  usernameOverride,
+  onOpenEditProfile,
+  onDataDeleted,
 }: {
   initialData: SettingsInitialData;
   embedded?: boolean;
+  usernameOverride?: string;
+  onOpenEditProfile?: () => void;
+  onDataDeleted?: () => void;
 }) {
   const router = useRouter();
-  const { signOut } = useLibrary();
+  const { user, clearLocalUserData } = useLibrary();
   const { showToast } = useToast();
   const [supabase] = useState(() => createClient());
 
-  // 1. Account state
-  const [username, setUsername] = useState(initialData.username);
-  const [savingUsername, setSavingUsername] = useState(false);
+  const emailId = useId();
+  const usernameId = useId();
+  const newPassId = useId();
+  const confirmPassId = useId();
+  const tzInputId = useId();
+  const tzListId = useId();
+  const malInputRef = useRef<HTMLInputElement>(null);
+
+  const displayedUsername = usernameOverride ?? initialData.username;
+
+  // Password state
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  // 2. Timezone state
-  const allTimezones = useMemo(() => getAvailableTimezones(), []);
-  const defaultTz = useMemo(
-    () => initialData.timezone || getBrowserTimezone(),
-    [initialData.timezone]
-  );
-  const [timezone, setTimezone] = useState(defaultTz);
-  const [tzQuery, setTzQuery] = useState('');
-  const [savingTz, setSavingTz] = useState(false);
+  // Timezone state
+  const availableTimezones = useMemo(() => getAvailableTimezones(), []);
+  const [timezone, setTimezone] = useState(() => initialData.timezone || getBrowserTimezone());
+  const [savingTimezone, setSavingTimezone] = useState(false);
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
+  const [localTimePreview, setLocalTimePreview] = useState('--:--');
 
-  const filteredTimezones = useMemo(() => {
-    const q = tzQuery.trim().toLowerCase();
-    const matches = q
-      ? allTimezones.filter((tz) => tz.toLowerCase().includes(q))
-      : allTimezones;
-    if (timezone && !matches.includes(timezone)) {
-      return [timezone, ...matches].slice(0, 80);
-    }
-    return matches.slice(0, 80);
-  }, [allTimezones, tzQuery, timezone]);
-
-  // 4. MAL Import state
-  const [parsedRows, setParsedRows] = useState<ParsedMalPreviewRow[] | null>(null);
-  const [importFileName, setImportFileName] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState({ done: 0, total: 0 });
-  const [importSummary, setImportSummary] = useState<{
-    added: number;
-    updated: number;
-    skipped: number;
-    unmatched: number;
-  } | null>(null);
-
-  // 5. Export state
-  const [exportingFormat, setExportingFormat] = useState<'json' | 'csv' | null>(null);
-
-  // 6. Danger zone modal state
-  const [dangerModal, setDangerModal] = useState<'data' | 'account' | null>(null);
-  const [confirmInput, setConfirmInput] = useState('');
-  const [dangerBusy, setDangerBusy] = useState(false);
-
-  const statusCounts = useMemo(() => {
-    const counts = {
-      watching: 0,
-      completed: 0,
-      plan_to_watch: 0,
-      dropped: 0,
-      onHold: 0,
+  useEffect(() => {
+    const update = () => setLocalTimePreview(formatLocalTimeNow(timezone));
+    const init = window.setTimeout(update, 0);
+    const timer = window.setInterval(update, 15_000);
+    return () => {
+      window.clearTimeout(init);
+      window.clearInterval(timer);
     };
-    if (!parsedRows) return counts;
-    for (const r of parsedRows) {
-      counts[r.status] += 1;
-      if (r.tags.includes('on-hold')) counts.onHold += 1;
-    }
-    return counts;
-  }, [parsedRows]);
+  }, [timezone]);
 
-  const handleSaveUsername = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = username.trim();
-    if (!trimmed) {
-      showToast('Username cannot be empty', 'error');
-      return;
-    }
-    setSavingUsername(true);
-    const res = await updateUsernameAction(trimmed);
-    setSavingUsername(false);
-    if (res.error) {
-      showToast(res.error, 'error');
-    } else {
-      setUsername(res.username ?? trimmed);
-      showToast('Username updated', 'success');
-      router.refresh();
-    }
-  };
+  // Telegram & Notification preferences state
+  const [polledLink, setPolledLink] = useState<TelegramLinkState | null>(null);
+  const tgLink = polledLink ?? initialData.telegram ?? null;
+  const isTelegramConnected = Boolean(tgLink?.chat_id);
+  const [deepLink, setDeepLink] = useState<string | null>(null);
+  const [tgBusy, setTgBusy] = useState(false);
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  const [prefs, setPrefs] = useState<NotificationPrefs>(
+    initialData.notifications ?? {
+      notify_new_episode: true,
+      notify_sequel: true,
+      notify_weekly_summary: true,
+    },
+  );
+  const [savingPrefKey, setSavingPrefKey] = useState<keyof NotificationPrefs | null>(null);
+
+  useEffect(() => {
+    if (!deepLink || !user || tgLink?.chat_id) return;
+    const interval = window.setInterval(async () => {
+      const { data } = await supabase
+        .from('telegram_links')
+        .select('chat_id, linked_at, send_enabled')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (data?.chat_id) {
+        setPolledLink(data as TelegramLinkState);
+        setDeepLink(null);
+        showToast('Telegram connected!', 'success');
+      }
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [deepLink, user, tgLink?.chat_id, supabase, showToast]);
+
+  // MAL Import & Export state
+  const [lastImport, setLastImport] = useState<LastImportResult | null>(
+    initialData.lastImportResult ?? null,
+  );
+  const [importBusy, setImportBusy] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
+
+  // Danger zone modals
+  const [deleteModalMode, setDeleteModalMode] = useState<'data' | 'account' | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const passwordValid = newPassword.length >= 6 && newPassword === confirmPassword;
+
+  const handleUpdatePassword = async (e: FormEvent) => {
     e.preventDefault();
+    setPasswordError(null);
     if (newPassword.length < 6) {
-      showToast('Password must be at least 6 characters', 'error');
+      setPasswordError('Password must be at least 6 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      showToast('Passwords do not match', 'error');
+      setPasswordError('Passwords do not match.');
       return;
     }
+
     setSavingPassword(true);
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     setSavingPassword(false);
+
     if (error) {
-      showToast(error.message, 'error');
+      setPasswordError(error.message);
       return;
     }
     setNewPassword('');
@@ -272,91 +315,141 @@ export function SettingsClient({
     showToast('Password updated', 'success');
   };
 
-  const handleSaveTimezone = async (e: React.FormEvent) => {
+  const handleSaveTimezone = async (e: FormEvent) => {
     e.preventDefault();
-    setSavingTz(true);
+    setTimezoneError(null);
+    setSavingTimezone(true);
     const res = await updateTimezoneAction(timezone);
-    setSavingTz(false);
+    setSavingTimezone(false);
+    if (res.error) {
+      setTimezoneError(res.error);
+      return;
+    }
+    showToast('Timezone saved', 'success');
+  };
+
+  const handleTogglePref = async (key: keyof NotificationPrefs) => {
+    if (!isTelegramConnected || savingPrefKey) return;
+    const prev = prefs;
+    const next: NotificationPrefs = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    setSavingPrefKey(key);
+    const res = await updateNotificationPrefsAction(next);
+    setSavingPrefKey(null);
+    if (res.error) {
+      setPrefs(prev);
+      showToast(res.error, 'error');
+    }
+  };
+
+  const handleConnectTelegram = async () => {
+    setTgBusy(true);
+    const res = await createTelegramLinkAction();
+    setTgBusy(false);
+    if (res.error) {
+      showToast(res.error, 'error');
+      return;
+    }
+    if (res.deepLink) {
+      setDeepLink(res.deepLink);
+      window.open(res.deepLink, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleDisconnectTelegram = async () => {
+    setTgBusy(true);
+    const res = await disconnectTelegramAction();
+    setTgBusy(false);
     if (res.error) {
       showToast(res.error, 'error');
     } else {
-      showToast('Timezone saved', 'success');
-      router.refresh();
+      setPolledLink(null);
+      setDeepLink(null);
+      showToast('Telegram disconnected', 'info');
     }
   };
 
-  const handleMalFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportSummary(null);
-    setImportProgress({ done: 0, total: 0 });
+  const handleTestTelegram = async () => {
+    setTgBusy(true);
+    const res = await sendTelegramTestAction();
+    setTgBusy(false);
+    if (res.error) showToast(res.error, 'error');
+    else showToast('Test message sent to Telegram!', 'success');
+  };
+
+  const processMalFile = async (file: File) => {
+    setImportError(null);
+    setImportBusy(true);
+    setImportProgress('Reading file...');
     try {
       const xmlText = await readXmlFileText(file);
-      const rows = parseMalXml(xmlText);
-      if (rows.length === 0) {
-        showToast('No anime entries found in that export file', 'error');
-        setParsedRows(null);
+      const parsed = parseMalXml(xmlText);
+      if (parsed.length === 0) {
+        setImportError('No valid anime entries found in that MAL export.');
+        setImportBusy(false);
+        setImportProgress('');
         return;
       }
-      setImportFileName(file.name);
-      setParsedRows(rows);
+
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+      const chunkSize = 50;
+
+      for (let i = 0; i < parsed.length; i += chunkSize) {
+        const chunk = parsed.slice(i, i + chunkSize).map((r) => ({
+          mal_id: r.mal_id,
+          status: r.status,
+          rating: r.rating,
+          tags: r.tags,
+        }));
+        setImportProgress(
+          `Importing ${Math.min(i + chunkSize, parsed.length)} of ${parsed.length}...`,
+        );
+        const res = await importMalBatchAction(chunk);
+        if (res.error) {
+          throw new Error(res.error);
+        }
+        added += res.added ?? 0;
+        updated += res.updated ?? 0;
+        skipped += (res.skipped ?? 0) + (res.unmatched ?? 0);
+      }
+
+      const summary: LastImportResult = { added, updated, skipped };
+      setLastImport(summary);
+      await saveLastImportResultAction(summary);
+      showToast(`Imported ${added + updated} entries from MyAnimeList`, 'success');
+      router.refresh();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to read MAL export', 'error');
-      setParsedRows(null);
+      setImportError(err instanceof Error ? err.message : 'Could not import MAL file.');
+    } finally {
+      setImportBusy(false);
+      setImportProgress('');
     }
   };
 
-  const handleRunMalImport = async () => {
-    if (!parsedRows || parsedRows.length === 0) return;
-    setImporting(true);
-    setImportSummary(null);
-    const batchSize = 100;
-    const total = parsedRows.length;
-    setImportProgress({ done: 0, total });
+  const handleMalFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void processMalFile(file);
+  };
 
-    let added = 0;
-    let updated = 0;
-    let skipped = 0;
-    let unmatched = 0;
-
-    for (let i = 0; i < total; i += batchSize) {
-      const chunk = parsedRows.slice(i, i + batchSize).map((r) => ({
-        mal_id: r.mal_id,
-        status: r.status,
-        rating: r.rating,
-        tags: r.tags,
-      }));
-      const res = await importMalBatchAction(chunk);
-      if (res.error) {
-        setImporting(false);
-        showToast(res.error, 'error');
-        return;
-      }
-      added += res.added ?? 0;
-      updated += res.updated ?? 0;
-      skipped += res.skipped ?? 0;
-      unmatched += res.unmatched ?? 0;
-      setImportProgress({ done: Math.min(i + chunk.length, total), total });
-    }
-
-    setImporting(false);
-    setImportSummary({ added, updated, skipped, unmatched });
-    showToast(
-      `Imported MAL list: ${added} added, ${updated} updated, ${skipped} skipped${unmatched ? `, ${unmatched} unmatched` : ''}`,
-      'success',
-    );
-    router.refresh();
+  const handleMalDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    if (importBusy) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) void processMalFile(file);
   };
 
   const handleExport = async (format: 'json' | 'csv') => {
-    setExportingFormat(format);
+    setExporting(format);
     const res = await exportUserDataAction(format);
-    setExportingFormat(null);
+    setExporting(null);
     if (res.error || !res.content || !res.filename || !res.mime) {
-      showToast(res.error || 'Failed to export data', 'error');
+      showToast(res.error || 'Export failed', 'error');
       return;
     }
-
     const blob = new Blob([res.content], { type: res.mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -366,410 +459,474 @@ export function SettingsClient({
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    showToast(`Downloaded ${res.filename}`, 'success');
   };
 
-  const handleConfirmDanger = async () => {
-    if (confirmInput.trim() !== 'DELETE' || !dangerModal) return;
-    setDangerBusy(true);
-    if (dangerModal === 'data') {
-      const res = await deleteUserDataAction(confirmInput.trim());
-      setDangerBusy(false);
+  const handleConfirmDelete = async (confirmationText: string) => {
+    if (!deleteModalMode) return;
+    setDeleteError(null);
+    setDeleteBusy(true);
+
+    if (deleteModalMode === 'data') {
+      const res = await deleteUserDataAction(confirmationText);
+      setDeleteBusy(false);
       if (res.error) {
-        showToast(res.error, 'error');
+        setDeleteError(res.error);
         return;
       }
-      setDangerModal(null);
-      setConfirmInput('');
-      showToast('All tracking data deleted', 'info');
+      clearLocalUserData();
+      setDeleteModalMode(null);
+      showToast('Your library, lists, and follows have been deleted.', 'info');
+      onDataDeleted?.();
       router.refresh();
       return;
     }
 
-    const res = await deleteUserAccountAction(confirmInput.trim());
-    setDangerBusy(false);
+    const res = await deleteUserAccountAction(confirmationText);
+    setDeleteBusy(false);
     if (res.error) {
-      showToast(res.error, 'error');
+      setDeleteError(res.error);
       return;
     }
-    setDangerModal(null);
-    setConfirmInput('');
-    await signOut();
-    router.push('/');
+    clearLocalUserData();
+    setDeleteModalMode(null);
+    showToast('Your account has been permanently deleted.', 'info');
+    router.replace('/');
     router.refresh();
   };
 
-  const progressPct =
-    importProgress.total > 0
-      ? Math.round((importProgress.done / importProgress.total) * 100)
-      : 0;
-
   return (
-    <div className={embedded ? 'space-y-6 pb-8' : 'mx-auto max-w-5xl space-y-6 pb-12'}>
-      {!embedded && (
-        <div>
-          <h1 className="font-heading text-2xl font-bold text-text sm:text-3xl">Settings</h1>
-          <p className="mt-1 text-sm text-muted">
-            Manage your account, timezone, alerts, and library data.
-          </p>
-        </div>
-      )}
+    <div className="space-y-7">
+      {/* 1. ACCOUNT */}
+      <section className="space-y-3">
+        <SectionHeading label="Account" barColor="#c4b5fd" />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        {/* Left Column: Account + Timezone */}
-        <div className="space-y-6">
-          {/* 1. Account */}
-          <Card className="p-5 sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <User className="h-5 w-5 text-accent" />
-          <h2 className="font-heading text-lg font-semibold text-text">Account</h2>
-        </div>
+        <div className="grid grid-cols-1 gap-6 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6 lg:grid-cols-2">
+          {/* Left: Sign-in details */}
+          <div className="space-y-4">
+            <h3 className="text-base font-bold text-[#f2f0fa]">Sign-in details</h3>
 
-        <form onSubmit={handleSaveUsername} className="mt-4 space-y-4">
-          <div>
-            <Label htmlFor="settings-email">Email</Label>
-            <Input
-              id="settings-email"
-              type="email"
-              value={initialData.email}
-              readOnly
-              className="mt-1.5 text-muted"
-            />
-          </div>
-
-          <div>
-            <Label htmlFor="settings-username">Username</Label>
-            <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
-              <Input
-                id="settings-username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                maxLength={32}
-                placeholder="Your display name"
-                className="flex-1"
+            <div className="space-y-1.5">
+              <label htmlFor={emailId} className="block text-xs font-semibold text-[#a9a5c4]">
+                Email
+              </label>
+              <input
+                id={emailId}
+                type="email"
+                readOnly
+                value={initialData.email}
+                className="h-11 w-full rounded-[12px] border border-[#26233b] bg-[#0b0a10] px-3.5 text-sm text-[#f2f0fa]/85 outline-none cursor-default"
               />
-              <Button type="submit" disabled={savingUsername}>
-                {savingUsername ? 'Saving...' : 'Save username'}
-              </Button>
             </div>
-          </div>
-        </form>
 
-        <form onSubmit={handleChangePassword} className="mt-6 border-t border-border pt-5 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-medium text-text">
-            <KeyRound className="h-4 w-4 text-accent" />
-            <span>Change password</span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="New password (min 6 chars)"
-              aria-label="New password"
-              autoComplete="new-password"
-            />
-            <Input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm new password"
-              aria-label="Confirm new password"
-              autoComplete="new-password"
-            />
-          </div>
-          <Button type="submit" variant="ghost" disabled={savingPassword || !newPassword}>
-            {savingPassword ? 'Updating...' : 'Update password'}
-          </Button>
-        </form>
-      </Card>
+            <div className="space-y-1.5">
+              <label htmlFor={usernameId} className="block text-xs font-semibold text-[#a9a5c4]">
+                Username
+              </label>
+              <input
+                id={usernameId}
+                type="text"
+                readOnly
+                value={displayedUsername}
+                className="h-11 w-full rounded-[12px] border border-[#26233b] bg-[#0b0a10] px-3.5 text-sm text-[#f2f0fa]/85 outline-none cursor-default"
+              />
+            </div>
 
-      {/* 2. Timezone */}
-      <Card className="p-5 sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <Globe className="h-5 w-5 text-accent" />
-          <div>
-            <h2 className="font-heading text-lg font-semibold text-text">Timezone</h2>
-            <p className="text-sm text-muted">
-              Used by your airing Calendar to display release times in your local time.
+            <p className="text-xs text-[#a9a5c4]">
+              To change your username or avatar, use{' '}
+              <button
+                type="button"
+                onClick={onOpenEditProfile}
+                className="font-semibold text-[#c4b5fd] underline underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+              >
+                Edit profile
+              </button>
+              .
             </p>
           </div>
-        </div>
 
-        <form onSubmit={handleSaveTimezone} className="mt-4 space-y-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <Input
-              type="text"
-              value={tzQuery}
-              onChange={(e) => setTzQuery(e.target.value)}
-              placeholder="Search IANA timezone (e.g. America/New_York, Asia/Tokyo)"
-              aria-label="Search timezone"
-              className="pl-10"
-            />
-          </div>
+          {/* Right: Change password */}
+          <form onSubmit={handleUpdatePassword} className="space-y-4">
+            <h3 className="text-base font-bold text-[#f2f0fa]">Change password</h3>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <Dropdown
-              ariaLabel="Select timezone"
-              value={timezone}
-              onChange={setTimezone}
-              options={filteredTimezones.map((tz) => ({ value: tz, label: tz }))}
-              searchPlaceholder="Filter timezones..."
-              triggerClassName="h-11 flex-1 rounded-[11px] text-sm"
-            />
-            <Button type="submit" disabled={savingTz}>
-              {savingTz ? 'Saving...' : 'Save timezone'}
-            </Button>
-          </div>
-        </form>
-      </Card>
-        </div>
-
-        {/* Right Column: Telegram + Import + Export + Danger Zone */}
-        <div className="space-y-6">
-          <TelegramCard initialTelegram={initialData.telegram ?? null} />
-
-          {/* 3. Import from MyAnimeList */}
-          <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <FileUp className="h-5 w-5 text-accent" />
-          <div>
-            <h2 className="font-heading text-lg font-semibold text-text">
-              Import from MyAnimeList
-            </h2>
-            <p className="text-sm text-muted">
-              Upload a MAL XML export (`.xml` or `.xml.gz`). Existing entries with higher progress
-              are preserved.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-elevated/50 px-4 py-3 text-sm font-medium text-text transition-colors hover:border-accent/60 hover:bg-elevated">
-            <FileUp className="h-4 w-4 text-accent" />
-            <span>{importFileName ? `Selected: ${importFileName}` : 'Choose .xml or .xml.gz file'}</span>
-            <input
-              type="file"
-              accept=".xml,.gz,.xml.gz,application/xml,text/xml,application/gzip"
-              onChange={handleMalFileChange}
-              className="hidden"
-            />
-          </label>
-        </div>
-
-        {parsedRows && (
-          <div className="mt-4 space-y-4 rounded-xl border border-border bg-elevated/40 p-4">
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="rounded-full bg-status-watching/15 px-3 py-1 font-medium text-status-watching">
-                Watching: {statusCounts.watching}
-              </span>
-              <span className="rounded-full bg-status-completed/15 px-3 py-1 font-medium text-status-completed">
-                Completed: {statusCounts.completed}
-              </span>
-              <span className="rounded-full bg-status-plan/15 px-3 py-1 font-medium text-status-plan">
-                Plan to Watch: {statusCounts.plan_to_watch}
-              </span>
-              <span className="rounded-full bg-status-dropped/15 px-3 py-1 font-medium text-status-dropped">
-                Dropped: {statusCounts.dropped}
-              </span>
-              {statusCounts.onHold > 0 && (
-                <span className="rounded-full border border-border bg-bg px-3 py-1 font-medium text-muted">
-                  Includes {statusCounts.onHold} On-Hold (tagged &ldquo;on-hold&rdquo;)
-                </span>
-              )}
+            <div className="space-y-1.5">
+              <label htmlFor={newPassId} className="block text-xs font-semibold text-[#a9a5c4]">
+                New password
+              </label>
+              <input
+                id={newPassId}
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  if (passwordError) setPasswordError(null);
+                }}
+                placeholder="At least 6 characters"
+                className="h-11 w-full rounded-[12px] border border-[#26233b] bg-[#0b0a10] px-3.5 text-sm text-[#f2f0fa] placeholder:text-[#a9a5c4]/60 outline-none focus:border-[#a855f7]"
+              />
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-bg/80 text-muted">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Title (first 10)</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Score</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/70">
-                  {parsedRows.slice(0, 10).map((row) => (
-                    <tr key={row.mal_id} className="text-text">
-                      <td className="max-w-[260px] truncate px-3 py-2">{row.title}</td>
-                      <td className="px-3 py-2 text-muted">{row.rawStatus}</td>
-                      <td className="px-3 py-2">{row.rating ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-1.5">
+              <label
+                htmlFor={confirmPassId}
+                className="block text-xs font-semibold text-[#a9a5c4]"
+              >
+                Confirm new password
+              </label>
+              <input
+                id={confirmPassId}
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (passwordError) setPasswordError(null);
+                }}
+                placeholder="Repeat the new password"
+                className="h-11 w-full rounded-[12px] border border-[#26233b] bg-[#0b0a10] px-3.5 text-sm text-[#f2f0fa] placeholder:text-[#a9a5c4]/60 outline-none focus:border-[#a855f7]"
+              />
             </div>
 
-            {importing && (
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-muted">
-                  <span>Importing batches...</span>
-                  <span>
-                    {importProgress.done} / {importProgress.total} ({progressPct}%)
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-bg">
-                  <div
-                    className="accent-gradient h-full transition-all duration-200"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {importSummary && (
-              <div className="flex items-center gap-2 rounded-xl border border-status-completed/30 bg-status-completed/10 px-3.5 py-2.5 text-xs text-status-completed">
-                <Check className="h-4 w-4 shrink-0" />
-                <span>
-                  Import complete: {importSummary.added} added, {importSummary.updated} updated,{' '}
-                  {importSummary.skipped} skipped
-                  {importSummary.unmatched > 0 ? `, ${importSummary.unmatched} unmatched on AniList` : ''}.
-                </span>
-              </div>
+            {passwordError && (
+              <p role="alert" className="text-xs font-medium text-[#fca5a5]">
+                {passwordError}
+              </p>
             )}
 
             <button
-              type="button"
-              onClick={handleRunMalImport}
-              disabled={importing}
-              className="accent-gradient inline-flex min-h-11 items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
+              type="submit"
+              disabled={!passwordValid || savingPassword}
+              className="h-11 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
             >
-              {importing ? 'Importing...' : `Import ${parsedRows.length} entries`}
+              {savingPassword ? 'Updating...' : 'Update password'}
             </button>
-          </div>
-        )}
+          </form>
+        </div>
       </section>
 
-      {/* 5. Export */}
-      <Card className="p-5 sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <Download className="h-5 w-5 text-accent" />
-          <div>
-            <h2 className="font-heading text-lg font-semibold text-text">Export</h2>
-            <p className="text-sm text-muted">
-              Download your library, release follows, and custom lists as JSON or CSV.
-            </p>
-          </div>
-        </div>
+      {/* 2. PREFERENCES */}
+      <section className="space-y-3">
+        <SectionHeading label="Preferences" barColor="#93c5fd" />
 
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button
-            variant="ghost"
-            onClick={() => handleExport('json')}
-            disabled={exportingFormat !== null}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {/* Timezone Card */}
+          <form
+            onSubmit={handleSaveTimezone}
+            className="flex flex-col justify-between space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6"
           >
-            <Download className="h-4 w-4" />
-            {exportingFormat === 'json' ? 'Exporting JSON...' : 'Export JSON'}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => handleExport('csv')}
-            disabled={exportingFormat !== null}
-          >
-            <Download className="h-4 w-4" />
-            {exportingFormat === 'csv' ? 'Exporting CSV...' : 'Export CSV'}
-          </Button>
-        </div>
-      </Card>
-
-      {/* 6. Danger zone */}
-      <Card className="border-status-dropped/35 p-5 sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <AlertTriangle className="h-5 w-5 text-status-dropped" />
-          <div>
-            <h2 className="font-heading text-lg font-semibold text-status-dropped">Danger zone</h2>
-            <p className="text-sm text-muted">
-              Permanent actions that cannot be undone.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button
-            variant="danger"
-            onClick={() => {
-              setConfirmInput('');
-              setDangerModal('data');
-            }}
-          >
-            <Trash2 className="h-4 w-4" />
-            Delete my data
-          </Button>
-          <Button
-            variant="danger-solid"
-            onClick={() => {
-              setConfirmInput('');
-              setDangerModal('account');
-            }}
-            className="text-white"
-          >
-            <Trash2 className="h-4 w-4" />
-            Delete account
-          </Button>
-        </div>
-      </Card>
-        </div>
-      </div>
-
-      {/* In-app Confirmation Modal */}
-      {dangerModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="danger-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="h-5 w-5 text-status-dropped" />
-                <h3 id="danger-modal-title" className="font-heading text-lg font-semibold text-text">
-                  {dangerModal === 'data' ? 'Delete all tracking data?' : 'Delete your account?'}
-                </h3>
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-[#f2f0fa]">Timezone</h3>
+                <p className="mt-1 text-xs text-[#a9a5c4]">
+                  Used by Home and Calendar to show airing times in your local time.
+                </p>
               </div>
-              <IconButton variant="subtle" aria-label="Close modal" onClick={() => setDangerModal(null)}>
-                <X className="h-4 w-4" />
-              </IconButton>
+
+              <div className="space-y-1.5">
+                <label htmlFor={tzInputId} className="block text-xs font-semibold text-[#f2f0fa]">
+                  Your timezone
+                </label>
+                <input
+                  id={tzInputId}
+                  list={tzListId}
+                  type="text"
+                  value={timezone}
+                  onChange={(e) => {
+                    setTimezone(e.target.value);
+                    if (timezoneError) setTimezoneError(null);
+                  }}
+                  placeholder="Search, e.g. Asia/Tokyo"
+                  className="h-11 w-full rounded-[12px] border border-[#26233b] bg-[#0b0a10] px-3.5 text-sm text-[#f2f0fa] placeholder:text-[#a9a5c4]/60 outline-none focus:border-[#a855f7]"
+                />
+                <datalist id={tzListId}>
+                  {availableTimezones.map((tz) => (
+                    <option key={tz} value={tz} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimezone(getBrowserTimezone());
+                    setTimezoneError(null);
+                  }}
+                  className="h-10 rounded-[12px] border border-[#26233b] bg-[#1a1826] px-4 text-xs font-semibold text-[#f2f0fa] transition-colors hover:border-[#3a2a63] cursor-pointer"
+                >
+                  Detect my timezone
+                </button>
+                <span className="text-xs text-[#a9a5c4] tabular-nums">
+                  Local time now: {localTimePreview}
+                </span>
+              </div>
+
+              {timezoneError && (
+                <p role="alert" className="text-xs font-medium text-[#fca5a5]">
+                  {timezoneError}
+                </p>
+              )}
             </div>
 
-            <p className="mt-3 text-sm text-muted">
-              {dangerModal === 'data'
-                ? 'This will permanently delete your library, release follows, custom lists, alerts, and Telegram link. Your login account will remain.'
-                : 'This will permanently delete your account and all associated library, release follow, list, alert, and Telegram data.'}
-            </p>
-
-            <div className="mt-4">
-              <Label htmlFor="danger-confirm-input">
-                Type <span className="font-semibold text-text">DELETE</span> to confirm
-              </Label>
-              <Input
-                id="danger-confirm-input"
-                type="text"
-                value={confirmInput}
-                onChange={(e) => setConfirmInput(e.target.value)}
-                placeholder="DELETE"
-                className="mt-1.5"
-              />
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2.5">
-              <Button variant="ghost" onClick={() => setDangerModal(null)} disabled={dangerBusy}>
-                Cancel
-              </Button>
-              <Button
-                variant="danger-solid"
-                onClick={handleConfirmDanger}
-                disabled={dangerBusy || confirmInput.trim() !== 'DELETE'}
-                className="text-white"
+            <div>
+              <button
+                type="submit"
+                disabled={savingTimezone || !timezone.trim()}
+                className="h-11 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-45 cursor-pointer"
               >
-                {dangerBusy ? 'Deleting...' : 'Confirm delete'}
-              </Button>
+                {savingTimezone ? 'Saving...' : 'Save timezone'}
+              </button>
+            </div>
+          </form>
+
+          {/* Notifications Card */}
+          <div className="flex flex-col justify-between space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-[#f2f0fa]">Notifications</h3>
+                  <p className="mt-1 text-xs text-[#a9a5c4]">Alerts are sent through Telegram.</p>
+                </div>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold',
+                    isTelegramConnected
+                      ? 'border-[#34d399]/40 bg-[#34d399]/10 text-[#34d399]'
+                      : 'border-[#26233b] bg-[#0b0a10] text-[#a9a5c4]',
+                  )}
+                >
+                  {isTelegramConnected ? 'Connected' : 'Not connected'}
+                </span>
+              </div>
+
+              <div className="divide-y divide-[#26233b]">
+                {(
+                  [
+                    { key: 'notify_new_episode', label: 'New episode released' },
+                    { key: 'notify_sequel', label: 'Sequel or new season announced' },
+                    { key: 'notify_weekly_summary', label: 'Weekly summary' },
+                  ] as const
+                ).map((item) => {
+                  const checked = prefs[item.key];
+                  return (
+                    <label
+                      key={item.key}
+                      className={cn(
+                        'flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1',
+                        !isTelegramConnected ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
+                      )}
+                    >
+                      <span className="text-sm text-[#f2f0fa]">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-checked={checked}
+                        disabled={!isTelegramConnected || savingPrefKey === item.key}
+                        checked={checked}
+                        onChange={() => void handleTogglePref(item.key)}
+                        className="h-4 w-4 rounded accent-[#a855f7] disabled:cursor-not-allowed"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {!isTelegramConnected ? (
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={tgBusy}
+                  onClick={() => void handleConnectTelegram()}
+                  className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                >
+                  <span>{tgBusy ? 'Connecting...' : 'Connect Telegram'}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <span className="text-xs text-[#a9a5c4]">
+                  {deepLink ? 'Open Telegram and tap Start to finish.' : 'Connect to turn these on.'}
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={tgBusy}
+                  onClick={() => void handleTestTelegram()}
+                  className="h-10 rounded-[12px] border border-[#3a2a63] bg-[#1a1826] px-4 text-xs font-semibold text-[#f2f0fa] hover:border-[#a855f7] disabled:opacity-50 cursor-pointer"
+                >
+                  Send test alert
+                </button>
+                <button
+                  type="button"
+                  disabled={tgBusy}
+                  onClick={() => void handleDisconnectTelegram()}
+                  className="h-10 rounded-[12px] border border-[#7f2a2a] px-4 text-xs font-semibold text-[#fca5a5] hover:bg-[#1a1114] disabled:opacity-50 cursor-pointer"
+                >
+                  Disconnect
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. YOUR DATA */}
+      <section className="space-y-3">
+        <SectionHeading label="Your data" barColor="#6ee7b7" />
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {/* Import from MyAnimeList */}
+          <div className="space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+            <div>
+              <h3 className="text-base font-bold text-[#f2f0fa]">Import from MyAnimeList</h3>
+              <p className="mt-1 text-xs text-[#a9a5c4]">
+                Upload your MAL export. Entries with higher progress are preserved.
+              </p>
+            </div>
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleMalDrop}
+              className={cn(
+                'flex flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-6 text-center transition-colors',
+                dragActive
+                  ? 'border-[#a855f7] bg-[#a855f7]/10'
+                  : 'border-[#3a2a63] bg-[#0b0a10]',
+              )}
+            >
+              <input
+                ref={malInputRef}
+                type="file"
+                accept=".xml,.xml.gz,.gz"
+                onChange={handleMalFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={importBusy}
+                onClick={() => malInputRef.current?.click()}
+                className="inline-flex items-center gap-2 text-sm font-semibold text-[#f2f0fa] hover:text-[#c4b5fd] disabled:opacity-50 cursor-pointer"
+              >
+                <FileUp className="h-4 w-4 text-[#a855f7]" aria-hidden="true" />
+                <span>
+                  {importBusy
+                    ? importProgress || 'Importing...'
+                    : 'Choose a .xml or .xml.gz file'}
+                </span>
+              </button>
+            </div>
+
+            {importError && (
+              <p role="alert" className="text-xs font-medium text-[#fca5a5]">
+                {importError}
+              </p>
+            )}
+
+            <div className="rounded-[12px] border border-[#26233b] bg-[#0b0a10] p-3.5">
+              <p className="text-xs font-medium text-[#a9a5c4]">Last import result</p>
+              {lastImport ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs font-semibold tabular-nums">
+                  <span className="text-[#34d399]">{lastImport.added} added</span>
+                  <span className="text-[#60a5fa]">{lastImport.updated} updated</span>
+                  <span className="text-[#fbbf24]">{lastImport.skipped} skipped</span>
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-[#f2f0fa]">No imports yet</p>
+              )}
+            </div>
+          </div>
+
+          {/* Export */}
+          <div className="space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+            <div>
+              <h3 className="text-base font-bold text-[#f2f0fa]">Export</h3>
+              <p className="mt-1 text-xs text-[#a9a5c4]">
+                Download your library, release follows and custom lists, and keep a copy as a backup.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={exporting !== null}
+                onClick={() => void handleExport('json')}
+                className="h-11 rounded-[12px] border border-[#26233b] bg-[#1a1826] px-5 text-sm font-semibold text-[#f2f0fa] transition-colors hover:border-[#3a2a63] disabled:opacity-50 cursor-pointer"
+              >
+                {exporting === 'json' ? 'Exporting...' : 'Export JSON'}
+              </button>
+              <button
+                type="button"
+                disabled={exporting !== null}
+                onClick={() => void handleExport('csv')}
+                className="h-11 rounded-[12px] border border-[#26233b] bg-[#1a1826] px-5 text-sm font-semibold text-[#f2f0fa] transition-colors hover:border-[#3a2a63] disabled:opacity-50 cursor-pointer"
+              >
+                {exporting === 'csv' ? 'Exporting...' : 'Export CSV'}
+              </button>
             </div>
           </div>
         </div>
-      )}
+      </section>
+
+      {/* 4. DANGER ZONE */}
+      <section className="space-y-3">
+        <SectionHeading label="Danger zone" barColor="#fca5a5" />
+
+        <div className="divide-y divide-[#7f2a2a]/50 rounded-[20px] border border-[#7f2a2a] bg-[#1a1114] px-6">
+          <div className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-center">
+            <div>
+              <h3 className="text-sm font-bold text-[#f2f0fa]">Delete my data</h3>
+              <p className="mt-1 text-xs text-[#a9a5c4]">
+                Removes your library, lists and follows. Your account stays.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteModalMode('data');
+              }}
+              className="h-10 shrink-0 rounded-[12px] border border-[#7f2a2a] px-4 text-xs font-semibold text-[#fca5a5] transition-colors hover:bg-[#dc2626]/15 cursor-pointer self-start sm:self-auto"
+            >
+              Delete my data
+            </button>
+          </div>
+
+          <div className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-center">
+            <div>
+              <h3 className="text-sm font-bold text-[#f2f0fa]">Delete account</h3>
+              <p className="mt-1 text-xs text-[#a9a5c4]">
+                Permanently removes your account and everything in it.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteModalMode('account');
+              }}
+              className="h-10 shrink-0 rounded-[12px] bg-[#dc2626] px-4 text-xs font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer self-start sm:self-auto"
+            >
+              Delete account
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <DeleteConfirmModal
+        open={deleteModalMode !== null}
+        mode={deleteModalMode ?? 'data'}
+        busy={deleteBusy}
+        error={deleteError}
+        onClose={() => {
+          if (!deleteBusy) setDeleteModalMode(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

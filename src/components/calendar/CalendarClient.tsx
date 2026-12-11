@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
+import type { CharacterBirthdayItem } from '@/lib/anilist/features';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -18,8 +19,9 @@ import {
 } from './scheduleUtils';
 import { ScheduleTimeline, type TimelineEntry } from './ScheduleTimeline';
 import { CalendarHero } from './CalendarHero';
-import { CalendarTabs } from './CalendarTabs';
+import { CalendarTabs, type CalendarTabKey } from './CalendarTabs';
 import { UpNextBanner } from './UpNextBanner';
+import { BirthdaysView } from './BirthdaysView';
 
 function LiveClock({ tz, initialMs }: { tz: string; initialMs: number }) {
   const [clockMs, setClockMs] = useState<number>(initialMs);
@@ -66,12 +68,14 @@ export function CalendarClient({
   initialServerNowSec,
   initialEntries,
   initialUpcoming = [],
+  initialBirthdays = [],
   upcomingError = false,
   simulatedNowMs,
 }: {
   initialServerNowSec: number;
   initialEntries: AiringScheduleEntry[];
   initialUpcoming?: Anime[];
+  initialBirthdays?: CharacterBirthdayItem[];
   upcomingError?: boolean;
   simulatedNowMs?: number;
 }) {
@@ -92,7 +96,7 @@ export function CalendarClient({
   const [scheduleError, setScheduleError] = useState(false);
 
   const [followingOnly, setFollowingOnly] = useState(false);
-  const [activeTab, setActiveTab] = useState<'schedule' | 'upcoming'>('schedule');
+  const [activeTab, setActiveTab] = useState<CalendarTabKey>('schedule');
 
   const initialTodayYmd = useMemo(
     () =>
@@ -266,7 +270,13 @@ export function CalendarClient({
         )}
       </div>
 
-      {activeTab === 'upcoming' ? (
+      {activeTab === 'birthdays' ? (
+        <BirthdaysView
+          birthdays={initialBirthdays}
+          followingOnly={followingOnly}
+          initialNowMs={simulatedNowMs ?? initialServerNowSec * 1000}
+        />
+      ) : activeTab === 'upcoming' ? (
         upcomingError ? (
           <SectionError title="Upcoming Anime" message="Can't reach the anime service right now." />
         ) : initialUpcoming.length === 0 ? (

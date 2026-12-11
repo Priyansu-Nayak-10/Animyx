@@ -4,13 +4,14 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BellRing,
   Bookmark,
+  Building2,
   CalendarDays,
   Compass,
   Home,
   LogIn,
   LogOut,
-  Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
@@ -54,10 +55,16 @@ const RAIL_ITEMS: NavItem[] = [
     match: (p) => p.startsWith('/library') || p.startsWith('/lists'),
   },
   {
-    href: '/news',
-    label: 'News',
-    icon: Newspaper,
-    match: (p) => p.startsWith('/news'),
+    href: '/studios',
+    label: 'Studios',
+    icon: Building2,
+    match: (p) => p.startsWith('/studios'),
+  },
+  {
+    href: '/updates',
+    label: 'Updates',
+    icon: BellRing,
+    match: (p) => p.startsWith('/updates') || p.startsWith('/news'),
   },
 ];
 
@@ -340,7 +347,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav
         aria-label="Main"
         style={{ bottom: 'calc(14px + env(safe-area-inset-bottom))' }}
-        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-6 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-2 shadow-2xl md:hidden"
+        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-7 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-2 shadow-2xl md:hidden"
       >
         {RAIL_ITEMS.map((item) => {
           const Icon = item.icon;

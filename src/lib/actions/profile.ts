@@ -1,85 +1,41 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { getAnimeByIds, getAnimeRecommendationsCached } from '@/lib/anilist/client';
-import type { Anime } from '@/lib/anilist/types';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
-
-/**
- * XP & Level Rules (computed server-side from library_entries):
- * - 25 XP per tracked anime
- * - +100 XP per completed anime
- * - +25 XP per rated anime
- * - Level = floor(sqrt(xp / 50)) + 1
- */
-function computeXpAndLevel(totalEntries: number, completedCount: number, ratedCount: number) {
-  const xp = Math.max(0, totalEntries * 25 + completedCount * 100 + ratedCount * 25);
-  const level = Math.floor(Math.sqrt(xp / 50)) + 1;
-  const currentLevelFloorXp = 50 * Math.pow(level - 1, 2);
-  const nextLevelXp = 50 * Math.pow(level, 2);
-  return { xp, level, currentLevelFloorXp, nextLevelXp };
-}
-
-/**
- * Persona Rules:
- * - Fewer than 5 library entries -> "Not enough data yet"
- * - Otherwise combines top genre + completion/curation style.
- */
-function derivePersona(params: {
-  totalEntries: number;
-  completedCount: number;
-  topGenre: string | null;
-}): { ready: boolean; title: string; subtitle: string } {
-  if (params.totalEntries < 5) {
-    return {
-      ready: false,
-      title: 'Not enough data yet',
-      subtitle: `Track ${5 - params.totalEntries} more anime to unlock your viewer persona.`,
-    };
-  }
-
-  const completionRatio = params.completedCount / Math.max(1, params.totalEntries);
-  const genre = params.topGenre || 'Anime';
-
-  let archetype = 'Explorer';
-  let paceDesc = 'balancing new premieres and backlist picks';
-  if (completionRatio >= 0.65) {
-    archetype = 'Completionist';
-    paceDesc = 'consistently finishing series from start to end';
-  } else if (params.totalEntries >= 15) {
-    archetype = 'Curator';
-    paceDesc = 'building a diverse, high-taste watchlist';
-  }
-
-  return {
-    ready: true,
-    title: `${genre} ${archetype}`,
-    subtitle: `Drawn to ${genre} stories while ${paceDesc}.`,
-  };
-}
 
 export interface ProfileStatsData {
   username: string | null;
   email: string | null;
+  avatarUrl: string | null;
+  memberSince: string | null;
   totalEntries: number;
   completedCount: number;
   ratedCount: number;
   meanRating: number | null;
-  completedWatchMinutes: number;
+  episodesWatched: number;
+  watchTimeMinutes: number;
   statusCounts: {
     watching: number;
     plan_to_watch: number;
     completed: number;
   };
   topFormats: Array<{ name: string; count: number }>;
-  completedByYear: Array<{ year: number; count: number }>;
-  xp: number;
-  level: number;
-  currentLevelFloorXp: number;
-  nextLevelXp: number;
   topGenres: Array<{ name: string; count: number; percent: number }>;
-  persona: { ready: boolean; title: string; subtitle: string };
-  recommendations: Anime[];
+  scoreDistribution: Array<{ score: number; count: number }>;
+  topStudios: Array<{ name: string; count: number }>;
+}
+
+const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
+
+function formatMemberSince(createdAt?: string | null): string | null {
+  if (!createdAt) return null;
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(d);
 }
 
 export async function getProfileDashboardAction(): Promise<{ data?: ProfileStatsData; error?: string }> {
@@ -89,30 +45,38 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  // 1. Load library, release follows, and profile
-  const [profileRes, libRes, followRes] = await Promise.all([
-    supabase.from('profiles').select('username, xp, level').eq('id', user.id).maybeSingle(),
+  const [profileRes, libRes] = await Promise.all([
+    supabase.from('profiles').select('username, avatar_url').eq('id', user.id).maybeSingle(),
     supabase
       .from('library_entries')
-      .select('anilist_id, status, rating, genres, format, episodes_total, duration_minutes, completed_at')
+      .select('anilist_id, status, progress, rating, genres, format, duration_minutes')
       .eq('user_id', user.id),
-    supabase.from('release_follows').select('anilist_id').eq('user_id', user.id),
   ]);
+
+  // Fallback if avatar_url column hasn't been migrated yet
+  let profileData = profileRes.data as { username?: string | null; avatar_url?: string | null } | null;
+  if (profileRes.error) {
+    const fallbackProfile = await supabase
+      .from('profiles')
+      .select('username')
+      .eq('id', user.id)
+      .maybeSingle();
+    profileData = fallbackProfile.data as { username?: string | null } | null;
+  }
 
   if (libRes.error) return { error: libRes.error.message };
 
   const libRows = (libRes.data ?? []) as Array<{
     anilist_id: number;
     status: string;
+    progress: number | null;
     rating: number | null;
     genres: string[] | null;
     format: string | null;
-    episodes_total: number | null;
     duration_minutes: number | null;
-    completed_at: string | null;
   }>;
 
-  // 2. Lazy batch backfill for genres (capped at 25 per call, batched via AniList)
+  // Lazy batch backfill for genres (capped at 25 per call)
   const needsBackfill = libRows
     .filter((r) => !r.genres || r.genres.length === 0)
     .slice(0, 25);
@@ -136,16 +100,17 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     }
   }
 
-  // 3. Compute stats from library_entries (without progress dependency)
   const totalEntries = libRows.length;
   let completedCount = 0;
   let ratedCount = 0;
   let ratingSum = 0;
-  let completedWatchMinutes = 0;
+  let episodesWatched = 0;
+  let watchTimeMinutes = 0;
   const statusCounts = { watching: 0, plan_to_watch: 0, completed: 0 };
   const genreCountsMap: Record<string, number> = {};
   const formatCountsMap: Record<string, number> = {};
-  const yearCountsMap: Record<number, number> = {};
+  const scoreCounts = new Array<number>(10).fill(0);
+  let totalGenreTags = 0;
 
   for (const r of libRows) {
     if (r.status === 'watching') statusCounts.watching += 1;
@@ -153,138 +118,125 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     else if (r.status === 'completed') {
       statusCounts.completed += 1;
       completedCount += 1;
-      const eps = r.episodes_total && r.episodes_total > 0 ? r.episodes_total : 12;
-      const dur = r.duration_minutes && r.duration_minutes > 0 ? r.duration_minutes : 24;
-      completedWatchMinutes += eps * dur;
-      if (r.completed_at) {
-        const y = new Date(r.completed_at).getUTCFullYear();
-        if (Number.isFinite(y) && y > 1990) {
-          yearCountsMap[y] = (yearCountsMap[y] || 0) + 1;
-        }
-      }
     }
-    if (typeof r.rating === 'number') {
+
+    const watchedEps = typeof r.progress === 'number' && r.progress > 0 ? r.progress : 0;
+    episodesWatched += watchedEps;
+    if (watchedEps > 0 && typeof r.duration_minutes === 'number' && r.duration_minutes > 0) {
+      watchTimeMinutes += watchedEps * r.duration_minutes;
+    }
+
+    if (typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 10) {
       ratedCount += 1;
       ratingSum += r.rating;
+      scoreCounts[Math.round(r.rating) - 1] += 1;
     }
+
     const fmt = r.format || 'TV';
     formatCountsMap[fmt] = (formatCountsMap[fmt] || 0) + 1;
+
     for (const g of r.genres ?? []) {
       genreCountsMap[g] = (genreCountsMap[g] || 0) + 1;
+      totalGenreTags += 1;
     }
   }
-  const meanRating: number | null = ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(2)) : null;
+
+  const meanRating: number | null =
+    ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(1)) : null;
 
   const topFormats = Object.entries(formatCountsMap)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
     .map(([name, count]) => ({ name, count }));
 
-  const completedByYear = Object.entries(yearCountsMap)
-    .map(([y, count]) => ({ year: Number(y), count }))
-    .sort((a, b) => b.year - a.year)
-    .slice(0, 6);
-
-  // 4. Server-side XP & Level computation + sync to profiles
-  const xpData = computeXpAndLevel(totalEntries, completedCount, ratedCount);
-  if (profileRes.data?.xp !== xpData.xp || profileRes.data?.level !== xpData.level) {
-    await supabase
-      .from('profiles')
-      .update({ xp: xpData.xp, level: xpData.level, updated_at: new Date().toISOString() })
-      .eq('id', user.id);
-  }
-
-  // 5. Top 5 genres
-  const sortedGenres = Object.entries(genreCountsMap)
+  const denominator = totalGenreTags || 1;
+  const topGenres = Object.entries(genreCountsMap)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
-  const genreTotal = sortedGenres.reduce((s, [, c]) => s + c, 0) || 1;
-  const topGenres = sortedGenres.map(([name, count]) => ({
-    name,
+    .slice(0, 5)
+    .map(([name, count]) => ({
+      name,
+      count,
+      percent: Math.round((count / denominator) * 100),
+    }));
+
+  const scoreDistribution = scoreCounts.map((count, idx) => ({
+    score: idx + 1,
     count,
-    percent: Math.round((count / genreTotal) * 100),
   }));
-
-  const persona = derivePersona({
-    totalEntries,
-    completedCount,
-    topGenre: topGenres[0]?.name ?? null,
-  });
-
-  // 6. Recommendations from top-rated library entries (cap source anime at 3, cached 6h)
-  const excludeIds = new Set<number>([
-    ...libRows.map((r) => r.anilist_id),
-    ...(followRes.data ?? []).map((f) => f.anilist_id as number),
-  ]);
-
-  const topRatedSources = [...libRows]
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-    .slice(0, 3);
-
-  const recMap = new Map<number, Anime>();
-  for (const src of topRatedSources) {
-    try {
-      const recs = await getAnimeRecommendationsCached(src.anilist_id);
-      for (const r of recs) {
-        if (excludeIds.has(r.id) || recMap.has(r.id)) continue;
-        recMap.set(r.id, {
-          id: r.id,
-          malId: null,
-          title: r.title,
-          titleRomaji: r.title,
-          image: r.image,
-          banner: null,
-          synopsis: '',
-          score: r.score,
-          format: r.format ?? 'TV',
-          episodes: null,
-          duration: null,
-          status: 'Finished',
-          rawStatus: null,
-          season: null,
-          year: null,
-          genres: [],
-          studios: [],
-          nextEpisode: null,
-        });
-        if (recMap.size >= 12) break;
-      }
-    } catch {
-      // non-fatal recommendation fetch
-    }
-    if (recMap.size >= 12) break;
-  }
-
-  // Enrich recommendations in one batched AniList call so cards have synopsis/genres/episodes
-  let enrichedRecs = Array.from(recMap.values());
-  if (enrichedRecs.length > 0) {
-    try {
-      const fullList = await getAnimeByIds(enrichedRecs.map((r) => r.id));
-      const fullById = new Map(fullList.map((a) => [a.id, a]));
-      enrichedRecs = enrichedRecs.map((r) => fullById.get(r.id) ?? r);
-    } catch {
-      // keep fallback recs
-    }
-  }
 
   return {
     data: {
-      username: (profileRes.data?.username as string | null) ?? (user.user_metadata?.username as string | null) ?? null,
+      username:
+        (profileData?.username as string | null) ??
+        (user.user_metadata?.username as string | null) ??
+        null,
       email: user.email ?? null,
+      avatarUrl: (profileData?.avatar_url as string | null) ?? null,
+      memberSince: formatMemberSince(user.created_at),
       totalEntries,
       completedCount,
       ratedCount,
       meanRating,
-      completedWatchMinutes,
+      episodesWatched,
+      watchTimeMinutes,
       statusCounts,
       topFormats,
-      completedByYear,
-      ...xpData,
       topGenres,
-      persona,
-      recommendations: enrichedRecs,
+      scoreDistribution,
+      topStudios: [],
     },
   };
+}
+
+export async function updateProfileAction(input: {
+  username: string;
+  avatarUrl: string | null;
+}): Promise<{ username?: string; avatarUrl?: string | null; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const cleanUsername = input.username.trim();
+  if (!USERNAME_REGEX.test(cleanUsername)) {
+    return {
+      error: 'Username must be 3 to 20 characters using letters, numbers, and underscores.',
+    };
+  }
+
+  let cleanAvatar: string | null = null;
+  if (typeof input.avatarUrl === 'string' && input.avatarUrl.trim()) {
+    const candidate = input.avatarUrl.trim();
+    if (
+      candidate.startsWith('/avatars/') ||
+      candidate.startsWith('https://') ||
+      candidate.startsWith('http://') ||
+      candidate.startsWith('data:image/')
+    ) {
+      cleanAvatar = candidate;
+    } else {
+      return { error: 'Invalid avatar value' };
+    }
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .upsert(
+      {
+        id: user.id,
+        username: cleanUsername,
+        avatar_url: cleanAvatar,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' },
+    );
+
+  if (error) {
+    if (error.code === '23505') return { error: 'That username is already taken.' };
+    return { error: error.message };
+  }
+
+  return { username: cleanUsername, avatarUrl: cleanAvatar };
 }
 
 export async function updateUsernameAction(username: string) {
@@ -295,14 +247,18 @@ export async function updateUsernameAction(username: string) {
   if (!user) return { error: 'Not authenticated' };
 
   const clean = username.trim();
-  if (clean.length < 3) return { error: 'Username must be at least 3 characters' };
+  if (!USERNAME_REGEX.test(clean)) {
+    return {
+      error: 'Username must be 3 to 20 characters using letters, numbers, and underscores.',
+    };
+  }
 
   const { error } = await supabase
     .from('profiles')
     .upsert({ id: user.id, username: clean, updated_at: new Date().toISOString() }, { onConflict: 'id' });
 
   if (error) {
-    if (error.code === '23505') return { error: 'Username is already taken' };
+    if (error.code === '23505') return { error: 'That username is already taken.' };
     return { error: error.message };
   }
   return { username: clean };

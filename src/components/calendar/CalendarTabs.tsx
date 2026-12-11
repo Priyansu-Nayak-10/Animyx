@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 
-export type CalendarTabKey = 'schedule' | 'upcoming';
+export type CalendarTabKey = 'schedule' | 'upcoming' | 'birthdays';
 
 interface CalendarTabsProps {
   activeTab: CalendarTabKey;
@@ -22,6 +22,7 @@ export function CalendarTabs({
   const tabs: Array<{ key: CalendarTabKey; label: string; count?: number }> = [
     { key: 'schedule', label: 'Weekly Schedule' },
     { key: 'upcoming', label: 'Upcoming', count: upcomingCount },
+    { key: 'birthdays', label: 'Birthdays' },
   ];
 
   return (
@@ -61,7 +62,7 @@ export function CalendarTabs({
 
       <span className="flex-1" />
 
-      {activeTab === 'schedule' && (
+      {(activeTab === 'schedule' || activeTab === 'birthdays') && (
         <button
           type="button"
           role="switch"
