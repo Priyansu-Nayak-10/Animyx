@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/explore',
     '/calendar',
     '/updates',
+    '/about',
     '/privacy',
     '/terms',
     '/contact',

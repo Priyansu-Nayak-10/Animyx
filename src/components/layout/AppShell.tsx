@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { AnimyxWordmark } from '@/components/brand/AnimyxWordmark';
+import { Footer } from '@/components/layout/Footer';
 import { TopBarClock, TopBarUpNext } from '@/components/layout/TopBarWidgets';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SearchBar } from '@/components/discover/SearchBar';
@@ -289,6 +290,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main className="animate-page-fade w-full flex-1">
             {children}
           </main>
+          <Footer />
         </div>
       </div>
 

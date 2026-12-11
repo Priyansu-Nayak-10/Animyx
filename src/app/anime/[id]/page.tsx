@@ -2,6 +2,8 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AniListError, getAnimeDetail } from '@/lib/anilist/client';
+import { getAnimeWatchOrder } from '@/lib/anilist/watchOrder';
+import { getDubStatus } from '@/lib/dubs/mydublist';
 import { AnimeDetailClient } from '@/components/anime/AnimeDetailClient';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -36,7 +38,17 @@ async function AnimeDetailCore({ anilistId }: { anilistId: number }) {
     }
     return <SectionError message="Can't reach the anime service right now" />;
   }
-  return <AnimeDetailClient anime={anime} />;
+  const [dubStatus, watchOrder] = await Promise.all([
+    getDubStatus(anime.malId),
+    getAnimeWatchOrder(anime),
+  ]);
+  return (
+    <AnimeDetailClient
+      anime={anime}
+      dubStatus={dubStatus}
+      watchOrder={watchOrder}
+    />
+  );
 }
 
 export default async function AnimeDetailPage({ params }: AnimeDetailPageProps) {

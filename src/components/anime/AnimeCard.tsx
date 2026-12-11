@@ -16,6 +16,7 @@ import {
 } from '@/lib/utils';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
 import {
   formatNextEpCountdown,
   getFallbackGradient,
@@ -63,11 +64,26 @@ export function AnimeCard({
   }, [nowSecProp]);
 
   const nowSec = nowSecProp !== undefined ? nowSecProp : localNowSec;
+  const dubStatus = useDubStatus(anime.malId);
   const entry = entryProp ?? entries.get(anime.id);
   const isUpcoming =
     variant === 'upcoming' ||
     anime.rawStatus === 'NOT_YET_RELEASED' ||
     anime.status === 'Not yet aired';
+  const hasReleasedEpisode = (() => {
+    if (isUpcoming) return false;
+    if (anime.rawStatus === 'FINISHED' || anime.status === 'Finished') return true;
+    if (anime.rawStatus === 'RELEASING' || anime.status === 'Airing') {
+      if (anime.nextEpisode) {
+        if (anime.nextEpisode.episode > 1) return true;
+        if (nowSec !== null && anime.nextEpisode.airingAt <= nowSec) return true;
+        return false;
+      }
+      return true;
+    }
+    return anime.rawStatus !== 'NOT_YET_RELEASED' && anime.status !== 'Not yet aired';
+  })();
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
   const resolvedVariant: AnimeCardVariant =
     variant ?? (entry ? 'library' : isUpcoming ? 'upcoming' : 'browse');
 
@@ -184,6 +200,21 @@ export function AnimeCard({
                     <span className="text-[#fbbf24]">★</span> {displayScore.toFixed(1)}
                   </span>
                 )
+              )}
+
+              {(hasReleasedEpisode || hasDub) && (
+                <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1">
+                  {hasReleasedEpisode && (
+                    <span className="rounded bg-[#0a0a0f]/82 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#e9d5ff] ring-1 ring-white/15 backdrop-blur-xs">
+                      SUB
+                    </span>
+                  )}
+                  {hasDub && (
+                    <span className="rounded bg-[#7c3aed]/88 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white ring-1 ring-[#c4b5fd]/35 backdrop-blur-xs">
+                      DUB
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>

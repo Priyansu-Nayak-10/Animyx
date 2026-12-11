@@ -16,7 +16,9 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import type { AnimeDetail } from '@/lib/anilist/types';
+import type { AnimeDetail, FuzzyDate } from '@/lib/anilist/types';
+import type { WatchOrderItem } from '@/lib/anilist/watchOrder';
+import type { DubStatus } from '@/lib/dubs/mydublist';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
@@ -78,7 +80,26 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
+function formatFuzzyRelease(date: FuzzyDate | null, yearFallback: number | null): string {
+  const y = date?.year ?? yearFallback;
+  if (!y) return 'TBA';
+  if (date?.month) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const m = months[date.month - 1];
+    if (m) return `${m} ${y}`;
+  }
+  return String(y);
+}
+
+export function AnimeDetailClient({
+  anime,
+  dubStatus = 'none',
+  watchOrder = [],
+}: {
+  anime: AnimeDetail;
+  dubStatus?: DubStatus;
+  watchOrder?: WatchOrderItem[];
+}) {
   const {
     entries,
     follows,
@@ -189,6 +210,29 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
   const synopsisText = anime.synopsis || 'No synopsis available.';
   const isLongSynopsis = synopsisText.length > 320;
   const youtubeId = anime.trailer?.site === 'youtube' ? anime.trailer.id : null;
+
+  // SUB / DUB summary labels (never invent a dub episode count)
+  const subLabel = (() => {
+    if (isUpcoming) return null;
+    if (anime.rawStatus === 'FINISHED' || anime.status === 'Finished') {
+      return anime.episodes ? `SUB ${anime.episodes}` : 'SUB';
+    }
+    if (anime.rawStatus === 'RELEASING' || anime.status === 'Airing') {
+      const aired = anime.nextEpisode ? Math.max(0, anime.nextEpisode.episode - 1) : null;
+      if (aired !== null && aired > 0) return `SUB ${aired}`;
+      if (aired === 0) return null;
+      return 'SUB';
+    }
+    return 'SUB';
+  })();
+
+  const dubLabel = (() => {
+    if (dubStatus === 'full') {
+      return anime.episodes ? `DUB ${anime.episodes}` : 'DUB Full';
+    }
+    if (dubStatus === 'partial') return 'DUB Partial';
+    return 'No English dub listed';
+  })();
 
   // Score ring SVG math (r=26 => circumference ~163.36)
   const scoreValue = anime.score ?? null;
@@ -341,6 +385,29 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                 ))}
               </div>
             )}
+
+            {/* Audio / Release Availability (SUB & DUB) */}
+            <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
+              {subLabel && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[rgba(13,13,21,0.72)] px-2.5 py-1 font-semibold text-[#e9d5ff] tabular-nums">
+                  {subLabel}
+                  {anime.episodes || anime.rawStatus === 'RELEASING' ? ' eps' : ''}
+                </span>
+              )}
+              <span
+                className={cn(
+                  'inline-flex items-center rounded-lg border px-2.5 py-1 font-semibold tabular-nums',
+                  dubStatus === 'full'
+                    ? 'border-[#a855f7]/50 bg-[#7c3aed]/25 text-white'
+                    : dubStatus === 'partial'
+                      ? 'border-[#c026d3]/45 bg-[#c026d3]/18 text-[#f0abfc]'
+                      : 'border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.55)] text-[#7a76a0]',
+                )}
+              >
+                {dubLabel}
+                {dubStatus === 'full' && anime.episodes ? ' eps' : ''}
+              </span>
+            </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               {isUpcoming && (
@@ -620,6 +687,97 @@ export function AnimeDetailClient({ anime }: { anime: AnimeDetail }) {
                       );
                     })}
                   </div>
+                </section>
+              )}
+
+              {/* Watch order (by release date) */}
+              {watchOrder.length > 1 && (
+                <section className={cardSurfaceClass}>
+                  <div className="mb-4 flex items-center justify-between gap-2.5">
+                    <h2 className={headingClass}>Watch order (by release date)</h2>
+                    <span className="text-xs font-medium text-[#7a76a0] tabular-nums">
+                      {watchOrder.length} entries
+                    </span>
+                  </div>
+                  <ol className="space-y-2.5">
+                    {watchOrder.map((item, idx) => {
+                      const isCurrent = item.id === anime.id;
+                      const releaseLabel = formatFuzzyRelease(item.startDate, item.year);
+                      const rowContent = (
+                        <div
+                          className={cn(
+                            'flex items-center gap-3 rounded-[14px] border p-2.5 transition-all',
+                            isCurrent
+                              ? 'border-[#a855f7] bg-[#17102b] shadow-[0_0_18px_rgba(192,38,211,0.28)]'
+                              : 'border-[rgba(196,181,253,0.12)] bg-[#0f0f18] hover:translate-x-1 hover:border-[rgba(124,58,237,0.5)]',
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
+                              isCurrent
+                                ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white'
+                                : 'bg-[#191927] text-[#a9a5c4]',
+                            )}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div
+                            className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden bg-[#191927]"
+                            style={{
+                              clipPath:
+                                'polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%)',
+                            }}
+                          >
+                            {item.image && (
+                              <Image
+                                src={item.image}
+                                alt=""
+                                fill
+                                unoptimized
+                                sizes="40px"
+                                className="object-cover"
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-[#f5f3ff]">
+                              {item.title}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#a9a5c4]">
+                              <span
+                                className={cn(
+                                  'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                  isCurrent
+                                    ? 'bg-[#a855f7]/25 text-[#e9d5ff]'
+                                    : 'border border-[rgba(124,58,237,0.36)] bg-[rgba(124,58,237,0.16)] text-[#c4b5fd]',
+                                )}
+                              >
+                                {isCurrent ? 'Current' : item.relationLabel}
+                              </span>
+                              {item.format && <span>{item.format}</span>}
+                              {item.episodes && (
+                                <span className="tabular-nums">· {item.episodes} eps</span>
+                              )}
+                              <span className="tabular-nums">· {releaseLabel}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+
+                      return (
+                        <li key={item.id}>
+                          {isCurrent ? (
+                            <div aria-current="page">{rowContent}</div>
+                          ) : (
+                            <Link href={`/anime/${item.id}`} className="block">
+                              {rowContent}
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
                 </section>
               )}
 

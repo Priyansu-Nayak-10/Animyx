@@ -1,7 +1,5 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { HeroCarousel } from '@/components/anime/HeroCarousel';
 import { HorizontalAnimeRow } from '@/components/home/HorizontalAnimeRow';
 import { AnimeRowSkeleton, HeroSkeleton, Skeleton } from '@/components/ui/Skeletons';
@@ -201,29 +199,6 @@ export default function HomePage() {
         <HomeImportBanner />
         <HomeTelegramBanner />
       </div>
-
-      {/* 8. Footer */}
-      <footer className="flex flex-col justify-between gap-3 border-t border-border pt-5 pb-2 text-xs text-muted sm:flex-row sm:items-center">
-        <div className="flex flex-wrap items-center gap-3">
-          <Link href="/" aria-label="Animyx home" className="inline-flex shrink-0 items-center">
-            <AnimyxLogo size={28} withWordmark />
-          </Link>
-          <p>Data from AniList. No streaming.</p>
-        </div>
-        <nav aria-label="Footer links" className="flex items-center gap-4">
-          <Link href="/privacy" className="hover:text-text">
-            Privacy
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link href="/terms" className="hover:text-text">
-            Terms
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link href="/contact" className="hover:text-text">
-            Contact
-          </Link>
-        </nav>
-      </footer>
     </div>
   );
 }
