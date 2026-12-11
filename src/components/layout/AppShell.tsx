@@ -125,10 +125,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         {/* 40px x 2px divider */}
-        <div aria-hidden="true" className="my-[3px] h-[2px] w-10 shrink-0 bg-[#26223a]" />
+        <div aria-hidden="true" className="my-3 h-[2px] w-10 shrink-0 bg-[#26223a]" />
 
-        {/* Nav Items */}
-        <nav aria-label="Main" className="flex w-full flex-col items-center gap-2">
+        {/* Nav Items (evenly spaced down the rail, min gap-2.5 on short screens) */}
+        <nav aria-label="Main" className="flex w-full flex-1 flex-col items-center justify-evenly gap-2.5">
           {RAIL_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = item.match(pathname);
@@ -179,22 +179,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        {/* Flexible Spacer */}
-        <div className="min-h-0 flex-1" />
-
         {/* Thin Bottom Divider (44px x 2px) */}
-        <div aria-hidden="true" className="my-[3px] h-[2px] w-11 shrink-0 bg-[#26223a]" />
+        <div aria-hidden="true" className="my-3 h-[2px] w-11 shrink-0 bg-[#26223a]" />
 
-        {/* Bottom Auth Item (92x76, radius 20) */}
+        {/* Bottom Auth Item */}
         {user ? (
           <button
             type="button"
             disabled={signingOut}
             onClick={() => void handleSignOut()}
             aria-label="Sign out"
-            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-[7px] rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer motion-reduce:transition-none"
+            className="flex min-h-[44px] h-[62px] w-[84px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[16px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer motion-reduce:transition-none"
           >
-            <LogOut className="h-6 w-6 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <LogOut className="h-[22px] w-[22px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span
               aria-hidden="true"
               className="whitespace-nowrap text-center font-heading text-xs font-semibold leading-none"
@@ -206,9 +203,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             href={loginHref}
             aria-label="Sign in"
-            className="flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-[7px] rounded-[20px] text-[#a59fc4] transition-colors hover:bg-[#1c1930] hover:text-white focus-visible:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
+            className="flex min-h-[44px] h-[62px] w-[84px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[16px] text-[#a59fc4] transition-colors hover:bg-[#1c1930] hover:text-white focus-visible:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none"
           >
-            <LogIn className="h-6 w-6 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <LogIn className="h-[22px] w-[22px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span
               aria-hidden="true"
               className="whitespace-nowrap text-center font-heading text-xs font-semibold leading-none"
