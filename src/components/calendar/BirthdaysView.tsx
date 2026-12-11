@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CharacterBirthdayItem } from '@/lib/anilist/features';
@@ -48,6 +48,9 @@ export function BirthdaysView({
 }) {
   const { entries } = useLibrary();
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
+
   const today = useMemo(() => new Date(initialNowMs), [initialNowMs]);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
@@ -83,6 +86,22 @@ export function BirthdaysView({
     selectedDay.year === today.getFullYear() &&
     selectedDay.month === today.getMonth() &&
     selectedDay.day === today.getDate();
+
+  const updateScrollHint = useCallback(() => {
+    const el = listRef.current;
+    if (!el) {
+      setHasMoreBelow(false);
+      return;
+    }
+    setHasMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = 0;
+    const id = window.setTimeout(updateScrollHint, 0);
+    return () => window.clearTimeout(id);
+  }, [selectedDay.year, selectedDay.month, selectedDay.day, followingOnly, selectedList.length, updateScrollHint]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -300,49 +319,66 @@ export function BirthdaysView({
         </div>
 
         {selectedList.length > 0 ? (
-          <div className="mt-2">
-            {selectedList.map((c, idx) => (
-              <div
-                key={c.id}
-                className="flex items-center gap-3.5 rounded-xl border-t border-[var(--ax-line)] px-2 py-3 transition-colors hover:bg-[rgba(124,58,237,0.14)]"
-              >
-                <span
-                  style={{
-                    background: AVATAR_GRADIENTS[(c.id + idx) % AVATAR_GRADIENTS.length],
-                  }}
-                  className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-full text-[0.85rem] font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.4)]"
+          <div className="relative mt-2">
+            <div
+              ref={listRef}
+              tabIndex={0}
+              role="region"
+              aria-label={`Birthdays for ${DAYS_SHORT[selectedDateObj.getDay()]} ${selectedDay.day} ${MONTHS[selectedDay.month].slice(0, 3)}`}
+              onScroll={updateScrollHint}
+              className="max-h-[420px] overflow-y-auto overscroll-contain pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] [scrollbar-width:thin] [scrollbar-color:#7c3aed_#12101a]"
+            >
+              {selectedList.map((c, idx) => (
+                <div
+                  key={c.id}
+                  className="flex items-center gap-3.5 rounded-xl border-t border-[var(--ax-line)] px-2 py-3 transition-colors hover:bg-[rgba(124,58,237,0.14)]"
                 >
-                  {c.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.image} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    getInitials(c.name)
-                  )}
-                </span>
+                  <span
+                    style={{
+                      background: AVATAR_GRADIENTS[(c.id + idx) % AVATAR_GRADIENTS.length],
+                    }}
+                    className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-full text-[0.85rem] font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.4)]"
+                  >
+                    {c.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={c.image} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      getInitials(c.name)
+                    )}
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <b className="block truncate text-[0.95rem] font-semibold text-[var(--ax-text)]">
-                    {c.name}
-                  </b>
-                  {c.mediaId && c.mediaTitle ? (
-                    <Link
-                      href={`/anime/${c.mediaId}`}
-                      className="block truncate text-[0.76rem] text-[var(--ax-muted)] hover:text-[var(--ax-accent)]"
-                    >
-                      {c.mediaTitle}
-                    </Link>
-                  ) : (
-                    <small className="block truncate text-[0.76rem] text-[var(--ax-muted)]">
-                      Anime character
-                    </small>
-                  )}
+                  <div className="min-w-0 flex-1">
+                    <b className="block truncate text-[0.95rem] font-semibold text-[var(--ax-text)]">
+                      {c.name}
+                    </b>
+                    {c.mediaId && c.mediaTitle ? (
+                      <Link
+                        href={`/anime/${c.mediaId}`}
+                        className="block truncate text-[0.76rem] text-[var(--ax-muted)] hover:text-[var(--ax-accent)]"
+                      >
+                        {c.mediaTitle}
+                      </Link>
+                    ) : (
+                      <small className="block truncate text-[0.76rem] text-[var(--ax-muted)]">
+                        Anime character
+                      </small>
+                    )}
+                  </div>
+
+                  <span className="shrink-0 text-[0.76rem] font-semibold text-[var(--ax-accent)] tabular-nums">
+                    <i className="not-italic text-[#e879f9]">♥</i> {formatFavs(c.favourites)}
+                  </span>
                 </div>
+              ))}
+            </div>
 
-                <span className="shrink-0 text-[0.76rem] font-semibold text-[var(--ax-accent)] tabular-nums">
-                  <i className="not-italic text-[#e879f9]">♥</i> {formatFavs(c.favourites)}
+            {hasMoreBelow && (
+              <div className="pointer-events-none relative -mt-6 flex items-end justify-center bg-gradient-to-t from-[#13131c] via-[#13131c]/85 to-transparent pt-6 pb-1">
+                <span className="rounded-full border border-[var(--ax-line)] bg-[#191927]/95 px-2.5 py-0.5 text-[11px] font-medium text-[var(--ax-accent)]">
+                  Scroll for more ({selectedList.length} total)
                 </span>
               </div>
-            ))}
+            )}
           </div>
         ) : (
           <div className="pt-8 pb-3 text-center text-[0.9rem] text-[var(--ax-muted)]">

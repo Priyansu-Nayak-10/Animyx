@@ -230,13 +230,23 @@ export function AnimeCard({
         {/* Hover / Focus-within Synopsis Overlay (never on touch tap) */}
         <div
           className={cn(
-            'ax-cut-poster absolute inset-0 z-20 flex flex-col justify-between bg-[#0a0a0f]/90 p-3 backdrop-blur-[3px] transition-opacity duration-200 motion-reduce:transition-none',
+            'ax-cut-poster pointer-events-none absolute inset-0 z-20 flex flex-col justify-between bg-[#0a0a0f]/90 p-3 backdrop-blur-[3px] transition-opacity duration-200 motion-reduce:transition-none',
             menuOpen
-              ? 'pointer-events-auto opacity-100'
-              : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+              ? 'opacity-100'
+              : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100',
           )}
         >
-          <div className="space-y-1.5 overflow-hidden">
+          <Link
+            href={`/anime/${anime.id}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            className={cn(
+              'block flex-1 space-y-1.5 overflow-hidden focus-visible:outline-none',
+              menuOpen
+                ? 'pointer-events-auto'
+                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
+            )}
+          >
             <p
               className={cn(
                 'font-semibold leading-snug text-[#f5f3ff] line-clamp-2 text-xs sm:text-[13px]',
@@ -265,9 +275,16 @@ export function AnimeCard({
             <p className="line-clamp-4 pt-0.5 text-[11px] leading-relaxed text-[#9a9ab0]">
               {overlaySynopsis}
             </p>
-          </div>
+          </Link>
 
-          <div className="pt-2">
+          <div
+            className={cn(
+              'pt-2',
+              menuOpen
+                ? 'pointer-events-auto'
+                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
+            )}
+          >
             {resolvedVariant === 'library' && entry && onEdit ? (
               <button
                 type="button"

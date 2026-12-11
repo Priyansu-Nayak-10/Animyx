@@ -2,12 +2,11 @@
 
 import { cn } from '@/lib/utils';
 
-export type CalendarTabKey = 'schedule' | 'upcoming' | 'birthdays';
+export type CalendarTabKey = 'schedule' | 'birthdays';
 
 interface CalendarTabsProps {
   activeTab: CalendarTabKey;
   onTabChange: (tab: CalendarTabKey) => void;
-  upcomingCount: number;
   followingOnly: boolean;
   onToggleFollowing: () => void;
 }
@@ -15,13 +14,11 @@ interface CalendarTabsProps {
 export function CalendarTabs({
   activeTab,
   onTabChange,
-  upcomingCount,
   followingOnly,
   onToggleFollowing,
 }: CalendarTabsProps) {
-  const tabs: Array<{ key: CalendarTabKey; label: string; count?: number }> = [
+  const tabs: Array<{ key: CalendarTabKey; label: string }> = [
     { key: 'schedule', label: 'Weekly Schedule' },
-    { key: 'upcoming', label: 'Upcoming', count: upcomingCount },
     { key: 'birthdays', label: 'Birthdays' },
   ];
 
@@ -45,16 +42,6 @@ export function CalendarTabs({
               )}
             >
               <span>{tab.label}</span>
-              {typeof tab.count === 'number' && (
-                <em
-                  className={cn(
-                    'min-w-[24px] rounded-full px-2 py-[2px] text-center text-[0.72rem] not-italic tabular-nums',
-                    active ? 'bg-white/22 text-white' : 'bg-white/[0.07] text-current',
-                  )}
-                >
-                  {tab.count}
-                </em>
-              )}
             </button>
           );
         })}

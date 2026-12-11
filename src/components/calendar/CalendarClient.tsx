@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CalendarDays } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import type { CharacterBirthdayItem } from '@/lib/anilist/features';
@@ -20,7 +21,6 @@ import {
 import { ScheduleTimeline, type TimelineEntry } from './ScheduleTimeline';
 import { CalendarHero } from './CalendarHero';
 import { CalendarTabs, type CalendarTabKey } from './CalendarTabs';
-import { UpNextBanner } from './UpNextBanner';
 import { BirthdaysView } from './BirthdaysView';
 
 function LiveClock({ tz, initialMs }: { tz: string; initialMs: number }) {
@@ -95,8 +95,22 @@ export function CalendarClient({
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState(false);
 
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get('tab');
   const [followingOnly, setFollowingOnly] = useState(false);
-  const [activeTab, setActiveTab] = useState<CalendarTabKey>('schedule');
+  const [activeTab, setActiveTab] = useState<CalendarTabKey>(
+    rawTab === 'birthdays' ? 'birthdays' : 'schedule',
+  );
+
+  // Support old links like /calendar?tab=upcoming by scrolling to the inline Upcoming section
+  useEffect(() => {
+    if (rawTab === 'upcoming') {
+      const id = window.setTimeout(() => {
+        document.getElementById('upcoming')?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+      return () => window.clearTimeout(id);
+    }
+  }, [rawTab]);
 
   const initialTodayYmd = useMemo(
     () =>
@@ -164,25 +178,6 @@ export function CalendarClient({
     if (windowDays.length < 7) return '';
     return `${windowDays[0].dateLabel} – ${windowDays[6].dateLabel}`;
   }, [windowDays]);
-
-  // Nearest upcoming airing show banner ("Up next in x min")
-  const upNext = useMemo(() => {
-    const future = scheduleEntries
-      .filter((e) => e.airingAt > nowSec)
-      .sort((a, b) => a.airingAt - b.airingAt);
-    const nearest = future[0];
-    if (!nearest) return null;
-    const diffMin = Math.max(1, Math.round((nearest.airingAt - nowSec) / 60));
-    const label =
-      diffMin >= 60
-        ? `${Math.floor(diffMin / 60)}h ${diffMin % 60}m`
-        : `${diffMin} min`;
-    return {
-      anime: nearest.media,
-      episode: nearest.episode,
-      inLabel: label,
-    };
-  }, [scheduleEntries, nowSec]);
 
   const filteredEntries = useMemo(() => {
     if (!followingOnly) return scheduleEntries;
@@ -256,18 +251,9 @@ export function CalendarClient({
         <CalendarTabs
           activeTab={activeTab}
           onTabChange={setActiveTab}
-          upcomingCount={initialUpcoming.length}
           followingOnly={followingOnly}
           onToggleFollowing={handleToggleFollowing}
         />
-
-        {activeTab === 'schedule' && upNext && (
-          <UpNextBanner
-            anime={upNext.anime}
-            episode={upNext.episode}
-            inLabel={upNext.inLabel}
-          />
-        )}
       </div>
 
       {activeTab === 'birthdays' ? (
@@ -276,22 +262,6 @@ export function CalendarClient({
           followingOnly={followingOnly}
           initialNowMs={simulatedNowMs ?? initialServerNowSec * 1000}
         />
-      ) : activeTab === 'upcoming' ? (
-        upcomingError ? (
-          <SectionError title="Upcoming Anime" message="Can't reach the anime service right now." />
-        ) : initialUpcoming.length === 0 ? (
-          <EmptyState
-            icon={CalendarDays}
-            title="No upcoming anime found"
-            message="Check back soon for newly announced seasonal releases."
-          />
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {initialUpcoming.map((anime, idx) => (
-              <AnimeCard key={anime.id} anime={anime} index={idx} compact />
-            ))}
-          </div>
-        )
       ) : (
         <>
           {/* Estimated Schedule Card */}
@@ -459,6 +429,37 @@ export function CalendarClient({
               onRetry={() => void fetchRollingSchedule()}
               onClearFollowing={() => setFollowingOnly(false)}
             />
+          </section>
+
+          {/* Upcoming Anime Section directly below Estimated Schedule */}
+          <section id="upcoming" className="space-y-4 pt-2">
+            <div>
+              <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">
+                Upcoming anime
+              </h2>
+              <p className="mt-0.5 text-xs text-muted sm:text-sm">
+                Announced titles coming soon. Follow to get release alerts.
+              </p>
+            </div>
+
+            {upcomingError ? (
+              <SectionError
+                title="Upcoming Anime"
+                message="Can't reach the anime service right now."
+              />
+            ) : initialUpcoming.length === 0 ? (
+              <EmptyState
+                icon={CalendarDays}
+                title="No upcoming anime found"
+                message="Check back soon for newly announced seasonal releases."
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {initialUpcoming.map((anime, idx) => (
+                  <AnimeCard key={anime.id} anime={anime} index={idx} compact />
+                ))}
+              </div>
+            )}
           </section>
         </>
       )}

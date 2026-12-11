@@ -259,10 +259,14 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
               onClick={() => setSelectedDay(day.key)}
               aria-pressed={isSelected}
               className={cn(
-                'flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent',
-                isSelected
-                  ? 'border-accent bg-accent/10 text-text shadow-[0_0_16px_rgba(124,58,237,0.2)]'
-                  : 'border-border bg-card text-muted hover:border-accent/40 hover:text-text',
+                'flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none',
+                day.isToday && isSelected
+                  ? 'border-[#a855f7] bg-[#7c3aed]/15 text-text shadow-[0_0_20px_rgba(168,85,247,0.34)] hover:shadow-[0_0_26px_rgba(192,38,211,0.5)] focus-visible:shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none'
+                  : day.isToday
+                    ? 'border-[#7c3aed]/65 bg-[#7c3aed]/10 text-text shadow-[0_0_16px_rgba(124,58,237,0.24)] hover:border-[#a855f7] hover:shadow-[0_0_24px_rgba(168,85,247,0.42)] focus-visible:shadow-[0_0_24px_rgba(168,85,247,0.42)] motion-reduce:shadow-none'
+                    : isSelected
+                      ? 'border-accent bg-accent/10 text-text shadow-[0_0_16px_rgba(124,58,237,0.2)] motion-reduce:shadow-none'
+                      : 'border-border bg-card text-muted hover:border-accent/40 hover:text-text',
               )}
             >
               <span
@@ -300,7 +304,12 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
               <Link
                 key={entry.id}
                 href={`/anime/${entry.media.id}`}
-                className="flex min-h-[92px] items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+                className={cn(
+                  'flex min-h-[92px] items-center gap-3.5 rounded-2xl border bg-card p-3.5 transition-all focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none',
+                  activeDayMeta?.isToday
+                    ? 'border-[#7c3aed]/55 shadow-[0_0_16px_rgba(124,58,237,0.2)] hover:border-[#a855f7] hover:shadow-[0_0_24px_rgba(168,85,247,0.38)] focus-visible:shadow-[0_0_24px_rgba(168,85,247,0.38)] motion-reduce:shadow-none'
+                    : 'border-border hover:border-accent/60',
+                )}
               >
                 <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl bg-elevated">
                   {poster ? (

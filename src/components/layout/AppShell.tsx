@@ -136,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-12 w-[5px] -translate-y-1/2 rounded-r-[5px] bg-gradient-to-b from-[#a78bfa] to-[#e879f9] shadow-[0_0_14px_#c026d3] motion-reduce:shadow-none"
+                    className="absolute left-0 top-1/2 h-8 w-[4px] -translate-y-1/2 rounded-r-[4px] bg-gradient-to-b from-[#a78bfa] to-[#e879f9] shadow-[0_0_12px_#c026d3] motion-reduce:shadow-none"
                   />
                 )}
 
@@ -145,7 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex h-[76px] w-[92px] shrink-0 flex-col items-center justify-center gap-[7px] rounded-[20px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
+                    'relative flex min-h-[44px] h-[62px] w-[84px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[16px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
                     active
                       ? 'text-white'
                       : 'text-[#a59fc4] hover:bg-[#1c1930] hover:text-white focus-visible:text-white',
@@ -154,12 +154,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 -skew-x-[10deg] rounded-[18px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
+                      className="absolute inset-x-1 inset-y-0.5 -skew-x-[8deg] rounded-[14px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_18px_rgba(192,38,211,0.42)] motion-reduce:shadow-none"
                     />
                   )}
 
                   <Icon
-                    className="relative z-10 h-6 w-6 shrink-0"
+                    className="relative z-10 h-[22px] w-[22px] shrink-0"
                     strokeWidth={1.8}
                     aria-hidden="true"
                   />
