@@ -373,7 +373,7 @@ export async function getAnimeUpdates(): Promise<{
   const data = await anilistQuery<{
     recent?: { media?: RawMediaNode[] };
     topAiring?: { media?: RawMediaNode[] };
-  }>('AnimeUpdates', query, {}, 300, { timeoutMs: 20000, retries: 1 });
+  }>('AnimeUpdates', query, {}, 300, { timeoutMs: 20000, retries: 2 });
 
   const updates: AnimeUpdateItem[] = (data.recent?.media ?? []).map((m) => {
     const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;

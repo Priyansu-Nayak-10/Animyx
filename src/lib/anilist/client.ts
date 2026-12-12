@@ -13,9 +13,9 @@ import type {
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const REQUEST_TIMEOUT_MS = 9000;
-const MAX_CONCURRENT = 3;
+const MAX_CONCURRENT = 2;
 const MIN_START_SPACING_MS = 700;
-const RETRY_DELAYS_MS = [500, 1000] as const;
+const RETRY_DELAYS_MS = [500, 1200] as const;
 
 const ANILIST_REVALIDATE = {
   TRENDING_SEASON: 3600, // 1h
@@ -190,21 +190,31 @@ async function executeAniListPost<T>(
 
     const timedOut = thrownErr ? isTimeoutError(thrownErr) : false;
     const status = res?.status;
-    const retriable = timedOut || status === 429 || (status !== undefined && status >= 500);
+    const isNetworkError = !res && !timedOut && thrownErr !== null;
+    const causeCode =
+      (thrownErr as { cause?: { code?: string }; code?: string } | null)?.cause?.code ??
+      (thrownErr as { code?: string } | null)?.code;
+    const retriable =
+      timedOut ||
+      isNetworkError ||
+      status === 429 ||
+      (status !== undefined && status >= 500);
 
     lastError = new AniListError(
       timedOut
-        ? `AniList request timed out after ${REQUEST_TIMEOUT_MS}ms (${operationName})`
+        ? `AniList request timed out after ${timeoutMs}ms (${operationName})`
         : status
           ? `AniList request failed (${status}) for ${operationName}`
-          : `AniList network error for ${operationName}`,
+          : `AniList network error${causeCode ? ` (${causeCode})` : ''} for ${operationName}`,
       { operationName, status, isTimeout: timedOut },
     );
 
     if (retriable && attempt < retries) {
       retriesUsed += 1;
       const retryAfterMs = res ? parseRetryAfterMs(res.headers.get('retry-after')) : null;
-      const delayMs = retryAfterMs ?? RETRY_DELAYS_MS[attempt] ?? 1000;
+      const baseDelay = RETRY_DELAYS_MS[attempt] ?? 1200;
+      const jitter = Math.floor(Math.random() * 250);
+      const delayMs = retryAfterMs ?? baseDelay + jitter;
       await new Promise((r) => setTimeout(r, delayMs));
       continue;
     }
@@ -1171,7 +1181,7 @@ export async function getWeeklyAiringSchedule(
       query,
       { page, perPage: 50, start, end },
       ANILIST_REVALIDATE.SCHEDULE,
-      { timeoutMs: 20000, retries: 1 },
+      { timeoutMs: 20000, retries: 2 },
     );
 
     for (const entry of data.Page?.airingSchedules ?? []) {

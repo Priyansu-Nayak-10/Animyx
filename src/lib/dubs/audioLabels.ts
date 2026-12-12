@@ -65,7 +65,7 @@ export function getAudioLabels(
 
   return {
     sub,
-    dub: 'DUB',
+    dub: isAiring ? 'DUB ongoing' : 'DUB',
     dubTitle: AIRING_DUB_TOOLTIP,
   };
 }
