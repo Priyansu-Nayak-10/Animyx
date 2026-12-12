@@ -335,21 +335,37 @@
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
 }
 
-.ax-poster-shine::after {
+.ax-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.ax-poster-shine::after,
+.ax-shine::after {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
   left: -70%;
   width: 45%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.14), transparent);
   transform: skewX(-20deg);
   transition: left 0.7s ease;
   pointer-events: none;
 }
 
-.ax-card:hover .ax-poster-shine::after {
-  left: 140%;
+@media (hover: hover) {
+  .ax-card:hover .ax-poster-shine::after,
+  .ax-shine:hover::after {
+    left: 140%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-poster-shine::after,
+  .ax-shine::after {
+    display: none;
+  }
 }
 
 .ax-row {

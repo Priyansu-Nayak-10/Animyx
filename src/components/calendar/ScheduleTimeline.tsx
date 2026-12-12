@@ -96,7 +96,7 @@ const TimelineRow = memo(function TimelineRow({
       <Link
         href={`/anime/${item.anime.id}`}
         className={cn(
-          'group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
+          'ax-shine group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-[background-color,border-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
           isFollowed
             ? 'border-accent/50 bg-[#171727]/95 ring-1 ring-accent/20 hover:border-accent'
             : 'border-white/[0.06] bg-[#141420]/90 hover:border-purple-500/40 hover:bg-[#191928]',

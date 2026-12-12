@@ -53,7 +53,7 @@ export function HomeUpdatesSection({
               <Link
                 key={item.id}
                 href={`/anime/${item.animeId}`}
-                className="group flex items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+                className="ax-shine group flex items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl bg-elevated">
                   {item.image ? (

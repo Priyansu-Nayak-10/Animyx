@@ -196,7 +196,7 @@ export function UpdatesClient({
                     <Link
                       key={item.id}
                       href={`/anime/${item.animeId}`}
-                      className="group relative mb-3 grid grid-cols-[46px_1fr] items-center gap-3 overflow-hidden rounded-[16px] bg-[var(--ax-card-2)] py-3 pr-[18px] pl-[22px] transition-all duration-200 hover:translate-x-1.5 hover:bg-[#211f35] sm:grid-cols-[54px_1fr_auto] sm:gap-4 motion-reduce:transition-none motion-reduce:hover:translate-x-0"
+                      className="ax-shine group relative mb-3 grid grid-cols-[46px_1fr] items-center gap-3 overflow-hidden rounded-[16px] bg-[#191927] py-3 pr-[18px] pl-[22px] transition-[transform,background-color] duration-200 hover:translate-x-1.5 hover:bg-[#211f35] sm:grid-cols-[54px_1fr_auto] sm:gap-4 motion-reduce:transition-none motion-reduce:hover:translate-x-0"
                     >
                       <span
                         aria-hidden="true"
@@ -277,7 +277,7 @@ export function UpdatesClient({
                 <Link
                   key={ep.animeId}
                   href={`/anime/${ep.animeId}`}
-                  className="grid grid-cols-[34px_1fr_auto] items-center gap-2.5 border-t border-[var(--ax-line)] px-1.5 py-3 transition-colors hover:bg-[rgba(124,58,237,0.1)]"
+                  className="ax-shine grid grid-cols-[34px_1fr_auto] items-center gap-2.5 rounded-xl border-t border-[var(--ax-line)] px-1.5 py-3 transition-colors hover:bg-[rgba(124,58,237,0.1)]"
                 >
                   <span
                     className={cn(
