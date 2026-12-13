@@ -133,7 +133,14 @@ export async function sendTelegramPhoto(params: {
   }
 
   const result = await callTelegramApi(token, 'sendPhoto', payload, params.userId);
-  if (!result.ok && result.status === 400) {
+  const shouldFallbackToText =
+    !result.ok &&
+    result.status !== 401 &&
+    result.status !== 403 &&
+    result.status !== 429 &&
+    (result.status === undefined || (result.status >= 400 && result.status < 500));
+
+  if (shouldFallbackToText) {
     // Fallback to plain sendMessage if Telegram rejects the remote image URL
     return sendTelegramAlert({
       userId: params.userId,

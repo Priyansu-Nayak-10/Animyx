@@ -7,6 +7,7 @@ import {
   escapeTelegramHtml,
 } from '@/lib/notifications/telegram';
 import { seedAnimeWatchState } from '@/lib/notifications/watchState';
+import { fetchAnimeSnapshot } from '@/lib/actions/snapshot';
 
 interface TelegramUpdate {
   message?: {
@@ -85,13 +86,56 @@ async function handleCallbackQuery(
     statusLine = '✅ Marked as Completed.';
     toastText = 'Marked as Completed';
   } else if (action === 'p') {
-    await admin
+    const { data: existingLib } = await admin
       .from('library_entries')
-      .update({ status: 'plan_to_watch', updated_at: now })
+      .select('id')
       .eq('user_id', userId)
-      .eq('anilist_id', anilistId);
-    statusLine = '📌 Moved to Plan to Watch.';
-    toastText = 'Moved to Plan to Watch';
+      .eq('anilist_id', anilistId)
+      .maybeSingle();
+
+    if (existingLib) {
+      await admin
+        .from('library_entries')
+        .update({ status: 'plan_to_watch', updated_at: now })
+        .eq('user_id', userId)
+        .eq('anilist_id', anilistId);
+    } else {
+      const [{ data: seqRow }, { data: followRow }] = await Promise.all([
+        admin
+          .from('user_sequel_watches')
+          .select('mal_id, title, image_url, airing_status')
+          .eq('user_id', userId)
+          .eq('sequel_anilist_id', anilistId)
+          .maybeSingle(),
+        admin
+          .from('release_follows')
+          .select('mal_id, title, image_url, format, episodes_total, genres, airing_status')
+          .eq('user_id', userId)
+          .eq('anilist_id', anilistId)
+          .maybeSingle(),
+      ]);
+      const snap = !seqRow?.title && !followRow?.title ? await fetchAnimeSnapshot(anilistId) : null;
+
+      await admin.from('library_entries').upsert(
+        {
+          user_id: userId,
+          anilist_id: anilistId,
+          mal_id: followRow?.mal_id ?? seqRow?.mal_id ?? snap?.mal_id ?? null,
+          status: 'plan_to_watch',
+          notify_episodes: true,
+          title: followRow?.title ?? seqRow?.title ?? snap?.title ?? null,
+          image_url: followRow?.image_url ?? seqRow?.image_url ?? snap?.image_url ?? null,
+          format: followRow?.format ?? snap?.format ?? null,
+          episodes_total: followRow?.episodes_total ?? snap?.episodes_total ?? null,
+          genres: followRow?.genres ?? snap?.genres ?? [],
+          airing_status: followRow?.airing_status ?? seqRow?.airing_status ?? snap?.airing_status ?? 'Not yet aired',
+          updated_at: now,
+        },
+        { onConflict: 'user_id,anilist_id' },
+      );
+    }
+    statusLine = '📌 Added to Plan to Watch.';
+    toastText = 'Added to Plan to Watch';
   } else if (action === 'm') {
     await admin
       .from('library_entries')
@@ -109,27 +153,36 @@ async function handleCallbackQuery(
     statusLine = '🔕 Unfollowed release alerts.';
     toastText = 'Unfollowed';
   } else if (action === 's') {
-    const { data: followRow } = await admin
-      .from('release_follows')
-      .select('mal_id, title, image_url, format, episodes_total, genres, airing_status')
-      .eq('user_id', userId)
-      .eq('anilist_id', anilistId)
-      .maybeSingle();
+    const [{ data: followRow }, { data: seqRow }] = await Promise.all([
+      admin
+        .from('release_follows')
+        .select('mal_id, title, image_url, format, episodes_total, genres, airing_status')
+        .eq('user_id', userId)
+        .eq('anilist_id', anilistId)
+        .maybeSingle(),
+      admin
+        .from('user_sequel_watches')
+        .select('mal_id, title, image_url, airing_status')
+        .eq('user_id', userId)
+        .eq('sequel_anilist_id', anilistId)
+        .maybeSingle(),
+    ]);
+    const snap = !followRow?.title && !seqRow?.title ? await fetchAnimeSnapshot(anilistId) : null;
 
     await admin.from('library_entries').upsert(
       {
         user_id: userId,
         anilist_id: anilistId,
-        mal_id: followRow?.mal_id ?? null,
+        mal_id: followRow?.mal_id ?? seqRow?.mal_id ?? snap?.mal_id ?? null,
         status: 'watching',
         notify_episodes: true,
         started_at: now,
-        title: followRow?.title ?? null,
-        image_url: followRow?.image_url ?? null,
-        format: followRow?.format ?? null,
-        episodes_total: followRow?.episodes_total ?? null,
-        genres: followRow?.genres ?? [],
-        airing_status: followRow?.airing_status ?? 'Airing',
+        title: followRow?.title ?? seqRow?.title ?? snap?.title ?? null,
+        image_url: followRow?.image_url ?? seqRow?.image_url ?? snap?.image_url ?? null,
+        format: followRow?.format ?? snap?.format ?? null,
+        episodes_total: followRow?.episodes_total ?? snap?.episodes_total ?? null,
+        genres: followRow?.genres ?? snap?.genres ?? [],
+        airing_status: followRow?.airing_status ?? seqRow?.airing_status ?? snap?.airing_status ?? 'Airing',
         updated_at: now,
       },
       { onConflict: 'user_id,anilist_id' },

@@ -1276,6 +1276,7 @@ export interface SequelRelationNode {
   rawStatus: AniListMediaStatus | null;
   status: Anime['status'];
   image: string;
+  banner: string | null;
   startDate: { year: number | null; month: number | null; day: number | null } | null;
 }
 
@@ -1314,6 +1315,7 @@ export async function getAnimeSequelRelationsByIds(
                 coverImage {
                   large
                 }
+                bannerImage
                 startDate {
                   year
                   month
@@ -1337,6 +1339,7 @@ export async function getAnimeSequelRelationsByIds(
       status?: AniListMediaStatus | null;
       title?: { english?: string | null; romaji?: string | null } | null;
       coverImage?: { large?: string | null } | null;
+      bannerImage?: string | null;
       startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
     } | null;
   };
@@ -1370,6 +1373,7 @@ export async function getAnimeSequelRelationsByIds(
           rawStatus: node.status ?? null,
           status: mapAniListStatus(node.status),
           image: node.coverImage?.large || '',
+          banner: node.bannerImage ?? null,
           startDate: node.startDate
             ? {
                 year: node.startDate.year ?? null,
