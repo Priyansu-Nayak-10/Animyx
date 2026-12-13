@@ -30,6 +30,7 @@ export interface LastImportResult {
 export interface NotificationPrefs {
   notify_new_episode: boolean;
   notify_sequel: boolean;
+  notify_dub: boolean;
 }
 
 export async function getSettingsInitialDataAction() {
@@ -43,7 +44,7 @@ export async function getSettingsInitialDataAction() {
     supabase
       .from('profiles')
       .select(
-        'username, timezone, avatar_url, notify_new_episode, notify_sequel, last_import_result',
+        'username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_dub, last_import_result',
       )
       .eq('id', user.id)
       .maybeSingle(),
@@ -56,6 +57,7 @@ export async function getSettingsInitialDataAction() {
     avatar_url?: string | null;
     notify_new_episode?: boolean | null;
     notify_sequel?: boolean | null;
+    notify_dub?: boolean | null;
     last_import_result?: LastImportResult | null;
   } | null;
 
@@ -77,6 +79,7 @@ export async function getSettingsInitialDataAction() {
       notifications: {
         notify_new_episode: profileRow?.notify_new_episode ?? true,
         notify_sequel: profileRow?.notify_sequel ?? true,
+        notify_dub: profileRow?.notify_dub ?? true,
       },
       lastImportResult: profileRow?.last_import_result ?? null,
       telegram: tgRes.data
@@ -104,6 +107,7 @@ export async function updateNotificationPrefsAction(prefs: NotificationPrefs) {
         id: user.id,
         notify_new_episode: Boolean(prefs.notify_new_episode),
         notify_sequel: Boolean(prefs.notify_sequel),
+        notify_dub: Boolean(prefs.notify_dub),
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'id' },

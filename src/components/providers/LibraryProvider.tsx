@@ -18,16 +18,14 @@ import { normalizeAvatarUrl } from '@/config/avatars';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
+import type { DubStatus } from '@/lib/dubs/mydublist';
 import {
   backfillMissingSnapshotsAction,
-  createListAction,
-  deleteListAction,
+  removeDubWatchAction,
   removeLibraryEntryAction,
-  reorderListItemsAction,
+  toggleDubWatchAction,
   toggleFollowAction,
   toggleLibraryBellAction,
-  toggleListItemAction,
-  updateListAction,
   upsertLibraryEntryAction,
   type AnimeSnapshot,
 } from '@/lib/actions';
@@ -68,28 +66,23 @@ export interface ReleaseFollowEntry {
   created_at?: string;
 }
 
-export interface CustomList {
-  id: string;
-  name: string;
-  description: string | null;
-  tags: string[];
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CustomListItem {
-  list_id: string;
+export interface DubWatchEntry {
   anilist_id: number;
   mal_id?: number | null;
-  position: number;
   title: string | null;
   image_url: string | null;
   format: string | null;
   episodes_total: number | null;
   score: number | null;
+  genres?: string[];
   airing_status: string | null;
   synopsis?: string | null;
   year?: number | null;
+  initial_dub_status: DubStatus;
+  last_dub_status: DubStatus;
+  dub_updated_at: string | null;
+  created_at?: string;
+  updated_at: string;
 }
 
 interface LibraryContextValue {
@@ -98,8 +91,7 @@ interface LibraryContextValue {
   dataLoading: boolean;
   entries: Map<number, LibraryEntry>;
   follows: Map<number, ReleaseFollowEntry>;
-  lists: CustomList[];
-  listItems: CustomListItem[];
+  dubWatches: Map<number, DubWatchEntry>;
   profileTimezone: string | null;
   profileUsername: string | null;
   profileAvatarUrl: string | null;
@@ -117,11 +109,12 @@ interface LibraryContextValue {
     anilistId: number,
     snapshot?: Partial<AnimeSnapshot> & { start_date?: string | null },
   ) => Promise<void>;
-  createList: (input: { name: string; description?: string; tags?: string[] }) => Promise<CustomList | null>;
-  updateList: (listId: string, patch: { name?: string; description?: string | null; tags?: string[] }) => Promise<void>;
-  deleteList: (listId: string) => Promise<boolean>;
-  toggleListItem: (listId: string, malId: number, snapshot?: Partial<AnimeSnapshot>) => Promise<void>;
-  reorderListItems: (listId: string, orderedMalIds: number[]) => Promise<void>;
+  toggleDubWatch: (
+    anilistId: number,
+    snapshot?: Partial<AnimeSnapshot>,
+    knownDubStatus?: DubStatus,
+  ) => Promise<void>;
+  removeDubWatch: (anilistId: number) => Promise<void>;
   openSignInPrompt: () => void;
   signOut: () => Promise<boolean>;
 }
@@ -139,8 +132,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [dataLoading, setDataLoading] = useState(false);
   const [entries, setEntries] = useState<Map<number, LibraryEntry>>(new Map());
   const [follows, setFollows] = useState<Map<number, ReleaseFollowEntry>>(new Map());
-  const [lists, setLists] = useState<CustomList[]>([]);
-  const [listItems, setListItems] = useState<CustomListItem[]>([]);
+  const [dubWatches, setDubWatches] = useState<Map<number, DubWatchEntry>>(new Map());
   const [profileTimezone, setProfileTimezone] = useState<string | null>(null);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
@@ -151,23 +143,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (!isSupabaseConfigured()) return;
       setDataLoading(true);
       try {
-        const [libRes, followRes, listsRes, listItemsRes, profileRes] = await Promise.all([
+        const [libRes, followRes, dubRes, profileRes] = await Promise.all([
           supabase.from('library_entries').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
           supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
-          supabase.from('lists').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
-          supabase.from('list_items').select('*').eq('user_id', uid).order('position', { ascending: true }),
+          supabase.from('dub_watches').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
           supabase.from('profiles').select('username, avatar_url, timezone').eq('id', uid).maybeSingle(),
         ]);
 
         const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
         const followRows = (!followRes.error && followRes.data ? followRes.data : []) as ReleaseFollowEntry[];
-        const listRows = (!listsRes.error && listsRes.data ? listsRes.data : []) as CustomList[];
-        const itemRows = (!listItemsRes.error && listItemsRes.data ? listItemsRes.data : []) as CustomListItem[];
+        const dubRows = (!dubRes.error && dubRes.data ? dubRes.data : []) as DubWatchEntry[];
 
         setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
         setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
-        setLists(listRows.map((l) => ({ ...l, tags: l.tags ?? [] })));
-        setListItems(itemRows);
+        setDubWatches(new Map(dubRows.map((r) => [r.anilist_id, { ...r, genres: r.genres ?? [] }])));
         let resolvedProfile = profileRes.data as {
           username?: string | null;
           avatar_url?: string | null;
@@ -190,7 +179,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         const missingIds = [
           ...libRows.filter((r) => !r.title).map((r) => r.anilist_id),
           ...followRows.filter((r) => !r.title).map((r) => r.anilist_id),
-          ...itemRows.filter((r) => !r.title).map((r) => r.anilist_id),
         ];
         if (missingIds.length > 0) {
           void backfillMissingSnapshotsAction(missingIds).then(({ updated }) => {
@@ -212,12 +200,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               }
               return next;
             });
-            setListItems((cur) =>
-              cur.map((li) => {
-                const s = snapMap.get(li.anilist_id);
-                return s && !li.title ? { ...li, ...s } : li;
-              }),
-            );
           });
         }
       } finally {
@@ -251,8 +233,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       } else {
         setEntries(new Map());
         setFollows(new Map());
-        setLists([]);
-        setListItems([]);
+        setDubWatches(new Map());
       }
     });
 
@@ -435,122 +416,88 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [user, follows, showToast],
   );
 
-  const createList = useCallback(
-    async (input: { name: string; description?: string; tags?: string[] }) => {
-      if (!user) {
-        setPromptOpen(true);
-        return null;
-      }
-      const res = await createListAction(input);
-      if (res.error || !res.data) {
-        showToast(res.error || 'Could not create list.', 'error');
-        return null;
-      }
-      const created = { ...(res.data as CustomList), tags: (res.data as CustomList).tags ?? [] };
-      setLists((cur) => [created, ...cur]);
-      showToast('List created', 'success');
-      return created;
-    },
-    [user, showToast],
-  );
-
-  const updateList = useCallback(
-    async (listId: string, patch: { name?: string; description?: string | null; tags?: string[] }) => {
-      const prev = lists;
-      setLists((cur) => cur.map((l) => (l.id === listId ? { ...l, ...patch } : l)));
-      const res = await updateListAction(listId, patch);
-      if (res.error) {
-        setLists(prev);
-        showToast(res.error, 'error');
-        return;
-      }
-      showToast('List updated', 'success');
-    },
-    [lists, showToast],
-  );
-
-  const deleteList = useCallback(
-    async (listId: string) => {
-      const prevLists = lists;
-      const prevItems = listItems;
-      setLists((cur) => cur.filter((l) => l.id !== listId));
-      setListItems((cur) => cur.filter((li) => li.list_id !== listId));
-
-      const res = await deleteListAction(listId);
-      if (res.error) {
-        setLists(prevLists);
-        setListItems(prevItems);
-        showToast(res.error, 'error');
-        return false;
-      }
-      showToast('List deleted', 'info');
-      return true;
-    },
-    [lists, listItems, showToast],
-  );
-
-  const toggleListItem = useCallback(
-    async (listId: string, anilistId: number, snapshot?: Partial<AnimeSnapshot>) => {
+  const toggleDubWatch = useCallback(
+    async (anilistId: number, snapshot?: Partial<AnimeSnapshot>, knownDubStatus?: DubStatus) => {
       if (!user) {
         setPromptOpen(true);
         return;
       }
-      const inList = listItems.some((li) => li.list_id === listId && li.anilist_id === anilistId);
-      const prev = listItems;
 
-      if (inList) {
-        setListItems((cur) => cur.filter((li) => !(li.list_id === listId && li.anilist_id === anilistId)));
+      const prev = dubWatches.get(anilistId);
+      const now = new Date().toISOString();
+
+      if (prev) {
+        setDubWatches((cur) => {
+          const next = new Map(cur);
+          next.delete(anilistId);
+          return next;
+        });
       } else {
-        setListItems((cur) => [
-          ...cur,
-          {
-            list_id: listId,
-            anilist_id: anilistId,
-            position: cur.filter((li) => li.list_id === listId).length,
-            title: snapshot?.title ?? null,
-            image_url: snapshot?.image_url ?? null,
-            format: snapshot?.format ?? null,
-            episodes_total: snapshot?.episodes_total ?? null,
-            score: snapshot?.score ?? null,
-            airing_status: snapshot?.airing_status ?? null,
-          },
-        ]);
+        const initDub: DubStatus = knownDubStatus ?? 'none';
+        const optimistic: DubWatchEntry = {
+          anilist_id: anilistId,
+          mal_id: snapshot?.mal_id ?? null,
+          title: snapshot?.title ?? null,
+          image_url: snapshot?.image_url ?? null,
+          format: snapshot?.format ?? null,
+          episodes_total: snapshot?.episodes_total ?? null,
+          score: snapshot?.score ?? null,
+          genres: snapshot?.genres ?? [],
+          airing_status: snapshot?.airing_status ?? null,
+          synopsis: snapshot?.synopsis ?? null,
+          year: snapshot?.year ?? null,
+          initial_dub_status: initDub,
+          last_dub_status: initDub,
+          dub_updated_at: initDub !== 'none' ? now : null,
+          updated_at: now,
+        };
+        setDubWatches((cur) => new Map(cur).set(anilistId, optimistic));
       }
 
-      const res = await toggleListItemAction({ listId, anilistId, inList, snapshot });
+      const res = await toggleDubWatchAction(anilistId, snapshot, knownDubStatus);
       if (res.error) {
-        setListItems(prev);
+        setDubWatches((cur) => {
+          const next = new Map(cur);
+          if (prev) next.set(anilistId, prev);
+          else next.delete(anilistId);
+          return next;
+        });
         showToast(res.error, 'error');
         return;
       }
-      if (res.data) {
-        setListItems((cur) =>
-          cur.map((li) => (li.list_id === listId && li.anilist_id === anilistId ? (res.data as CustomListItem) : li)),
-        );
+
+      if (res.watching && res.data) {
+        setDubWatches((cur) => new Map(cur).set(anilistId, res.data as DubWatchEntry));
       }
-      showToast(inList ? 'Removed from list' : 'Added to list', 'success');
+      showToast(
+        res.watching ? 'Added to Dub Watch' : 'Removed from Dub Watch',
+        res.watching ? 'success' : 'info',
+      );
     },
-    [user, listItems, showToast],
+    [user, dubWatches, showToast],
   );
 
-  const reorderListItems = useCallback(
-    async (listId: string, orderedIds: number[]) => {
-      const prev = listItems;
-      setListItems((cur) =>
-        cur.map((li) => {
-          if (li.list_id !== listId) return li;
-          const idx = orderedIds.indexOf(li.anilist_id);
-          return idx === -1 ? li : { ...li, position: idx };
-        }),
-      );
-
-      const res = await reorderListItemsAction(listId, orderedIds);
-      if (res.error) {
-        setListItems(prev);
-        showToast(res.error, 'error');
+  const removeDubWatch = useCallback(
+    async (anilistId: number) => {
+      if (!user) {
+        setPromptOpen(true);
+        return;
       }
+      const prev = dubWatches.get(anilistId);
+      setDubWatches((cur) => {
+        const next = new Map(cur);
+        next.delete(anilistId);
+        return next;
+      });
+      const res = await removeDubWatchAction(anilistId);
+      if (res.error) {
+        if (prev) setDubWatches((cur) => new Map(cur).set(anilistId, prev));
+        showToast(res.error, 'error');
+        return;
+      }
+      showToast('Removed from Dub Watch', 'info');
     },
-    [listItems, showToast],
+    [user, dubWatches, showToast],
   );
 
   const signOut = useCallback(async (): Promise<boolean> => {
@@ -563,8 +510,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setEntries(new Map());
       setFollows(new Map());
-      setLists([]);
-      setListItems([]);
+      setDubWatches(new Map());
       setProfileTimezone(null);
       setProfileUsername(null);
       setProfileAvatarUrl(null);
@@ -590,8 +536,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const clearLocalUserData = useCallback(() => {
     setEntries(new Map());
     setFollows(new Map());
-    setLists([]);
-    setListItems([]);
+    setDubWatches(new Map());
   }, []);
 
   return (
@@ -602,8 +547,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         dataLoading,
         entries,
         follows,
-        lists,
-        listItems,
+        dubWatches,
         profileTimezone,
         profileUsername,
         profileAvatarUrl,
@@ -614,11 +558,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         removeLibraryEntry,
         toggleBell,
         toggleFollow,
-        createList,
-        updateList,
-        deleteList,
-        toggleListItem,
-        reorderListItems,
+        toggleDubWatch,
+        removeDubWatch,
         openSignInPrompt: () => setPromptOpen(true),
         signOut,
       }}

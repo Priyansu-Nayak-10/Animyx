@@ -1268,6 +1268,123 @@ export async function getAnimeByIds(
   return out;
 }
 
+export interface SequelRelationNode {
+  id: number;
+  malId: number | null;
+  title: string;
+  format: string | null;
+  rawStatus: AniListMediaStatus | null;
+  status: Anime['status'];
+  image: string;
+  startDate: { year: number | null; month: number | null; day: number | null } | null;
+}
+
+export interface AnimeSequelRelations {
+  id: number;
+  sequels: SequelRelationNode[];
+}
+
+const ALLOWED_SEQUEL_FORMATS = new Set(['TV', 'ONA', 'MOVIE']);
+
+export async function getAnimeSequelRelationsByIds(
+  ids: number[],
+  revalidateSeconds: number = ANILIST_REVALIDATE.WATCH_CHECK,
+): Promise<AnimeSequelRelations[]> {
+  const unique = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0)));
+  if (unique.length === 0) return [];
+
+  const query = `
+    query AnimeSequelRelations($ids: [Int], $perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(id_in: $ids, type: ANIME, isAdult: false) {
+          id
+          relations {
+            edges {
+              relationType
+              node {
+                id
+                idMal
+                type
+                format
+                status
+                title {
+                  english
+                  romaji
+                }
+                coverImage {
+                  large
+                }
+                startDate {
+                  year
+                  month
+                  day
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  type RawRelEdge = {
+    relationType?: string | null;
+    node?: {
+      id: number;
+      idMal?: number | null;
+      type?: string | null;
+      format?: string | null;
+      status?: AniListMediaStatus | null;
+      title?: { english?: string | null; romaji?: string | null } | null;
+      coverImage?: { large?: string | null } | null;
+      startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
+    } | null;
+  };
+
+  const out: AnimeSequelRelations[] = [];
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const data = await anilistQuery<{
+      Page: { media: Array<{ id: number; relations?: { edges?: RawRelEdge[] | null } | null }> };
+    }>(
+      'AnimeSequelRelations',
+      query,
+      { ids: chunk, perPage: chunk.length },
+      revalidateSeconds,
+    );
+
+    for (const m of data.Page?.media ?? []) {
+      const seenSeqIds = new Set<number>();
+      const sequels: SequelRelationNode[] = [];
+      for (const edge of m.relations?.edges ?? []) {
+        const node = edge.node;
+        if (!node || edge.relationType !== 'SEQUEL' || node.type !== 'ANIME') continue;
+        if (!node.format || !ALLOWED_SEQUEL_FORMATS.has(node.format)) continue;
+        if (seenSeqIds.has(node.id)) continue;
+        seenSeqIds.add(node.id);
+        sequels.push({
+          id: node.id,
+          malId: node.idMal ?? null,
+          title: node.title?.english || node.title?.romaji || `Anime #${node.id}`,
+          format: node.format,
+          rawStatus: node.status ?? null,
+          status: mapAniListStatus(node.status),
+          image: node.coverImage?.large || '',
+          startDate: node.startDate
+            ? {
+                year: node.startDate.year ?? null,
+                month: node.startDate.month ?? null,
+                day: node.startDate.day ?? null,
+              }
+            : null,
+        });
+      }
+      out.push({ id: m.id, sequels });
+    }
+  }
+  return out;
+}
+
 export async function getAnimeByMalIds(malIds: number[]): Promise<Anime[]> {
   const unique = Array.from(new Set(malIds.filter((id) => Number.isInteger(id) && id > 0)));
   if (unique.length === 0) return [];

@@ -127,3 +127,31 @@ export async function getDubStatusMap(
   }
   return result;
 }
+
+/**
+ * Strict variant for cron checks: returns `null` if MyDubList could not be fetched
+ * or returned an empty dataset, so a failed/empty fetch never counts as a change.
+ */
+export async function getDubStatusMapForCron(
+  malIds: number[],
+): Promise<Record<number, DubStatus> | null> {
+  const dataset = await getDataset();
+  if (dataset.fetchedAt === 0 || (dataset.full.size === 0 && dataset.partial.size === 0)) {
+    return null;
+  }
+
+  const result: Record<number, DubStatus> = {};
+  const validIds = Array.from(
+    new Set(malIds.filter((id) => Number.isInteger(id) && id > 0)),
+  );
+  for (const id of validIds) {
+    if (dataset.partial.has(id)) {
+      result[id] = 'partial';
+    } else if (dataset.full.has(id)) {
+      result[id] = 'full';
+    } else {
+      result[id] = 'none';
+    }
+  }
+  return result;
+}

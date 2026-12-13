@@ -8,7 +8,9 @@ export type AlertType =
   | 'release_day_before'
   | 'release_day'
   | 'date_confirmed'
-  | 'date_changed';
+  | 'date_changed'
+  | 'dub_started'
+  | 'dub_complete';
 
 export interface InlineKeyboardButton {
   text: string;

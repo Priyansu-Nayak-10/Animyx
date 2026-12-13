@@ -54,12 +54,12 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/lists',
-        destination: '/library?tab=lists',
+        destination: '/library?tab=dub_watch',
         permanent: true,
       },
       {
         source: '/lists/:id',
-        destination: '/library/lists/:id',
+        destination: '/library?tab=dub_watch',
         permanent: true,
       },
       {

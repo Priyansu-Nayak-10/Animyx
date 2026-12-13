@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { getAnimeByIds } from '@/lib/anilist/client';
-import { seedAnimeWatchState } from '@/lib/notifications/watchState';
+import { seedAnimeWatchState, seedKnownSequelsForAnime } from '@/lib/notifications/watchState';
 import type { Anime } from '@/lib/anilist/types';
 import {
   fetchAnimeSnapshot,
@@ -124,6 +124,9 @@ export async function upsertLibraryEntryAction(input: {
   if (error) return { error: error.message };
   if (payload.status === 'watching' && payload.notify_episodes) {
     await seedAnimeWatchState(input.anilist_id);
+  }
+  if (payload.status === 'watching' || payload.status === 'completed') {
+    await seedKnownSequelsForAnime(input.anilist_id);
   }
   return { data };
 }

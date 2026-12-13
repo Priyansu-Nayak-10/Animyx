@@ -274,6 +274,7 @@ export function SettingsClient({
     initialData.notifications ?? {
       notify_new_episode: true,
       notify_sequel: true,
+      notify_dub: true,
     },
   );
   const [savingPrefKey, setSavingPrefKey] = useState<keyof NotificationPrefs | null>(null);
@@ -726,6 +727,7 @@ export function SettingsClient({
                   [
                     { key: 'notify_new_episode', label: 'New episode released' },
                     { key: 'notify_sequel', label: 'Sequel or new season announced' },
+                    { key: 'notify_dub', label: 'English dub available' },
                   ] as const
                 ).map((item) => {
                   const checked = prefs[item.key];

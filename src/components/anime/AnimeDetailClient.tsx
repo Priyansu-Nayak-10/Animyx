@@ -104,10 +104,12 @@ export function AnimeDetailClient({
   const {
     entries,
     follows,
+    dubWatches,
     updateLibraryEntry,
     removeLibraryEntry,
     toggleBell,
     toggleFollow,
+    toggleDubWatch,
   } = useLibrary();
   const { showToast } = useToast();
   const ringGradId = useId();
@@ -127,6 +129,8 @@ export function AnimeDetailClient({
     (anime.rawStatus === 'RELEASING' || anime.status === 'Airing');
   const bellOn = entry?.notify_episodes ?? true;
   const isFollowing = follows.has(anime.id);
+  const isDubWatching = dubWatches.has(anime.id);
+  const showDubWatchButton = dubStatus !== 'full' || isDubWatching;
   const startDateStr = formatStartDateString(anime.startDate);
   const startDateLabel = formatStartDateLabel(startDateStr);
 
@@ -426,6 +430,37 @@ export function AnimeDetailClient({
                 snapshot={snapshot}
                 variant="primary"
               />
+
+              {showDubWatchButton && (
+                <button
+                  type="button"
+                  aria-pressed={isDubWatching}
+                  onClick={() =>
+                    void toggleDubWatch(
+                      anime.id,
+                      {
+                        ...snapshot,
+                        synopsis: anime.synopsis || null,
+                        year: anime.year ?? null,
+                      },
+                      dubStatus,
+                    )
+                  }
+                  className={cn(
+                    'inline-flex h-11 items-center gap-2 rounded-[14px] border px-4 text-[0.9rem] font-semibold backdrop-blur-md transition-colors cursor-pointer sm:h-12 sm:px-5',
+                    isDubWatching
+                      ? 'border-[#a855f7] bg-[rgba(124,58,237,0.22)] text-[#e9d5ff]'
+                      : 'border-[rgba(196,181,253,0.12)] bg-[rgba(19,19,28,0.78)] text-[#f5f3ff] hover:border-[#7c3aed] hover:bg-[rgba(124,58,237,0.25)]',
+                  )}
+                >
+                  {isDubWatching ? (
+                    <Check className="h-4 w-4 text-[#e879f9]" aria-hidden="true" />
+                  ) : (
+                    <Bell className="h-4 w-4 text-[#c4b5fd]" aria-hidden="true" />
+                  )}
+                  <span>{isDubWatching ? 'Dub watch on' : 'Notify me for dub'}</span>
+                </button>
+              )}
 
               <button
                 type="button"

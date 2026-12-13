@@ -1,6 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getAnimeByIds, WATCH_CHECK_REVALIDATE_SECONDS } from '@/lib/anilist/client';
+import {
+  getAnimeByIds,
+  getAnimeSequelRelationsByIds,
+  WATCH_CHECK_REVALIDATE_SECONDS,
+  type AnimeSequelRelations,
+} from '@/lib/anilist/client';
 import type { Anime } from '@/lib/anilist/types';
+import { getDubStatusMapForCron, type DubStatus } from '@/lib/dubs/mydublist';
 import { formatStartDateLabel, formatStartDateString } from '@/lib/utils';
 import {
   escapeTelegramHtml,
@@ -29,6 +35,7 @@ export interface TelegramRecipient {
   chatId: string;
   notifyNewEpisode: boolean;
   notifySequel: boolean;
+  notifyDub: boolean;
 }
 
 export type SendPhotoFn = typeof sendTelegramPhoto;
@@ -36,6 +43,8 @@ export type SendPhotoFn = typeof sendTelegramPhoto;
 export interface CronDeps {
   admin?: ReturnType<typeof createAdminClient>;
   fetchAnimeByIds?: (ids: number[]) => Promise<Anime[]>;
+  fetchSequelsByIds?: (ids: number[]) => Promise<AnimeSequelRelations[]>;
+  fetchDubStatusMap?: (malIds: number[]) => Promise<Record<number, DubStatus> | null>;
   sendPhoto?: SendPhotoFn;
   nowMs?: () => number;
   timeBudgetMs?: number;
@@ -71,6 +80,7 @@ const SEQUEL_ALERT_TYPES = new Set<AlertType>([
   'date_confirmed',
   'date_changed',
 ]);
+const DUB_ALERT_TYPES = new Set<AlertType>(['dub_started', 'dub_complete']);
 
 export async function getActiveTelegramMap(admin: ReturnType<typeof createAdminClient>) {
   const { data } = await admin
@@ -80,18 +90,22 @@ export async function getActiveTelegramMap(admin: ReturnType<typeof createAdminC
     .not('chat_id', 'is', null);
 
   const userIds = (data ?? []).map((r) => r.user_id as string).filter(Boolean);
-  const prefsByUser = new Map<string, { notifyNewEpisode: boolean; notifySequel: boolean }>();
+  const prefsByUser = new Map<
+    string,
+    { notifyNewEpisode: boolean; notifySequel: boolean; notifyDub: boolean }
+  >();
 
   if (userIds.length > 0) {
     const { data: profiles } = await admin
       .from('profiles')
-      .select('id, notify_new_episode, notify_sequel')
+      .select('id, notify_new_episode, notify_sequel, notify_dub')
       .in('id', userIds);
 
     for (const p of profiles ?? []) {
       prefsByUser.set(p.id as string, {
         notifyNewEpisode: p.notify_new_episode !== false,
         notifySequel: p.notify_sequel !== false,
+        notifyDub: p.notify_dub !== false,
       });
     }
   }
@@ -105,6 +119,7 @@ export async function getActiveTelegramMap(admin: ReturnType<typeof createAdminC
         chatId: row.chat_id as string,
         notifyNewEpisode: prefs?.notifyNewEpisode ?? true,
         notifySequel: prefs?.notifySequel ?? true,
+        notifyDub: prefs?.notifyDub ?? true,
       });
     }
   }
@@ -115,6 +130,7 @@ function isRecipientEligible(recipient: TelegramRecipient | undefined, type: Ale
   if (!recipient) return false;
   if (EPISODE_ALERT_TYPES.has(type) && !recipient.notifyNewEpisode) return false;
   if (SEQUEL_ALERT_TYPES.has(type) && !recipient.notifySequel) return false;
+  if (DUB_ALERT_TYPES.has(type) && !recipient.notifyDub) return false;
   return true;
 }
 
@@ -632,13 +648,18 @@ export async function runEpisodesJob(
     if (due.length < batchSize) break;
   }
 
-  // 2. DB-first: check release_follows for 1-day-before and release-day
+  // 2. DB-first: check release_follows AND user_sequel_watches for 1-day-before and release-day
   if (nowMs() < deadlineMs) {
     const now = new Date(nowMs());
     const todayStr = addUtcDays(now, 0);
     const tomorrowStr = addUtcDays(now, 1);
 
-    const [{ data: dayBeforeRows }, { data: releaseDayRows }] = await Promise.all([
+    const [
+      { data: dayBeforeRows },
+      { data: releaseDayRows },
+      { data: seqDayBeforeRows },
+      { data: seqReleaseDayRows },
+    ] = await Promise.all([
       admin
         .from('release_follows')
         .select('id, user_id, anilist_id, mal_id, title, image_url, start_date')
@@ -649,7 +670,35 @@ export async function runEpisodesJob(
         .select('id, user_id, anilist_id, mal_id, title, image_url, start_date')
         .eq('start_date', todayStr)
         .eq('sent_release_day', false),
+      admin
+        .from('user_sequel_watches')
+        .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date')
+        .eq('start_date', tomorrowStr)
+        .eq('sent_day_before', false),
+      admin
+        .from('user_sequel_watches')
+        .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date')
+        .eq('start_date', todayStr)
+        .eq('sent_release_day', false),
     ]);
+
+    const seqIdsForLibSkip = Array.from(
+      new Set([
+        ...(seqDayBeforeRows ?? []).map((r) => r.sequel_anilist_id as number),
+        ...(seqReleaseDayRows ?? []).map((r) => r.sequel_anilist_id as number),
+      ]),
+    );
+    const skipSeqLibSet = new Set<string>();
+    if (seqIdsForLibSkip.length > 0) {
+      const { data: libExisting } = await admin
+        .from('library_entries')
+        .select('user_id, anilist_id')
+        .in('anilist_id', seqIdsForLibSkip)
+        .in('status', ['watching', 'completed', 'dropped']);
+      for (const le of libExisting ?? []) {
+        skipSeqLibSet.add(`${le.user_id}:${le.anilist_id}`);
+      }
+    }
 
     for (const row of dayBeforeRows ?? []) {
       if (nowMs() >= deadlineMs) break;
@@ -682,6 +731,40 @@ export async function runEpisodesJob(
       if (res.sent) sent += 1;
       if (res.terminal) {
         await admin.from('release_follows').update({ sent_day_before: true }).eq('id', row.id);
+      }
+    }
+
+    for (const row of seqDayBeforeRows ?? []) {
+      if (nowMs() >= deadlineMs) break;
+      const anilistId = row.sequel_anilist_id as number;
+      const userId = row.user_id as string;
+      if (skipSeqLibSet.has(`${userId}:${anilistId}`)) {
+        await admin.from('user_sequel_watches').update({ sent_day_before: true }).eq('id', row.id);
+        continue;
+      }
+      const title = (row.title as string) || `Anime #${anilistId}`;
+      const link = `${appUrl}/anime/${anilistId}`;
+      const res = await sendDedupedTelegramCard({
+        admin,
+        tgMap,
+        sendPhoto,
+        nowMs,
+        staleClaimMs,
+        userId,
+        type: 'release_day_before',
+        anilistId,
+        malId: row.mal_id as number | null,
+        title,
+        imageUrl: row.image_url as string | null,
+        dedupeKey: `day-before-${tomorrowStr}`,
+        plainMessage: `${title} premieres tomorrow (${tomorrowStr}).`,
+        htmlCaption: `<b>⏳ Premieres Tomorrow</b>\n<b>${escapeTelegramHtml(title)}</b>\nStarts airing ${escapeTelegramHtml(formatStartDateLabel(tomorrowStr))}.`,
+        expiresAt: `${tomorrowStr}T00:00:00.000Z`,
+        inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+      });
+      if (res.sent) sent += 1;
+      if (res.terminal) {
+        await admin.from('user_sequel_watches').update({ sent_day_before: true }).eq('id', row.id);
       }
     }
 
@@ -719,6 +802,40 @@ export async function runEpisodesJob(
         await admin.from('release_follows').update({ sent_release_day: true }).eq('id', row.id);
       }
     }
+
+    for (const row of seqReleaseDayRows ?? []) {
+      if (nowMs() >= deadlineMs) break;
+      const anilistId = row.sequel_anilist_id as number;
+      const userId = row.user_id as string;
+      if (skipSeqLibSet.has(`${userId}:${anilistId}`)) {
+        await admin.from('user_sequel_watches').update({ sent_release_day: true }).eq('id', row.id);
+        continue;
+      }
+      const title = (row.title as string) || `Anime #${anilistId}`;
+      const link = `${appUrl}/anime/${anilistId}`;
+      const res = await sendDedupedTelegramCard({
+        admin,
+        tgMap,
+        sendPhoto,
+        nowMs,
+        staleClaimMs,
+        userId,
+        type: 'release_day',
+        anilistId,
+        malId: row.mal_id as number | null,
+        title,
+        imageUrl: row.image_url as string | null,
+        dedupeKey: `release-day-${todayStr}`,
+        plainMessage: `${title} premieres today!`,
+        htmlCaption: `<b>🎉 Premiering Today</b>\n<b>${escapeTelegramHtml(title)}</b>\nStarts airing today!`,
+        expiresAt: `${tomorrowStr}T00:00:00.000Z`,
+        inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+      });
+      if (res.sent) sent += 1;
+      if (res.terminal) {
+        await admin.from('user_sequel_watches').update({ sent_release_day: true }).eq('id', row.id);
+      }
+    }
   }
 
   return { dueChecked, retried: retryRes.retried, sent };
@@ -733,6 +850,10 @@ export async function runDailyJob(
   const sendPhoto = deps.sendPhoto ?? sendTelegramPhoto;
   const fetchAnimeByIds =
     deps.fetchAnimeByIds ?? ((ids: number[]) => getAnimeByIds(ids, WATCH_CHECK_REVALIDATE_SECONDS));
+  const fetchSequelsByIds =
+    deps.fetchSequelsByIds ??
+    ((ids: number[]) => getAnimeSequelRelationsByIds(ids, WATCH_CHECK_REVALIDATE_SECONDS));
+  const fetchDubStatusMap = deps.fetchDubStatusMap ?? getDubStatusMapForCron;
   const staleClaimMs = deps.staleClaimMs ?? STALE_CLAIM_MS;
   const batchSize = deps.batchSize ?? BATCH_SIZE;
   const timeBudgetMs = deps.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
@@ -741,8 +862,26 @@ export async function runDailyJob(
 
   let sent = 0;
   let checked = 0;
+  let sequelsChecked = 0;
+  let dubsChecked = 0;
 
-  const [{ data: watchingRows }, { data: planAiringRows }, { data: followRows }] = await Promise.all([
+  // 0. Retry previously failed or crashed-after-claim alerts first
+  const retryRes = await retryPendingAlerts({
+    admin,
+    tgMap,
+    sendPhoto,
+    nowMs,
+    staleClaimMs,
+    deadlineMs,
+  });
+  sent += retryRes.sent;
+
+  const [
+    { data: watchingRows },
+    { data: planAiringRows },
+    { data: followRows },
+    { data: sequelWatchRows },
+  ] = await Promise.all([
     admin
       .from('library_entries')
       .select('anilist_id')
@@ -756,6 +895,9 @@ export async function runDailyJob(
     admin
       .from('release_follows')
       .select('id, user_id, anilist_id, mal_id, title, image_url, start_date'),
+    admin
+      .from('user_sequel_watches')
+      .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date'),
   ]);
 
   const trackedLibraryIds = new Set<number>([
@@ -770,187 +912,616 @@ export async function runDailyJob(
     followsByAnime.set(f.anilist_id as number, list);
   }
 
-  const allIds = Array.from(new Set([...trackedLibraryIds, ...followsByAnime.keys()]));
-  if (allIds.length === 0) {
-    return { checked: 0, totalTracked: 0, sent: 0 };
+  const seqWatchesByAnime = new Map<number, NonNullable<typeof sequelWatchRows>>();
+  for (const sw of sequelWatchRows ?? []) {
+    const list = seqWatchesByAnime.get(sw.sequel_anilist_id as number) ?? [];
+    list.push(sw);
+    seqWatchesByAnime.set(sw.sequel_anilist_id as number, list);
   }
 
-  const { data: stateRows } = await admin
-    .from('anime_watch_state')
-    .select('anilist_id, last_status, last_start_date, last_checked_at')
-    .in('anilist_id', allIds);
+  const seqWatchIds = Array.from(seqWatchesByAnime.keys());
+  const skipSeqLibSet = new Set<string>();
+  if (seqWatchIds.length > 0) {
+    const { data: libExisting } = await admin
+      .from('library_entries')
+      .select('user_id, anilist_id')
+      .in('anilist_id', seqWatchIds)
+      .in('status', ['watching', 'completed', 'dropped']);
+    for (const le of libExisting ?? []) {
+      skipSeqLibSet.add(`${le.user_id}:${le.anilist_id}`);
+    }
+  }
 
-  const stateMap = new Map<
-    number,
-    { last_status: string | null; last_start_date: string | null; last_checked_at: string }
-  >();
-  for (const s of stateRows ?? []) {
-    stateMap.set(s.anilist_id as number, {
-      last_status: s.last_status as string | null,
-      last_start_date: s.last_start_date as string | null,
-      last_checked_at: s.last_checked_at as string,
+  const animeCache = new Map<number, Anime>();
+  const allIds = Array.from(
+    new Set([...trackedLibraryIds, ...followsByAnime.keys(), ...seqWatchesByAnime.keys()]),
+  );
+
+  if (allIds.length > 0) {
+    const { data: stateRows } = await admin
+      .from('anime_watch_state')
+      .select('anilist_id, last_status, last_start_date, last_checked_at')
+      .in('anilist_id', allIds);
+
+    const stateMap = new Map<
+      number,
+      { last_status: string | null; last_start_date: string | null; last_checked_at: string }
+    >();
+    for (const s of stateRows ?? []) {
+      stateMap.set(s.anilist_id as number, {
+        last_status: s.last_status as string | null,
+        last_start_date: s.last_start_date as string | null,
+        last_checked_at: s.last_checked_at as string,
+      });
+    }
+
+    // Prioritize never-checked or oldest-checked anime, and continue in batches within the time budget
+    allIds.sort((a, b) => {
+      const sa = stateMap.get(a)?.last_checked_at ?? '';
+      const sb = stateMap.get(b)?.last_checked_at ?? '';
+      return sa.localeCompare(sb);
     });
-  }
 
-  // Prioritize never-checked or oldest-checked anime, and continue in batches within the time budget
-  allIds.sort((a, b) => {
-    const sa = stateMap.get(a)?.last_checked_at ?? '';
-    const sb = stateMap.get(b)?.last_checked_at ?? '';
-    return sa.localeCompare(sb);
-  });
+    for (let i = 0; i < allIds.length; i += batchSize) {
+      if (nowMs() >= deadlineMs) break;
 
-  for (let i = 0; i < allIds.length; i += batchSize) {
-    if (nowMs() >= deadlineMs) break;
+      const batchIds = allIds.slice(i, i + batchSize);
+      const animeList = await fetchAnimeByIds(batchIds);
+      const nowIso = new Date(nowMs()).toISOString();
+      const nowSec = Math.floor(nowMs() / 1000);
+      checked += animeList.length;
 
-    const batchIds = allIds.slice(i, i + batchSize);
-    const animeList = await fetchAnimeByIds(batchIds);
-    const nowIso = new Date(nowMs()).toISOString();
-    const nowSec = Math.floor(nowMs() / 1000);
-    checked += animeList.length;
+      for (const anime of animeList) {
+        animeCache.set(anime.id, anime);
+        const prev = stateMap.get(anime.id);
+        const newStartDate = formatStartDateString(anime.startDate);
+        const prevStartDate = prev?.last_start_date ?? null;
 
-    for (const anime of animeList) {
-      const prev = stateMap.get(anime.id);
-      const newStartDate = formatStartDateString(anime.startDate);
-      const prevStartDate = prev?.last_start_date ?? null;
-
-      // 1. Finished airing check (Watching bell ON + Plan to Watch)
-      let finishedAllTerminal = true;
-      if (prev?.last_status && prev.last_status !== 'FINISHED' && anime.rawStatus === 'FINISHED') {
-        const finRes = await sendFinishedAiringForAnime({
-          admin,
-          tgMap,
-          sendPhoto,
-          nowMs,
-          staleClaimMs,
-          appUrl,
-          anime,
-        });
-        sent += finRes.sent;
-        finishedAllTerminal = finRes.allTerminal;
-      }
-
-      await admin.from('anime_watch_state').upsert(
-        {
-          anilist_id: anime.id,
-          last_status:
-            anime.rawStatus === 'FINISHED' && !finishedAllTerminal
-              ? (prev?.last_status ?? null)
-              : (anime.rawStatus ?? null),
-          next_airing_at: anime.nextEpisode?.airingAt ?? null,
-          next_episode: anime.nextEpisode?.episode ?? null,
-          ...(prev
-            ? {}
-            : { last_notified_episode: computeInitialLastNotifiedEpisode(anime, nowSec) }),
-          last_start_date: newStartDate,
-          episodes_total: anime.episodes ?? null,
-          last_checked_at: nowIso,
-        },
-        { onConflict: 'anilist_id' },
-      );
-
-      // 2. Follow date confirmed / changed / started airing
-      const followers = followsByAnime.get(anime.id) ?? [];
-      for (const f of followers) {
-        const currentFollowDate = (f.start_date as string | null) ?? prevStartDate;
-        const link = `${appUrl}/anime/${anime.id}`;
-        let followAlertTerminal = true;
-
-        if (anime.rawStatus === 'RELEASING' && prev?.last_status === 'NOT_YET_RELEASED') {
-          const res = await sendDedupedTelegramCard({
+        // 1. Finished airing check (Watching bell ON + Plan to Watch)
+        let finishedAllTerminal = true;
+        if (prev?.last_status && prev.last_status !== 'FINISHED' && anime.rawStatus === 'FINISHED') {
+          const finRes = await sendFinishedAiringForAnime({
             admin,
             tgMap,
             sendPhoto,
             nowMs,
             staleClaimMs,
-            userId: f.user_id as string,
-            type: 'release_day',
-            anilistId: anime.id,
-            malId: anime.malId,
-            title: anime.title,
-            imageUrl: anime.image || null,
-            dedupeKey: `released-${anime.id}`,
-            plainMessage: `${anime.title} is now airing!`,
-            htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
-            expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
-            inlineKeyboard: [
-              [
-                { text: 'Start watching', callback_data: `s:${anime.id}` },
-                { text: 'Unfollow', callback_data: `u:${anime.id}` },
-              ],
-              [{ text: 'View Anime', url: link }],
-            ],
+            appUrl,
+            anime,
           });
-          if (res.sent) sent += 1;
-          followAlertTerminal = res.terminal;
-        } else if (!isFullDate(currentFollowDate) && isFullDate(newStartDate)) {
-          const label = formatStartDateLabel(newStartDate);
-          const res = await sendDedupedTelegramCard({
-            admin,
-            tgMap,
-            sendPhoto,
-            nowMs,
-            staleClaimMs,
-            userId: f.user_id as string,
-            type: 'date_confirmed',
-            anilistId: anime.id,
-            malId: anime.malId,
-            title: anime.title,
-            imageUrl: anime.image || null,
-            dedupeKey: `confirmed-${newStartDate}`,
-            plainMessage: `Release date confirmed for ${anime.title}: ${label}.`,
-            htmlCaption: `<b>📅 Release Date Confirmed</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nPremieres on ${escapeTelegramHtml(label)}.`,
-            inlineKeyboard: [
-              [
-                { text: 'View Anime', url: link },
-                { text: 'Unfollow', callback_data: `u:${anime.id}` },
-              ],
-            ],
-          });
-          if (res.sent) sent += 1;
-          followAlertTerminal = res.terminal;
-        } else if (currentFollowDate && newStartDate && currentFollowDate !== newStartDate) {
-          const label = formatStartDateLabel(newStartDate);
-          const res = await sendDedupedTelegramCard({
-            admin,
-            tgMap,
-            sendPhoto,
-            nowMs,
-            staleClaimMs,
-            userId: f.user_id as string,
-            type: 'date_changed',
-            anilistId: anime.id,
-            malId: anime.malId,
-            title: anime.title,
-            imageUrl: anime.image || null,
-            dedupeKey: `changed-${currentFollowDate}-${newStartDate}`,
-            plainMessage: `Release date updated for ${anime.title}: ${label}.`,
-            htmlCaption: `<b>🔄 Release Date Updated</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nNew release date: ${escapeTelegramHtml(label)}.`,
-            inlineKeyboard: [
-              [
-                { text: 'View Anime', url: link },
-                { text: 'Unfollow', callback_data: `u:${anime.id}` },
-              ],
-            ],
-          });
-          if (res.sent) sent += 1;
-          followAlertTerminal = res.terminal;
+          sent += finRes.sent;
+          finishedAllTerminal = finRes.allTerminal;
         }
 
-        if (currentFollowDate !== newStartDate && followAlertTerminal) {
-          await admin
-            .from('release_follows')
-            .update({
-              start_date: newStartDate,
-              airing_status: anime.status,
-              sent_day_before: false,
-              sent_release_day: false,
-              updated_at: nowIso,
-            })
-            .eq('id', f.id);
+        await admin.from('anime_watch_state').upsert(
+          {
+            anilist_id: anime.id,
+            last_status:
+              anime.rawStatus === 'FINISHED' && !finishedAllTerminal
+                ? (prev?.last_status ?? null)
+                : (anime.rawStatus ?? null),
+            next_airing_at: anime.nextEpisode?.airingAt ?? null,
+            next_episode: anime.nextEpisode?.episode ?? null,
+            ...(prev
+              ? {}
+              : { last_notified_episode: computeInitialLastNotifiedEpisode(anime, nowSec) }),
+            last_start_date: newStartDate,
+            episodes_total: anime.episodes ?? null,
+            last_checked_at: nowIso,
+          },
+          { onConflict: 'anilist_id' },
+        );
+
+        // 2. Follow & Sequel watch date confirmed / changed / started airing
+        const followers = followsByAnime.get(anime.id) ?? [];
+        for (const f of followers) {
+          const currentFollowDate = (f.start_date as string | null) ?? prevStartDate;
+          const link = `${appUrl}/anime/${anime.id}`;
+          let followAlertTerminal = true;
+
+          if (anime.rawStatus === 'RELEASING' && prev?.last_status === 'NOT_YET_RELEASED') {
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId: f.user_id as string,
+              type: 'release_day',
+              anilistId: anime.id,
+              malId: anime.malId,
+              title: anime.title,
+              imageUrl: anime.image || null,
+              dedupeKey: `released-${anime.id}`,
+              plainMessage: `${anime.title} is now airing!`,
+              htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
+              expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
+              inlineKeyboard: [
+                [
+                  { text: 'Start watching', callback_data: `s:${anime.id}` },
+                  { text: 'Unfollow', callback_data: `u:${anime.id}` },
+                ],
+                [{ text: 'View Anime', url: link }],
+              ],
+            });
+            if (res.sent) sent += 1;
+            followAlertTerminal = res.terminal;
+          } else if (!isFullDate(currentFollowDate) && isFullDate(newStartDate)) {
+            const label = formatStartDateLabel(newStartDate);
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId: f.user_id as string,
+              type: 'date_confirmed',
+              anilistId: anime.id,
+              malId: anime.malId,
+              title: anime.title,
+              imageUrl: anime.image || null,
+              dedupeKey: `confirmed-${newStartDate}`,
+              plainMessage: `Release date confirmed for ${anime.title}: ${label}.`,
+              htmlCaption: `<b>📅 Release Date Confirmed</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nPremieres on ${escapeTelegramHtml(label)}.`,
+              inlineKeyboard: [
+                [
+                  { text: 'View Anime', url: link },
+                  { text: 'Unfollow', callback_data: `u:${anime.id}` },
+                ],
+              ],
+            });
+            if (res.sent) sent += 1;
+            followAlertTerminal = res.terminal;
+          } else if (currentFollowDate && newStartDate && currentFollowDate !== newStartDate) {
+            const label = formatStartDateLabel(newStartDate);
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId: f.user_id as string,
+              type: 'date_changed',
+              anilistId: anime.id,
+              malId: anime.malId,
+              title: anime.title,
+              imageUrl: anime.image || null,
+              dedupeKey: `changed-${currentFollowDate}-${newStartDate}`,
+              plainMessage: `Release date updated for ${anime.title}: ${label}.`,
+              htmlCaption: `<b>🔄 Release Date Updated</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nNew release date: ${escapeTelegramHtml(label)}.`,
+              inlineKeyboard: [
+                [
+                  { text: 'View Anime', url: link },
+                  { text: 'Unfollow', callback_data: `u:${anime.id}` },
+                ],
+              ],
+            });
+            if (res.sent) sent += 1;
+            followAlertTerminal = res.terminal;
+          }
+
+          if (currentFollowDate !== newStartDate && followAlertTerminal) {
+            await admin
+              .from('release_follows')
+              .update({
+                start_date: newStartDate,
+                airing_status: anime.status,
+                sent_day_before: false,
+                sent_release_day: false,
+                updated_at: nowIso,
+              })
+              .eq('id', f.id);
+          }
+        }
+
+        const seqWatchers = seqWatchesByAnime.get(anime.id) ?? [];
+        for (const sw of seqWatchers) {
+          const userId = sw.user_id as string;
+          if (skipSeqLibSet.has(`${userId}:${anime.id}`)) continue;
+
+          const currentSeqDate = (sw.start_date as string | null) ?? prevStartDate;
+          const link = `${appUrl}/anime/${anime.id}`;
+          let seqAlertTerminal = true;
+
+          if (anime.rawStatus === 'RELEASING' && prev?.last_status === 'NOT_YET_RELEASED') {
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId,
+              type: 'release_day',
+              anilistId: anime.id,
+              malId: anime.malId,
+              title: anime.title,
+              imageUrl: anime.image || null,
+              dedupeKey: `released-${anime.id}`,
+              plainMessage: `${anime.title} is now airing!`,
+              htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
+              expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
+              inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+            });
+            if (res.sent) sent += 1;
+            seqAlertTerminal = res.terminal;
+          } else if (!isFullDate(currentSeqDate) && isFullDate(newStartDate)) {
+            const label = formatStartDateLabel(newStartDate);
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId,
+              type: 'date_confirmed',
+              anilistId: anime.id,
+              malId: anime.malId,
+              title: anime.title,
+              imageUrl: anime.image || null,
+              dedupeKey: `confirmed-${newStartDate}`,
+              plainMessage: `Release date confirmed for ${anime.title}: ${label}.`,
+              htmlCaption: `<b>📅 Release Date Confirmed</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nPremieres on ${escapeTelegramHtml(label)}.`,
+              inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+            });
+            if (res.sent) sent += 1;
+            seqAlertTerminal = res.terminal;
+          } else if (currentSeqDate && newStartDate && currentSeqDate !== newStartDate) {
+            const label = formatStartDateLabel(newStartDate);
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId,
+              type: 'date_changed',
+              anilistId: anime.id,
+              malId: anime.malId,
+              title: anime.title,
+              imageUrl: anime.image || null,
+              dedupeKey: `changed-${currentSeqDate}-${newStartDate}`,
+              plainMessage: `Release date updated for ${anime.title}: ${label}.`,
+              htmlCaption: `<b>🔄 Release Date Updated</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nNew release date: ${escapeTelegramHtml(label)}.`,
+              inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+            });
+            if (res.sent) sent += 1;
+            seqAlertTerminal = res.terminal;
+          }
+
+          if (currentSeqDate !== newStartDate && seqAlertTerminal) {
+            await admin
+              .from('user_sequel_watches')
+              .update({
+                start_date: newStartDate,
+                airing_status: anime.status,
+                sent_day_before: false,
+                sent_release_day: false,
+                updated_at: nowIso,
+              })
+              .eq('id', sw.id);
+          }
         }
       }
     }
   }
 
-  return { checked, totalTracked: allIds.length, sent };
+  // 3. Sequel discovery for Watching and Completed library entries (within remaining time budget)
+  if (nowMs() < deadlineMs) {
+    const { data: seqSourceRows } = await admin
+      .from('library_entries')
+      .select('user_id, anilist_id, status')
+      .in('status', ['watching', 'completed']);
+
+    const usersBySourceAnime = new Map<number, Set<string>>();
+    for (const r of seqSourceRows ?? []) {
+      const aid = r.anilist_id as number;
+      const set = usersBySourceAnime.get(aid) ?? new Set<string>();
+      set.add(r.user_id as string);
+      usersBySourceAnime.set(aid, set);
+    }
+
+    const sourceIds = Array.from(usersBySourceAnime.keys());
+    if (sourceIds.length > 0) {
+      const { data: seqStateRows } = await admin
+        .from('anime_watch_state')
+        .select('anilist_id, known_sequel_ids, last_checked_at')
+        .in('anilist_id', sourceIds);
+
+      const seqStateMap = new Map<
+        number,
+        { known_sequel_ids: number[] | null; last_checked_at: string }
+      >();
+      for (const s of seqStateRows ?? []) {
+        seqStateMap.set(s.anilist_id as number, {
+          known_sequel_ids: Array.isArray(s.known_sequel_ids)
+            ? (s.known_sequel_ids as number[])
+            : null,
+          last_checked_at: s.last_checked_at as string,
+        });
+      }
+
+      // Unseeded (known_sequel_ids === null) first, then oldest last_checked_at
+      sourceIds.sort((a, b) => {
+        const sa = seqStateMap.get(a);
+        const sb = seqStateMap.get(b);
+        const aNull = sa?.known_sequel_ids === null || sa === undefined ? 0 : 1;
+        const bNull = sb?.known_sequel_ids === null || sb === undefined ? 0 : 1;
+        if (aNull !== bNull) return aNull - bNull;
+        return (sa?.last_checked_at ?? '').localeCompare(sb?.last_checked_at ?? '');
+      });
+
+      for (let i = 0; i < sourceIds.length; i += batchSize) {
+        if (nowMs() >= deadlineMs) break;
+        const batchIds = sourceIds.slice(i, i + batchSize);
+        let relList: AnimeSequelRelations[] = [];
+        try {
+          relList = await fetchSequelsByIds(batchIds);
+        } catch {
+          break;
+        }
+        sequelsChecked += relList.length;
+        const nowIso = new Date(nowMs()).toISOString();
+
+        for (const rel of relList) {
+          const prevKnown = seqStateMap.get(rel.id)?.known_sequel_ids ?? null;
+          const currentIds = rel.sequels.map((s) => s.id);
+
+          // First run for this anime: record existing sequels silently, never alert
+          if (prevKnown === null) {
+            await admin.from('anime_watch_state').upsert(
+              {
+                anilist_id: rel.id,
+                known_sequel_ids: currentIds,
+                last_checked_at: nowIso,
+              },
+              { onConflict: 'anilist_id' },
+            );
+            continue;
+          }
+
+          const knownSet = new Set(prevKnown);
+          const newSequels = rel.sequels.filter((s) => !knownSet.has(s.id));
+
+          if (newSequels.length > 0) {
+            const newSeqIds = newSequels.map((s) => s.id);
+            const watcherIds = Array.from(usersBySourceAnime.get(rel.id) ?? []);
+
+            // Skip sequels already in user's library as watching, completed, or dropped
+            const { data: userSeqLib } = await admin
+              .from('library_entries')
+              .select('user_id, anilist_id')
+              .in('user_id', watcherIds)
+              .in('anilist_id', newSeqIds)
+              .in('status', ['watching', 'completed', 'dropped']);
+
+            const alreadyInLib = new Set<string>(
+              (userSeqLib ?? []).map((x) => `${x.user_id}:${x.anilist_id}`),
+            );
+
+            for (const seq of newSequels) {
+              const link = `${appUrl}/anime/${seq.id}`;
+              const safeTitle = escapeTelegramHtml(seq.title);
+              const startDateStr = formatStartDateString(seq.startDate);
+
+              for (const userId of watcherIds) {
+                if (alreadyInLib.has(`${userId}:${seq.id}`)) continue;
+
+                const res = await sendDedupedTelegramCard({
+                  admin,
+                  tgMap,
+                  sendPhoto,
+                  nowMs,
+                  staleClaimMs,
+                  userId,
+                  type: 'next_season',
+                  anilistId: seq.id,
+                  malId: seq.malId,
+                  title: seq.title,
+                  imageUrl: seq.image || null,
+                  dedupeKey: `sequel-${seq.id}`,
+                  plainMessage: `Next season announced: ${seq.title}`,
+                  htmlCaption: `<b>✨ Next Season Announced</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(seq.format || 'TV')} sequel added on AniList.`,
+                  inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+                });
+                if (res.sent) sent += 1;
+
+                if (seq.rawStatus === 'NOT_YET_RELEASED') {
+                  await admin.from('user_sequel_watches').upsert(
+                    {
+                      user_id: userId,
+                      source_anilist_id: rel.id,
+                      sequel_anilist_id: seq.id,
+                      mal_id: seq.malId,
+                      title: seq.title,
+                      image_url: seq.image || null,
+                      start_date: startDateStr,
+                      airing_status: seq.status,
+                      updated_at: nowIso,
+                    },
+                    { onConflict: 'user_id,sequel_anilist_id' },
+                  );
+                }
+              }
+            }
+          }
+
+          await admin.from('anime_watch_state').upsert(
+            {
+              anilist_id: rel.id,
+              known_sequel_ids: Array.from(new Set([...prevKnown, ...currentIds])),
+              last_checked_at: nowIso,
+            },
+            { onConflict: 'anilist_id' },
+          );
+        }
+      }
+    }
+  }
+
+  // 4. Dub Watch checks (never starve episodes/daily; abort on failed/empty MyDubList fetch)
+  if (nowMs() < deadlineMs) {
+    const { data: dubRows } = await admin
+      .from('dub_watches')
+      .select(
+        'id, user_id, anilist_id, mal_id, title, image_url, airing_status, initial_dub_status, last_dub_status',
+      )
+      .not('mal_id', 'is', null);
+
+    const activeDubRows = (dubRows ?? []).filter((r) => {
+      const lastDub = r.last_dub_status as DubStatus;
+      const isFin = r.airing_status === 'Finished' || r.airing_status === 'FINISHED';
+      return !(lastDub === 'full' && isFin);
+    });
+
+    if (activeDubRows.length > 0) {
+      const malIds = activeDubRows.map((r) => r.mal_id as number).filter((id) => id > 0);
+      const dubMap = await fetchDubStatusMap(malIds);
+
+      if (dubMap !== null) {
+        // Fetch AniList status only for anime where MyDubList reports 'full' and we don't already know it's FINISHED
+        const needStatusIds = Array.from(
+          new Set(
+            activeDubRows
+              .filter((r) => {
+                const status = dubMap[r.mal_id as number];
+                const isFin = r.airing_status === 'Finished' || r.airing_status === 'FINISHED';
+                return status === 'full' && !isFin && !animeCache.has(r.anilist_id as number);
+              })
+              .map((r) => r.anilist_id as number),
+          ),
+        );
+
+        for (let i = 0; i < needStatusIds.length; i += batchSize) {
+          if (nowMs() >= deadlineMs) break;
+          try {
+            const list = await fetchAnimeByIds(needStatusIds.slice(i, i + batchSize));
+            for (const a of list) animeCache.set(a.id, a);
+          } catch {
+            // Keep going; without FINISHED confirmation, we won't prematurely mark complete
+          }
+        }
+
+        const nowIso = new Date(nowMs()).toISOString();
+        for (const row of activeDubRows) {
+          if (nowMs() >= deadlineMs) break;
+          dubsChecked += 1;
+
+          const anilistId = row.anilist_id as number;
+          const malId = row.mal_id as number;
+          const currentDub = dubMap[malId];
+          if (!currentDub) continue;
+
+          const initialDub = row.initial_dub_status as DubStatus;
+          const lastDub = row.last_dub_status as DubStatus;
+          const anime = animeCache.get(anilistId);
+          const isFinished =
+            anime?.rawStatus === 'FINISHED' ||
+            anime?.status === 'Finished' ||
+            row.airing_status === 'Finished' ||
+            row.airing_status === 'FINISHED';
+          const title = (row.title as string) || anime?.title || `Anime #${anilistId}`;
+          const imageUrl = (row.image_url as string | null) || anime?.image || null;
+          const link = `${appUrl}/anime/${anilistId}`;
+          const safeTitle = escapeTelegramHtml(title);
+
+          let terminal = true;
+          let nextLastDub: DubStatus = lastDub;
+          let dubUpdated = false;
+
+          if (lastDub === 'none' && currentDub !== 'none') {
+            dubUpdated = true;
+            if (initialDub !== 'none') {
+              // Dub already existed when added: never send 'started'
+              nextLastDub = currentDub;
+            } else if (currentDub === 'full' && isFinished) {
+              const res = await sendDedupedTelegramCard({
+                admin,
+                tgMap,
+                sendPhoto,
+                nowMs,
+                staleClaimMs,
+                userId: row.user_id as string,
+                type: 'dub_complete',
+                anilistId,
+                malId,
+                title,
+                imageUrl,
+                dedupeKey: `dub-complete-${anilistId}`,
+                plainMessage: `English dub complete for ${title}.`,
+                htmlCaption: `<b>🎙️ English Dub Complete</b>\n<b>${safeTitle}</b>\nThe full English dub is now available.`,
+                inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+              });
+              if (res.sent) sent += 1;
+              terminal = res.terminal;
+              if (terminal) nextLastDub = 'full';
+            } else {
+              const res = await sendDedupedTelegramCard({
+                admin,
+                tgMap,
+                sendPhoto,
+                nowMs,
+                staleClaimMs,
+                userId: row.user_id as string,
+                type: 'dub_started',
+                anilistId,
+                malId,
+                title,
+                imageUrl,
+                dedupeKey: `dub-started-${anilistId}`,
+                plainMessage: `English dub started for ${title}.`,
+                htmlCaption: `<b>🎙️ English Dub Started</b>\n<b>${safeTitle}</b>\nAn English dub is now available.`,
+                inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+              });
+              if (res.sent) sent += 1;
+              terminal = res.terminal;
+              if (terminal) nextLastDub = currentDub === 'full' && !isFinished ? 'partial' : currentDub;
+            }
+          } else if (lastDub === 'partial' && currentDub === 'full' && isFinished) {
+            dubUpdated = true;
+            const res = await sendDedupedTelegramCard({
+              admin,
+              tgMap,
+              sendPhoto,
+              nowMs,
+              staleClaimMs,
+              userId: row.user_id as string,
+              type: 'dub_complete',
+              anilistId,
+              malId,
+              title,
+              imageUrl,
+              dedupeKey: `dub-complete-${anilistId}`,
+              plainMessage: `English dub complete for ${title}.`,
+              htmlCaption: `<b>🎙️ English Dub Complete</b>\n<b>${safeTitle}</b>\nThe full English dub is now available.`,
+              inlineKeyboard: [[{ text: 'View Anime', url: link }]],
+            });
+            if (res.sent) sent += 1;
+            terminal = res.terminal;
+            if (terminal) nextLastDub = 'full';
+          }
+
+          if (terminal && (nextLastDub !== lastDub || anime?.status)) {
+            await admin
+              .from('dub_watches')
+              .update({
+                last_dub_status: nextLastDub,
+                ...(dubUpdated ? { dub_updated_at: nowIso } : {}),
+                ...(anime?.status ? { airing_status: anime.status } : {}),
+                updated_at: nowIso,
+              })
+              .eq('id', row.id);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    checked,
+    totalTracked: allIds.length,
+    sequelsChecked,
+    dubsChecked,
+    retried: retryRes.retried,
+    sent,
+  };
 }

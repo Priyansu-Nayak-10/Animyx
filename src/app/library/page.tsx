@@ -11,7 +11,7 @@ import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button, IconButton } from '@/components/ui/primitives';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
-import { MyListsPanel } from '@/components/tracking/MyListsPanel';
+import { DubWatchGrid } from '@/components/library/DubWatchGrid';
 import { LibraryHero } from '@/components/library/LibraryHero';
 import { StatusTabs, type StatusTabItem } from '@/components/library/StatusTabs';
 import { LibraryToolbar } from '@/components/library/LibraryToolbar';
@@ -20,7 +20,7 @@ import { LibraryList } from '@/components/library/LibraryList';
 import { LibraryEmptyState } from '@/components/library/LibraryEmptyState';
 import type { LibraryTab, SortKey } from '@/components/library/libraryUtils';
 
-const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'lists'>, { title: string; message: string }> = {
+const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch'>, { title: string; message: string }> = {
   watching: {
     title: 'Nothing in Watching yet',
     message: 'Find something airing or finished in Explore to start tracking.',
@@ -35,7 +35,7 @@ const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'lists'>, { title: string; mess
   },
 };
 
-const STATUS_DOT: Record<Exclude<LibraryTab, 'lists'>, string> = {
+const STATUS_DOT: Record<Exclude<LibraryTab, 'dub_watch'>, string> = {
   watching: '#c4b5fd',
   plan_to_watch: '#fbbf24',
   completed: '#4ade80',
@@ -44,15 +44,23 @@ const STATUS_DOT: Record<Exclude<LibraryTab, 'lists'>, string> = {
 function LibraryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, authLoading, entries, lists, dataLoading, updateLibraryEntry, removeLibraryEntry } =
-    useLibrary();
+  const {
+    user,
+    authLoading,
+    entries,
+    dubWatches,
+    dataLoading,
+    updateLibraryEntry,
+    removeLibraryEntry,
+    removeDubWatch,
+  } = useLibrary();
 
   const rawTab = searchParams.get('tab');
   const activeTab: LibraryTab =
-    rawTab === 'lists'
-      ? 'lists'
+    rawTab === 'dub_watch' || rawTab === 'lists'
+      ? 'dub_watch'
       : rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab)
-        ? (rawTab as Exclude<LibraryTab, 'lists'>)
+        ? (rawTab as Exclude<LibraryTab, 'dub_watch'>)
         : 'watching';
 
   const [view, setView] = useState<'list' | 'grid'>('grid');
@@ -98,7 +106,7 @@ function LibraryContent() {
   }, [allEntries]);
 
   const filtered = useMemo(() => {
-    if (activeTab === 'lists') return [];
+    if (activeTab === 'dub_watch') return [];
     const q = search.trim().toLowerCase();
     const list = allEntries.filter((e) => {
       if (e.status !== activeTab) return false;
@@ -115,10 +123,30 @@ function LibraryContent() {
     return list;
   }, [allEntries, activeTab, search, tagFilter, sortBy]);
 
-  const filteredIdsKey = filtered.map((e) => e.anilist_id).join(',');
+  const sortedDubWatches = useMemo(() => {
+    const items = Array.from(dubWatches.values());
+    // Newly dubbed ones sort first (partial/full with dub_updated_at desc), then waiting by updated_at desc
+    items.sort((a, b) => {
+      const aDubbed = a.last_dub_status !== 'none' ? 1 : 0;
+      const bDubbed = b.last_dub_status !== 'none' ? 1 : 0;
+      if (aDubbed !== bDubbed) return bDubbed - aDubbed;
+      if (aDubbed && bDubbed) {
+        const aDubTime = a.dub_updated_at ? new Date(a.dub_updated_at).getTime() : 0;
+        const bDubTime = b.dub_updated_at ? new Date(b.dub_updated_at).getTime() : 0;
+        if (aDubTime !== bDubTime) return bDubTime - aDubTime;
+      }
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+    });
+    return items;
+  }, [dubWatches]);
+
+  const filteredIdsKey =
+    activeTab === 'dub_watch'
+      ? sortedDubWatches.map((d) => d.anilist_id).join(',')
+      : filtered.map((e) => e.anilist_id).join(',');
 
   useEffect(() => {
-    if (activeTab === 'lists' || !filteredIdsKey) return;
+    if (!filteredIdsKey) return;
     let cancelled = false;
     const ids = filteredIdsKey.split(',').map(Number).filter(Boolean);
     void getBatchedAnimeCardsAction(ids).then((map) => {
@@ -127,23 +155,24 @@ function LibraryContent() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, filteredIdsKey]);
+  }, [filteredIdsKey]);
 
   const tabItems: StatusTabItem[] = [
     ...LIBRARY_STATUSES.map((s) => ({
-      key: s.value as Exclude<LibraryTab, 'lists'>,
+      key: s.value as Exclude<LibraryTab, 'dub_watch'>,
       label: s.label,
       count: counts[s.value],
-      dotColor: STATUS_DOT[s.value as Exclude<LibraryTab, 'lists'>],
+      dotColor: STATUS_DOT[s.value as Exclude<LibraryTab, 'dub_watch'>],
     })),
     {
-      key: 'lists',
-      label: 'My Lists',
-      count: lists.length,
+      key: 'dub_watch',
+      label: 'Dub Watch',
+      count: dubWatches.size,
+      dotColor: '#f0abfc',
     },
   ];
 
-  if ((authLoading || dataLoading) && allEntries.length === 0) {
+  if ((authLoading || dataLoading) && allEntries.length === 0 && dubWatches.size === 0) {
     return <AnimeRowSkeleton count={6} />;
   }
 
@@ -159,8 +188,8 @@ function LibraryContent() {
         <div className="mt-6">
           <EmptyState
             icon={Bookmark}
-            title={activeTab === 'lists' ? 'Sign in to view your lists' : 'Sign in to view your library'}
-            message="Your tracked anime, ratings, and custom lists are saved to your account."
+            title={activeTab === 'dub_watch' ? 'Sign in to view Dub Watch' : 'Sign in to view your library'}
+            message="Your tracked anime, ratings, and dub alerts are saved to your account."
             actionLabel="Sign in"
             actionHref={`/login?next=/library?tab=${activeTab}`}
             secondaryActionLabel="Create account"
@@ -179,7 +208,7 @@ function LibraryContent() {
       <LibraryHero
         view={view}
         onViewChange={toggleView}
-        showViewToggle={activeTab !== 'lists'}
+        showViewToggle={activeTab !== 'dub_watch'}
       />
 
       <StatusTabs
@@ -188,10 +217,19 @@ function LibraryContent() {
         onChange={(tab) => router.replace(`/library?tab=${tab}`, { scroll: false })}
       />
 
-      {activeTab === 'lists' ? (
-        <div className="mt-6">
-          <MyListsPanel />
-        </div>
+      {activeTab === 'dub_watch' ? (
+        sortedDubWatches.length === 0 ? (
+          <div className="mt-[26px]">
+            <LibraryEmptyState variant="dub_watch" />
+          </div>
+        ) : (
+          <DubWatchGrid
+            items={sortedDubWatches}
+            enrichedMap={enrichedMap}
+            animationKey="dub_watch"
+            onRemove={(id) => void removeDubWatch(id)}
+          />
+        )
       ) : (
         <>
           <LibraryToolbar

@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Bell, Edit3 } from 'lucide-react';
+import { Bell, Edit3, Trash2 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
@@ -18,9 +18,11 @@ import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryPro
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { useDubStatus } from '@/lib/dubs/useDubStatus';
 import {
+  DUB_WATCH_META,
   formatNextEpCountdown,
   getFallbackGradient,
   STATUS_META,
+  type DubWatchLabel,
 } from '@/components/library/libraryUtils';
 
 export type AnimeCardVariant = 'library' | 'browse' | 'upcoming';
@@ -36,6 +38,8 @@ interface AnimeCardProps {
   nowSec?: number | null;
   animateEntrance?: boolean;
   onEdit?: (entry: LibraryEntry) => void;
+  dubWatchLabel?: DubWatchLabel;
+  onRemoveDubWatch?: () => void;
   footerSlot?: ReactNode;
 }
 
@@ -50,6 +54,8 @@ export function AnimeCard({
   nowSec: nowSecProp,
   animateEntrance = false,
   onEdit,
+  dubWatchLabel,
+  onRemoveDubWatch,
   footerSlot,
 }: AnimeCardProps) {
   const { entries, follows, toggleFollow } = useLibrary();
@@ -98,6 +104,7 @@ export function AnimeCard({
 
   const displayScore = entry?.rating ?? entry?.score ?? anime.score ?? null;
   const statusMeta = entry ? STATUS_META[entry.status] : null;
+  const dubWatchMeta = dubWatchLabel ? DUB_WATCH_META[dubWatchLabel] : null;
   const nextEpLabel = formatNextEpCountdown(
     anime.nextEpisode,
     nowSec,
@@ -123,7 +130,7 @@ export function AnimeCard({
     .join(' · ');
   const overlayGenres = (anime.genres ?? []).slice(0, 2);
   const overlaySynopsis = getAnimeSynopsis(anime);
-  const hasTopRightBadge = Boolean(statusMeta || (!entry && isUpcoming));
+  const hasTopRightBadge = Boolean(dubWatchMeta || statusMeta || (!entry && isUpcoming));
 
   const staggerStyle =
     animateEntrance && index < 12
@@ -220,8 +227,19 @@ export function AnimeCard({
           </div>
         </Link>
 
-        {/* Top-right Status Chip OR Follow Button (sibling above Link & hover overlay) */}
-        {statusMeta ? (
+        {/* Top-right Dub Watch / Status Chip OR Follow Button (sibling above Link & hover overlay) */}
+        {dubWatchMeta && dubWatchLabel ? (
+          <span
+            className="pointer-events-none absolute top-2.5 right-2.5 z-30 rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em] backdrop-blur-[6px]"
+            style={{
+              color: dubWatchMeta.color,
+              backgroundColor: dubWatchMeta.bg,
+              border: `1px solid ${dubWatchMeta.border}`,
+            }}
+          >
+            {dubWatchLabel}
+          </span>
+        ) : statusMeta ? (
           <span
             className="pointer-events-none absolute top-2.5 right-2.5 z-30 rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em] backdrop-blur-[6px]"
             style={{
@@ -316,7 +334,20 @@ export function AnimeCard({
                 : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
             )}
           >
-            {resolvedVariant === 'library' && entry && onEdit ? (
+            {onRemoveDubWatch ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onRemoveDubWatch();
+                }}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#7f2a2a] bg-[#1a1114]/90 px-3 text-xs font-semibold text-[#fca5a5] transition-colors hover:bg-[#dc2626] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Remove</span>
+              </button>
+            ) : resolvedVariant === 'library' && entry && onEdit ? (
               <button
                 type="button"
                 onClick={(e) => {
