@@ -26,7 +26,7 @@ export function pickAlertImage(
   anime?: { banner?: string | null; image?: string | null } | null,
   fallbackUrl?: string | null,
 ): string | null {
-  return anime?.banner || anime?.image || fallbackUrl || null;
+  return anime?.image || fallbackUrl || anime?.banner || null;
 }
 
 export function buildAlertKeyboard(params: {
