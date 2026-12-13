@@ -27,6 +27,8 @@ const ANILIST_REVALIDATE = {
   WATCH_CHECK: 300, // 5m
 } as const;
 
+export const WATCH_CHECK_REVALIDATE_SECONDS = ANILIST_REVALIDATE.WATCH_CHECK;
+
 export class AniListError extends Error {
   readonly status?: number;
   readonly operationName: string;
@@ -1232,7 +1234,10 @@ export async function getWeeklyAiringScheduleWithFallback(
   }
 }
 
-export async function getAnimeByIds(ids: number[]): Promise<Anime[]> {
+export async function getAnimeByIds(
+  ids: number[],
+  revalidateSeconds: number = ANILIST_REVALIDATE.DETAIL,
+): Promise<Anime[]> {
   const unique = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0)));
   if (unique.length === 0) return [];
 
@@ -1246,14 +1251,17 @@ export async function getAnimeByIds(ids: number[]): Promise<Anime[]> {
     }
   `;
 
+  const operationName =
+    revalidateSeconds === ANILIST_REVALIDATE.DETAIL ? 'AnimeByIds' : 'AnimeByIdsWatchCheck';
+
   const out: Anime[] = [];
   for (let i = 0; i < unique.length; i += 50) {
     const chunk = unique.slice(i, i + 50);
     const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(
-      'AnimeByIds',
+      operationName,
       query,
       { ids: chunk, perPage: chunk.length },
-      ANILIST_REVALIDATE.DETAIL,
+      revalidateSeconds,
     );
     out.push(...(data.Page?.media ?? []).map(normalizeAnime));
   }

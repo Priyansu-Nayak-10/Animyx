@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { getAnimeByIds } from '@/lib/anilist/client';
+import { seedAnimeWatchState } from '@/lib/notifications/watchState';
 import type { Anime } from '@/lib/anilist/types';
 import {
   fetchAnimeSnapshot,
@@ -121,6 +122,9 @@ export async function upsertLibraryEntryAction(input: {
     .single();
 
   if (error) return { error: error.message };
+  if (payload.status === 'watching' && payload.notify_episodes) {
+    await seedAnimeWatchState(input.anilist_id);
+  }
   return { data };
 }
 
@@ -140,6 +144,9 @@ export async function toggleLibraryBellAction(anilistId: number, notifyEpisodes:
     .single();
 
   if (error) return { error: error.message };
+  if (notifyEpisodes && data?.status === 'watching') {
+    await seedAnimeWatchState(anilistId);
+  }
   return { data };
 }
 

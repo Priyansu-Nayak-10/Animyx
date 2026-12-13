@@ -6,6 +6,7 @@ import {
   editTelegramMessage,
   escapeTelegramHtml,
 } from '@/lib/notifications/telegram';
+import { seedAnimeWatchState } from '@/lib/notifications/watchState';
 
 interface TelegramUpdate {
   message?: {
@@ -138,6 +139,8 @@ async function handleCallbackQuery(
       .delete()
       .eq('user_id', userId)
       .eq('anilist_id', anilistId);
+
+    await seedAnimeWatchState(anilistId);
 
     statusLine = '▶️ Added to Watching.';
     toastText = 'Added to Watching';
