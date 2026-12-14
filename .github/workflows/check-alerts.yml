@@ -21,7 +21,7 @@ jobs:
             "${{ secrets.APP_URL }}/api/cron/check?job=episodes"
 
   check-daily:
-    if: github.event.schedule == '0 6 * * *'
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * *'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Animyx daily sync check
