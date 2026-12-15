@@ -76,6 +76,18 @@ export function buildAlertKeyboard(params: {
   return actions.length > 0 ? [openRow, actions] : [openRow];
 }
 
+export function hasPendingEpisode(state?: {
+  next_episode?: number | null;
+  last_notified_episode?: number | null;
+} | null): boolean {
+  return (
+    typeof state?.next_episode === 'number' &&
+    (state.last_notified_episode === null ||
+      state.last_notified_episode === undefined ||
+      state.last_notified_episode < state.next_episode)
+  );
+}
+
 export function isFullDate(dateStr?: string | null): boolean {
   return Boolean(dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr));
 }
@@ -623,6 +635,7 @@ export async function runEpisodesJob(
       watchersByAnime.set(w.anilist_id as number, list);
     }
 
+    const terminalEpisodeAnimeIds = new Set<number>();
     for (const row of due) {
       if (nowMs() >= deadlineMs) break;
       const anilistId = row.anilist_id as number;
@@ -665,6 +678,7 @@ export async function runEpisodesJob(
       }
 
       if (allTerminal) {
+        terminalEpisodeAnimeIds.add(anilistId);
         await admin
           .from('anime_watch_state')
           .update({ last_notified_episode: ep, last_checked_at: new Date(nowMs()).toISOString() })
@@ -690,14 +704,19 @@ export async function runEpisodesJob(
         finishedAllTerminal = finRes.allTerminal;
       }
 
+      const canAdvanceEpisode = terminalEpisodeAnimeIds.has(anime.id);
       await admin
         .from('anime_watch_state')
         .update({
           ...(anime.rawStatus === 'FINISHED' && !finishedAllTerminal
             ? {}
             : { last_status: anime.rawStatus ?? null }),
-          next_airing_at: anime.nextEpisode?.airingAt ?? null,
-          next_episode: anime.nextEpisode?.episode ?? null,
+          ...(canAdvanceEpisode
+            ? {
+                next_airing_at: anime.nextEpisode?.airingAt ?? null,
+                next_episode: anime.nextEpisode?.episode ?? null,
+              }
+            : {}),
           episodes_total: anime.episodes ?? null,
           last_checked_at: new Date(nowMs()).toISOString(),
         })
@@ -1032,18 +1051,30 @@ export async function runDailyJob(
   if (allIds.length > 0) {
     const { data: stateRows } = await admin
       .from('anime_watch_state')
-      .select('anilist_id, last_status, last_start_date, last_checked_at')
+      .select(
+        'anilist_id, last_status, last_start_date, last_checked_at, next_airing_at, next_episode, last_notified_episode',
+      )
       .in('anilist_id', allIds);
 
     const stateMap = new Map<
       number,
-      { last_status: string | null; last_start_date: string | null; last_checked_at: string }
+      {
+        last_status: string | null;
+        last_start_date: string | null;
+        last_checked_at: string;
+        next_airing_at: number | null;
+        next_episode: number | null;
+        last_notified_episode: number | null;
+      }
     >();
     for (const s of stateRows ?? []) {
       stateMap.set(s.anilist_id as number, {
         last_status: s.last_status as string | null,
         last_start_date: s.last_start_date as string | null,
         last_checked_at: s.last_checked_at as string,
+        next_airing_at: (s.next_airing_at as number | null) ?? null,
+        next_episode: (s.next_episode as number | null) ?? null,
+        last_notified_episode: (s.last_notified_episode as number | null) ?? null,
       });
     }
 
@@ -1085,6 +1116,18 @@ export async function runDailyJob(
           finishedAllTerminal = finRes.allTerminal;
         }
 
+        const pendingEpisode = hasPendingEpisode(prev);
+        const samePendingEpisode =
+          pendingEpisode && anime.nextEpisode?.episode === prev?.next_episode;
+        const nextAiringAtToStore = pendingEpisode
+          ? samePendingEpisode
+            ? (anime.nextEpisode?.airingAt ?? prev?.next_airing_at ?? null)
+            : (prev?.next_airing_at ?? null)
+          : (anime.nextEpisode?.airingAt ?? null);
+        const nextEpisodeToStore = pendingEpisode
+          ? (prev?.next_episode ?? null)
+          : (anime.nextEpisode?.episode ?? null);
+
         await admin.from('anime_watch_state').upsert(
           {
             anilist_id: anime.id,
@@ -1092,8 +1135,8 @@ export async function runDailyJob(
               anime.rawStatus === 'FINISHED' && !finishedAllTerminal
                 ? (prev?.last_status ?? null)
                 : (anime.rawStatus ?? null),
-            next_airing_at: anime.nextEpisode?.airingAt ?? null,
-            next_episode: anime.nextEpisode?.episode ?? null,
+            next_airing_at: nextAiringAtToStore,
+            next_episode: nextEpisodeToStore,
             ...(prev
               ? {}
               : { last_notified_episode: computeInitialLastNotifiedEpisode(anime, nowSec) }),

@@ -44,11 +44,16 @@ export async function seedAnimeWatchState(
     const admin = deps.admin ?? createAdminClient();
     const { data: existing } = await admin
       .from('anime_watch_state')
-      .select('anilist_id')
+      .select('anilist_id, last_status, next_episode, last_notified_episode')
       .eq('anilist_id', anilistId)
       .maybeSingle();
 
-    if (existing) {
+    if (
+      existing &&
+      (existing.last_status != null ||
+        existing.next_episode != null ||
+        existing.last_notified_episode != null)
+    ) {
       return { seeded: false, reason: 'already_exists' };
     }
 
@@ -71,19 +76,31 @@ export async function seedAnimeWatchState(
     const nowSec = Math.floor(nowMs / 1000);
     const nowIso = new Date(nowMs).toISOString();
 
-    await admin.from('anime_watch_state').upsert(
-      {
-        anilist_id: anime.id,
-        last_status: anime.rawStatus ?? null,
-        next_airing_at: anime.nextEpisode?.airingAt ?? null,
-        next_episode: anime.nextEpisode?.episode ?? null,
-        last_notified_episode: computeInitialLastNotifiedEpisode(anime, nowSec),
-        last_start_date: formatStartDateString(anime.startDate),
-        episodes_total: anime.episodes ?? null,
-        last_checked_at: nowIso,
-      },
-      { onConflict: 'anilist_id', ignoreDuplicates: true },
-    );
+    const patch = {
+      anilist_id: anime.id,
+      last_status: anime.rawStatus ?? null,
+      next_airing_at: anime.nextEpisode?.airingAt ?? null,
+      next_episode: anime.nextEpisode?.episode ?? null,
+      last_notified_episode: computeInitialLastNotifiedEpisode(anime, nowSec),
+      last_start_date: formatStartDateString(anime.startDate),
+      episodes_total: anime.episodes ?? null,
+      last_checked_at: nowIso,
+    };
+
+    if (existing) {
+      await admin
+        .from('anime_watch_state')
+        .update(patch)
+        .eq('anilist_id', anime.id)
+        .is('last_status', null)
+        .is('next_episode', null)
+        .is('last_notified_episode', null);
+    } else {
+      await admin.from('anime_watch_state').upsert(patch, {
+        onConflict: 'anilist_id',
+        ignoreDuplicates: true,
+      });
+    }
 
     return { seeded: true };
   } catch {
