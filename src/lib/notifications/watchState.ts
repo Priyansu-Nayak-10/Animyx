@@ -124,11 +124,11 @@ export async function seedKnownSequelsForAnime(
     const admin = deps.admin ?? createAdminClient();
     const { data: existing } = await admin
       .from('anime_watch_state')
-      .select('anilist_id, known_sequel_ids')
+      .select('anilist_id, known_sequel_ids, sequels_checked_at')
       .eq('anilist_id', anilistId)
       .maybeSingle();
 
-    if (existing && Array.isArray(existing.known_sequel_ids)) {
+    if (existing && existing.sequels_checked_at != null && Array.isArray(existing.known_sequel_ids)) {
       return { seeded: false, reason: 'already_seeded' };
     }
 
@@ -155,14 +155,15 @@ export async function seedKnownSequelsForAnime(
     if (existing) {
       await admin
         .from('anime_watch_state')
-        .update({ known_sequel_ids: knownIds })
+        .update({ known_sequel_ids: knownIds, sequels_checked_at: nowIso })
         .eq('anilist_id', anilistId)
-        .is('known_sequel_ids', null);
+        .is('sequels_checked_at', null);
     } else {
       await admin.from('anime_watch_state').upsert(
         {
           anilist_id: anilistId,
           known_sequel_ids: knownIds,
+          sequels_checked_at: nowIso,
           last_checked_at: nowIso,
         },
         { onConflict: 'anilist_id', ignoreDuplicates: true },

@@ -365,11 +365,12 @@ export async function retryPendingAlerts(params: {
   admin: ReturnType<typeof createAdminClient>;
   tgMap: Map<string, TelegramRecipient>;
   sendPhoto: SendPhotoFn;
+  fetchAnimeByIds?: (ids: number[]) => Promise<Anime[]>;
   nowMs: () => number;
   staleClaimMs: number;
   deadlineMs: number;
 }): Promise<{ retried: number; sent: number }> {
-  const { admin, tgMap, sendPhoto, nowMs, staleClaimMs, deadlineMs } = params;
+  const { admin, tgMap, sendPhoto, fetchAnimeByIds, nowMs, staleClaimMs, deadlineMs } = params;
   const { data: rows } = await admin
     .from('alerts')
     .select('id, user_id, type, anilist_id, title, image_url, message, status, attempts, claimed_at, expires_at, payload')
@@ -377,6 +378,24 @@ export async function retryPendingAlerts(params: {
     .lt('attempts', MAX_ALERT_ATTEMPTS)
     .order('created_at', { ascending: true })
     .limit(30);
+
+  const nextSeasonIds = Array.from(
+    new Set(
+      (rows ?? [])
+        .filter((r) => r.type === 'next_season')
+        .map((r) => r.anilist_id as number)
+        .filter((id) => Number.isInteger(id) && id > 0),
+    ),
+  );
+  let nextSeasonStatusMap: Map<number, Anime> | null = null;
+  if (nextSeasonIds.length > 0 && fetchAnimeByIds) {
+    try {
+      const list = await fetchAnimeByIds(nextSeasonIds);
+      nextSeasonStatusMap = new Map(list.map((a) => [a.id, a]));
+    } catch {
+      nextSeasonStatusMap = null;
+    }
+  }
 
   let retried = 0;
   let sent = 0;
@@ -403,6 +422,22 @@ export async function retryPendingAlerts(params: {
 
     const userId = row.user_id as string;
     const type = row.type as AlertType;
+
+    if (type === 'next_season' && fetchAnimeByIds) {
+      if (!nextSeasonStatusMap) {
+        // Don't retry next_season without verifying it's still NOT_YET_RELEASED
+        continue;
+      }
+      const seqInfo = nextSeasonStatusMap.get(row.anilist_id as number);
+      if (seqInfo && seqInfo.rawStatus !== 'NOT_YET_RELEASED') {
+        await admin
+          .from('alerts')
+          .update({ status: 'expired', last_error: 'Sequel is already released' })
+          .eq('id', row.id);
+        continue;
+      }
+    }
+
     const recipient = tgMap.get(userId);
     if (!isRecipientEligible(recipient, type)) {
       await admin
@@ -580,6 +615,7 @@ export async function runEpisodesJob(
     admin,
     tgMap,
     sendPhoto,
+    fetchAnimeByIds,
     nowMs,
     staleClaimMs,
     deadlineMs,
@@ -981,6 +1017,7 @@ export async function runDailyJob(
     admin,
     tgMap,
     sendPhoto,
+    fetchAnimeByIds,
     nowMs,
     staleClaimMs,
     deadlineMs,
@@ -1357,44 +1394,53 @@ export async function runDailyJob(
   if (nowMs() < deadlineMs) {
     const { data: seqSourceRows } = await admin
       .from('library_entries')
-      .select('user_id, anilist_id, status')
+      .select('user_id, anilist_id, status, title')
       .in('status', ['watching', 'completed']);
 
     const usersBySourceAnime = new Map<number, Set<string>>();
+    const sourceTitleMap = new Map<number, string>();
     for (const r of seqSourceRows ?? []) {
       const aid = r.anilist_id as number;
       const set = usersBySourceAnime.get(aid) ?? new Set<string>();
       set.add(r.user_id as string);
       usersBySourceAnime.set(aid, set);
+      if (!sourceTitleMap.has(aid) && typeof r.title === 'string' && r.title.trim()) {
+        sourceTitleMap.set(aid, r.title.trim());
+      }
     }
 
     const sourceIds = Array.from(usersBySourceAnime.keys());
     if (sourceIds.length > 0) {
       const { data: seqStateRows } = await admin
         .from('anime_watch_state')
-        .select('anilist_id, known_sequel_ids, last_checked_at')
+        .select('anilist_id, known_sequel_ids, sequels_checked_at, last_checked_at')
         .in('anilist_id', sourceIds);
 
       const seqStateMap = new Map<
         number,
-        { known_sequel_ids: number[] | null; last_checked_at: string }
+        {
+          known_sequel_ids: number[] | null;
+          sequels_checked_at: string | null;
+          last_checked_at: string;
+        }
       >();
       for (const s of seqStateRows ?? []) {
         seqStateMap.set(s.anilist_id as number, {
           known_sequel_ids: Array.isArray(s.known_sequel_ids)
             ? (s.known_sequel_ids as number[])
             : null,
+          sequels_checked_at: (s.sequels_checked_at as string | null) ?? null,
           last_checked_at: s.last_checked_at as string,
         });
       }
 
-      // Unseeded (known_sequel_ids === null) first, then oldest last_checked_at
+      // Unchecked (sequels_checked_at === null or known_sequel_ids === null) first, then oldest last_checked_at
       sourceIds.sort((a, b) => {
         const sa = seqStateMap.get(a);
         const sb = seqStateMap.get(b);
-        const aNull = sa?.known_sequel_ids === null || sa === undefined ? 0 : 1;
-        const bNull = sb?.known_sequel_ids === null || sb === undefined ? 0 : 1;
-        if (aNull !== bNull) return aNull - bNull;
+        const aUnchecked = !sa || sa.sequels_checked_at == null || sa.known_sequel_ids === null ? 0 : 1;
+        const bUnchecked = !sb || sb.sequels_checked_at == null || sb.known_sequel_ids === null ? 0 : 1;
+        if (aUnchecked !== bUnchecked) return aUnchecked - bUnchecked;
         return (sa?.last_checked_at ?? '').localeCompare(sb?.last_checked_at ?? '');
       });
 
@@ -1411,15 +1457,20 @@ export async function runDailyJob(
         const nowIso = new Date(nowMs()).toISOString();
 
         for (const rel of relList) {
-          const prevKnown = seqStateMap.get(rel.id)?.known_sequel_ids ?? null;
+          const state = seqStateMap.get(rel.id);
+          const prevKnown =
+            state && state.sequels_checked_at != null && Array.isArray(state.known_sequel_ids)
+              ? state.known_sequel_ids
+              : null;
           const currentIds = rel.sequels.map((s) => s.id);
 
-          // First run for this anime: record existing sequels silently, never alert
+          // Unchecked (including existing [] rows with sequels_checked_at == null): record silently, never alert
           if (prevKnown === null) {
             await admin.from('anime_watch_state').upsert(
               {
                 anilist_id: rel.id,
                 known_sequel_ids: currentIds,
+                sequels_checked_at: nowIso,
                 last_checked_at: nowIso,
               },
               { onConflict: 'anilist_id' },
@@ -1429,10 +1480,15 @@ export async function runDailyJob(
 
           const knownSet = new Set(prevKnown);
           const newSequels = rel.sequels.filter((s) => !knownSet.has(s.id));
+          // Only alert for unreleased (NOT_YET_RELEASED) sequels; airing/finished sequels record silently
+          const unreleasedSequels = newSequels.filter((s) => s.rawStatus === 'NOT_YET_RELEASED');
 
-          if (newSequels.length > 0) {
-            const newSeqIds = newSequels.map((s) => s.id);
+          if (unreleasedSequels.length > 0) {
+            const newSeqIds = unreleasedSequels.map((s) => s.id);
             const watcherIds = Array.from(usersBySourceAnime.get(rel.id) ?? []);
+            const sourceTitle =
+              rel.sourceTitle || sourceTitleMap.get(rel.id) || `Anime #${rel.id}`;
+            const safeSourceTitle = escapeTelegramHtml(sourceTitle);
 
             // Skip sequels already in user's library as watching, completed, or dropped;
             // also check plan_to_watch to hide redundant Plan to Watch button.
@@ -1446,7 +1502,7 @@ export async function runDailyJob(
               (userSeqLib ?? []).map((x) => [`${x.user_id}:${x.anilist_id}`, x.status as string]),
             );
 
-            for (const seq of newSequels) {
+            for (const seq of unreleasedSequels) {
               const safeTitle = escapeTelegramHtml(seq.title);
               const startDateStr = formatStartDateString(seq.startDate);
               const seqImageUrl = pickAlertImage(seq);
@@ -1474,8 +1530,8 @@ export async function runDailyJob(
                   title: seq.title,
                   imageUrl: seqImageUrl,
                   dedupeKey: `sequel-${seq.id}`,
-                  plainMessage: `Next season announced: ${seq.title}`,
-                  htmlCaption: `<b>✨ Next Season Announced</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(seq.format || 'TV')} sequel added on AniList.`,
+                  plainMessage: `New sequel to ${sourceTitle}: ${seq.title}`,
+                  htmlCaption: `<b>✨ Next Season Announced</b>\n<b>${safeTitle}</b>\nNew ${escapeTelegramHtml(seq.format || 'TV')} sequel to <b>${safeSourceTitle}</b>.`,
                   inlineKeyboard: buildAlertKeyboard({
                     appUrl,
                     anilistId: seq.id,
@@ -1485,22 +1541,20 @@ export async function runDailyJob(
                 });
                 if (res.sent) sent += 1;
 
-                if (seq.rawStatus === 'NOT_YET_RELEASED') {
-                  await admin.from('user_sequel_watches').upsert(
-                    {
-                      user_id: userId,
-                      source_anilist_id: rel.id,
-                      sequel_anilist_id: seq.id,
-                      mal_id: seq.malId,
-                      title: seq.title,
-                      image_url: seqImageUrl,
-                      start_date: startDateStr,
-                      airing_status: seq.status,
-                      updated_at: nowIso,
-                    },
-                    { onConflict: 'user_id,sequel_anilist_id' },
-                  );
-                }
+                await admin.from('user_sequel_watches').upsert(
+                  {
+                    user_id: userId,
+                    source_anilist_id: rel.id,
+                    sequel_anilist_id: seq.id,
+                    mal_id: seq.malId,
+                    title: seq.title,
+                    image_url: seqImageUrl,
+                    start_date: startDateStr,
+                    airing_status: seq.status,
+                    updated_at: nowIso,
+                  },
+                  { onConflict: 'user_id,sequel_anilist_id' },
+                );
               }
             }
           }
@@ -1509,6 +1563,7 @@ export async function runDailyJob(
             {
               anilist_id: rel.id,
               known_sequel_ids: Array.from(new Set([...prevKnown, ...currentIds])),
+              sequels_checked_at: nowIso,
               last_checked_at: nowIso,
             },
             { onConflict: 'anilist_id' },

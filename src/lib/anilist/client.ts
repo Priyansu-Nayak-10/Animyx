@@ -1282,6 +1282,7 @@ export interface SequelRelationNode {
 
 export interface AnimeSequelRelations {
   id: number;
+  sourceTitle?: string;
   sequels: SequelRelationNode[];
 }
 
@@ -1299,6 +1300,10 @@ export async function getAnimeSequelRelationsByIds(
       Page(page: 1, perPage: $perPage) {
         media(id_in: $ids, type: ANIME, isAdult: false) {
           id
+          title {
+            english
+            romaji
+          }
           relations {
             edges {
               relationType
@@ -1348,7 +1353,13 @@ export async function getAnimeSequelRelationsByIds(
   for (let i = 0; i < unique.length; i += 50) {
     const chunk = unique.slice(i, i + 50);
     const data = await anilistQuery<{
-      Page: { media: Array<{ id: number; relations?: { edges?: RawRelEdge[] | null } | null }> };
+      Page: {
+        media: Array<{
+          id: number;
+          title?: { english?: string | null; romaji?: string | null } | null;
+          relations?: { edges?: RawRelEdge[] | null } | null;
+        }>;
+      };
     }>(
       'AnimeSequelRelations',
       query,
@@ -1357,9 +1368,14 @@ export async function getAnimeSequelRelationsByIds(
     );
 
     for (const m of data.Page?.media ?? []) {
+      // If AniList omitted relations/edges in a partial response, skip rather than saving []
+      if (!m.relations || !Array.isArray(m.relations.edges)) {
+        continue;
+      }
+      const sourceTitle = m.title?.english?.trim() || m.title?.romaji?.trim() || undefined;
       const seenSeqIds = new Set<number>();
       const sequels: SequelRelationNode[] = [];
-      for (const edge of m.relations?.edges ?? []) {
+      for (const edge of m.relations.edges) {
         const node = edge.node;
         if (!node || edge.relationType !== 'SEQUEL' || node.type !== 'ANIME') continue;
         if (!node.format || !ALLOWED_SEQUEL_FORMATS.has(node.format)) continue;
@@ -1383,7 +1399,7 @@ export async function getAnimeSequelRelationsByIds(
             : null,
         });
       }
-      out.push({ id: m.id, sequels });
+      out.push({ id: m.id, ...(sourceTitle ? { sourceTitle } : {}), sequels });
     }
   }
   return out;
