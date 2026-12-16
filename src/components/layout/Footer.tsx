@@ -19,32 +19,41 @@ const INFO_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="mt-12 border-t border-border/80 pt-7 pb-4 text-xs text-muted">
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-        <div className="max-w-sm space-y-2">
+    <footer className="mt-12 border-t border-border/80 pt-8 pb-5 text-xs text-muted">
+      <div className="flex flex-col gap-10 pb-8 md:flex-row md:items-start md:justify-between">
+        <div className="max-w-sm space-y-3">
           <Link
             href="/"
             aria-label="Animyx home"
-            className="inline-flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+            className="inline-flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <AnimyxLogo size={28} withWordmark />
           </Link>
-          <p className="text-xs leading-relaxed text-muted">
+          <p className="text-xs leading-relaxed text-muted sm:text-sm">
             Track anime, explore seasonal releases, and follow your favorites.
           </p>
+          <div className="pt-0.5">
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-semibold text-accent">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-success shadow-[0_0_6px_#4ade80]"
+              />
+              <span>AniList Sync Active</span>
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-8 sm:gap-12">
-          <nav aria-label="Footer navigation" className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-label">
+        <div className="grid grid-cols-2 gap-10 sm:gap-16">
+          <nav aria-label="Footer navigation" className="space-y-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-text">
               Browse
             </p>
-            <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+            <ul className="grid grid-cols-2 gap-x-7 gap-y-2 text-xs sm:text-sm">
               {MAIN_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+                    className="transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     {item.label}
                   </Link>
@@ -53,16 +62,16 @@ export function Footer() {
             </ul>
           </nav>
 
-          <nav aria-label="Legal and info" className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-label">
+          <nav aria-label="Legal and info" className="space-y-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-text">
               Animyx
             </p>
-            <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+            <ul className="grid grid-cols-2 gap-x-7 gap-y-2 text-xs sm:text-sm">
               {INFO_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+                    className="transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     {item.label}
                   </Link>
@@ -73,14 +82,14 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="mt-6 flex flex-col justify-between gap-2 border-t border-border/50 pt-4 text-[11px] text-muted sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-2 border-t border-border/50 pt-5 text-xs text-muted sm:flex-row sm:items-center">
         <p>© {new Date().getFullYear()} Animyx. Data from AniList. No streaming.</p>
         <p>
           <a
             href="https://mydublist.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+            className="transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Dub data © MyDubList (CC BY 4.0)
           </a>

@@ -86,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname === '/signup' ||
     pathname === '/forgot-password' ||
     pathname === '/reset-password';
-  if (isAuthPage) return <>{children}</>;
+  if (isAuthPage || (pathname === '/' && !user)) return <>{children}</>;
 
   const displayName =
     profileUsername ||

@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { createClient } from '@/lib/supabase/server';
+import { LandingPage } from '@/components/home/LandingPage';
 import { HeroCarousel } from '@/components/anime/HeroCarousel';
 import { HorizontalAnimeRow } from '@/components/home/HorizontalAnimeRow';
 import { AnimeRowSkeleton, HeroSkeleton, Skeleton } from '@/components/ui/Skeletons';
@@ -177,7 +179,16 @@ async function UpdatesSection() {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return <LandingPage />;
+  }
+
   return (
     <div className="space-y-8">
       {/* 1. Hero Carousel (Top 5 Trending Airing) */}
