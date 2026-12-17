@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, FileUp } from 'lucide-react';
+import { ExternalLink, FileUp, Loader2 } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { createClient } from '@/lib/supabase/client';
@@ -269,7 +269,8 @@ export function SettingsClient({
   const tgLink = polledLink ?? initialData.telegram ?? null;
   const isTelegramConnected = Boolean(tgLink?.chat_id);
   const [deepLink, setDeepLink] = useState<string | null>(null);
-  const [tgBusy, setTgBusy] = useState(false);
+  const [tgAction, setTgAction] = useState<'connect' | 'test' | 'disconnect' | null>(null);
+  const tgBusy = tgAction !== null;
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(
     initialData.notifications ?? {
@@ -367,9 +368,10 @@ export function SettingsClient({
   };
 
   const handleConnectTelegram = async () => {
-    setTgBusy(true);
+    if (tgBusy) return;
+    setTgAction('connect');
     const res = await createTelegramLinkAction();
-    setTgBusy(false);
+    setTgAction(null);
     if (res.error) {
       showToast(res.error, 'error');
       return;
@@ -381,9 +383,10 @@ export function SettingsClient({
   };
 
   const handleDisconnectTelegram = async () => {
-    setTgBusy(true);
+    if (tgBusy) return;
+    setTgAction('disconnect');
     const res = await disconnectTelegramAction();
-    setTgBusy(false);
+    setTgAction(null);
     if (res.error) {
       showToast(res.error, 'error');
     } else {
@@ -394,9 +397,10 @@ export function SettingsClient({
   };
 
   const handleTestTelegram = async () => {
-    setTgBusy(true);
+    if (tgBusy) return;
+    setTgAction('test');
     const res = await sendTelegramTestAction();
-    setTgBusy(false);
+    setTgAction(null);
     if (res.error) showToast(res.error, 'error');
     else showToast('Test message sent to Telegram!', 'success');
   };
@@ -762,10 +766,11 @@ export function SettingsClient({
                   type="button"
                   disabled={tgBusy}
                   onClick={() => void handleConnectTelegram()}
-                  className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <span>{tgBusy ? 'Connecting...' : 'Connect Telegram'}</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tgAction === 'connect' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                  <span>{tgAction === 'connect' ? 'Connecting...' : 'Connect Telegram'}</span>
+                  {tgAction !== 'connect' && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
                 </button>
                 <span className="text-xs text-[#a9a5c4]">
                   {deepLink ? 'Open Telegram and tap Start to finish.' : 'Connect to turn these on.'}
@@ -778,18 +783,20 @@ export function SettingsClient({
                     type="button"
                     disabled={tgBusy}
                     onClick={() => void handleTestTelegram()}
-                    className="h-10 rounded-[12px] border border-[#3a2a63] bg-[#1a1826] px-4 text-xs font-semibold text-[#f2f0fa] hover:border-[#a855f7] disabled:opacity-50 cursor-pointer"
+                    className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#3a2a63] bg-[#1a1826] px-4 text-xs font-semibold text-[#f2f0fa] hover:border-[#a855f7] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                   >
-                    Send test alert
+                    {tgAction === 'test' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                    <span>{tgAction === 'test' ? 'Sending...' : 'Send test alert'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   disabled={tgBusy}
                   onClick={() => void handleDisconnectTelegram()}
-                  className="h-10 rounded-[12px] border border-[#7f2a2a] px-4 text-xs font-semibold text-[#fca5a5] hover:bg-[#1a1114] disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#7f2a2a] px-4 text-xs font-semibold text-[#fca5a5] hover:bg-[#1a1114] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  Disconnect
+                  {tgAction === 'disconnect' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                  <span>{tgAction === 'disconnect' ? 'Disconnecting...' : 'Disconnect'}</span>
                 </button>
                 {initialData.isAdmin && (
                   <span className="text-xs text-[#a9a5c4]">

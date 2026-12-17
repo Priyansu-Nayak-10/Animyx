@@ -9,6 +9,7 @@ import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryPro
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Button, IconButton } from '@/components/ui/primitives';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { DubWatchGrid } from '@/components/library/DubWatchGrid';
@@ -50,6 +51,8 @@ function LibraryContent() {
     entries,
     dubWatches,
     dataLoading,
+    dataError,
+    retryLoadUserData,
     updateLibraryEntry,
     removeLibraryEntry,
     removeDubWatch,
@@ -176,6 +179,18 @@ function LibraryContent() {
     return <AnimeRowSkeleton count={6} />;
   }
 
+  if (dataError && allEntries.length === 0 && dubWatches.size === 0) {
+    return (
+      <div className="py-8">
+        <ErrorState
+          title="Could not load your library"
+          message={dataError}
+          onRetry={() => void retryLoadUserData()}
+        />
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className="theme-anime -mx-4 pb-14 sm:mx-0 sm:w-full">
@@ -272,7 +287,9 @@ function LibraryContent() {
               entries={filtered}
               enrichedMap={enrichedMap}
               animationKey={animationKey}
-              onUpdate={updateLibraryEntry}
+              onUpdate={async (id, patch) => {
+                await updateLibraryEntry(id, patch);
+              }}
               onEdit={setEditingEntry}
               onConfirmRemove={setRemovingEntry}
             />

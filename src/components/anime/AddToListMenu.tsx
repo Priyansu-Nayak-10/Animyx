@@ -1,6 +1,7 @@
 'use client';
 
-import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, ChevronDown, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
@@ -27,6 +28,7 @@ export function AddToListMenu({
   onOpenChange,
 }: AddToListMenuProps) {
   const { entries, saveLibraryStatus, removeLibraryEntry } = useLibrary();
+  const [pending, setPending] = useState(false);
   const current = entries.get(anilistId);
 
   const effectiveAiringStatus = airingStatus ?? current?.airing_status ?? null;
@@ -39,13 +41,24 @@ export function AddToListMenu({
   const currentLabel = current ? getStatusLabel(current.status) : null;
   const isCard = variant === 'card';
 
+  const runAction = async (fn: () => Promise<void>) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      await fn();
+    } finally {
+      setPending(false);
+    }
+  };
+
   return (
     <Dropdown
       options={options}
       value=""
+      disabled={pending}
       ariaLabel={currentLabel ? `List status: ${currentLabel}` : 'Add to List'}
       onChange={(val) => {
-        void saveLibraryStatus(anilistId, val as LibraryStatus, snapshot);
+        void runAction(() => saveLibraryStatus(anilistId, val as LibraryStatus, snapshot));
       }}
       onOpenChange={onOpenChange}
       searchable={false}
@@ -55,7 +68,7 @@ export function AddToListMenu({
               label: 'Remove from List',
               icon: <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
               danger: true,
-              onClick: () => void removeLibraryEntry(anilistId),
+              onClick: () => void runAction(() => removeLibraryEntry(anilistId)),
             }
           : undefined
       }
@@ -70,12 +83,14 @@ export function AddToListMenu({
       renderTrigger={({ open }) => (
         <>
           <span className="flex items-center gap-1.5 truncate">
-            {current ? (
+            {pending ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            ) : current ? (
               <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : (
               <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
-            <span className="truncate">{currentLabel || 'Add to List'}</span>
+            <span className="truncate">{pending ? 'Saving...' : currentLabel || 'Add to List'}</span>
           </span>
           <ChevronDown
             className={cn('h-3.5 w-3.5 shrink-0 opacity-85 transition-transform', open && 'rotate-180')}

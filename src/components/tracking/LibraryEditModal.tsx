@@ -7,7 +7,7 @@ import type { LibraryEntry } from '@/components/providers/LibraryProvider';
 interface LibraryEditModalProps {
   entry: LibraryEntry;
   onClose: () => void;
-  onSave: (malId: number, patch: { notes: string | null; tags: string[] }) => Promise<void>;
+  onSave: (malId: number, patch: { notes: string | null; tags: string[] }) => Promise<boolean | void>;
 }
 
 export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalProps) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -18,6 +18,7 @@ import { AnimyxLogo } from '@/components/brand/AnimyxLogo';
 import { AnimyxWordmark } from '@/components/brand/AnimyxWordmark';
 import { Footer } from '@/components/layout/Footer';
 import { TopBarClock, TopBarUpNext } from '@/components/layout/TopBarWidgets';
+import { TopProgressBar } from '@/components/layout/TopProgressBar';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SearchBar } from '@/components/discover/SearchBar';
 import { safeNext } from '@/lib/auth/safeNext';
@@ -111,6 +112,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative min-h-screen bg-bg text-text">
+      <Suspense fallback={null}>
+        <TopProgressBar />
+      </Suspense>
       {/* Subtle violet radial glow */}
       <div
         aria-hidden="true"

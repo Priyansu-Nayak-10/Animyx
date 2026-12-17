@@ -1,10 +1,13 @@
+import { Suspense } from 'react';
 import { User } from 'lucide-react';
 import { getProfileDashboardAction } from '@/lib/actions/profile';
 import { getSettingsInitialDataAction } from '@/lib/actions/settings';
 import { ProfileClient } from '@/components/profile/ProfileClient';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { SectionError } from '@/components/ui/SectionError';
+import ProfileLoading from './loading';
 
-export default async function ProfilePage() {
+async function ProfileContent() {
   const [res, settingsRes] = await Promise.all([
     getProfileDashboardAction(),
     getSettingsInitialDataAction(),
@@ -32,10 +35,10 @@ export default async function ProfilePage() {
 
   if (res.error || !res.data) {
     return (
-      <div className="rounded-2xl border border-status-dropped/35 bg-surface p-8 text-center">
-        <h1 className="font-heading text-lg font-semibold text-text">Could not load profile</h1>
-        <p className="mt-1 text-sm text-muted">{res.error || 'Please try again shortly.'}</p>
-      </div>
+      <SectionError
+        title="Profile"
+        message={res.error || 'Could not load profile right now.'}
+      />
     );
   }
 
@@ -58,5 +61,13 @@ export default async function ProfilePage() {
         }
       }
     />
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<ProfileLoading />}>
+      <ProfileContent />
+    </Suspense>
   );
 }

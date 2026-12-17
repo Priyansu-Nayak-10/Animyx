@@ -89,6 +89,8 @@ interface LibraryContextValue {
   user: User | null;
   authLoading: boolean;
   dataLoading: boolean;
+  dataError: string | null;
+  retryLoadUserData: () => Promise<void>;
   entries: Map<number, LibraryEntry>;
   follows: Map<number, ReleaseFollowEntry>;
   dubWatches: Map<number, DubWatchEntry>;
@@ -102,7 +104,7 @@ interface LibraryContextValue {
     malId: number,
     patch: Partial<Pick<LibraryEntry, 'status' | 'rating' | 'tags' | 'notes'>>,
     snapshot?: Partial<AnimeSnapshot>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   removeLibraryEntry: (malId: number) => Promise<void>;
   toggleBell: (anilistId: number) => Promise<void>;
   toggleFollow: (
@@ -130,6 +132,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Map<number, LibraryEntry>>(new Map());
   const [follows, setFollows] = useState<Map<number, ReleaseFollowEntry>>(new Map());
   const [dubWatches, setDubWatches] = useState<Map<number, DubWatchEntry>>(new Map());
@@ -142,6 +145,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (uid: string) => {
       if (!isSupabaseConfigured()) return;
       setDataLoading(true);
+      setDataError(null);
       try {
         const [libRes, followRes, dubRes, profileRes] = await Promise.all([
           supabase.from('library_entries').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
@@ -149,6 +153,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           supabase.from('dub_watches').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
           supabase.from('profiles').select('username, avatar_url, timezone').eq('id', uid).maybeSingle(),
         ]);
+
+        if (libRes.error || followRes.error || dubRes.error) {
+          setDataError('Could not load your library right now. Please try again.');
+        }
 
         const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
         const followRows = (!followRes.error && followRes.data ? followRes.data : []) as ReleaseFollowEntry[];
@@ -202,6 +210,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
             });
           });
         }
+      } catch {
+        setDataError('Could not load your library right now. Please try again.');
       } finally {
         setDataLoading(false);
       }
@@ -251,7 +261,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     ) => {
       if (!user) {
         setPromptOpen(true);
-        return;
+        return false;
       }
 
       const prev = entries.get(malId);
@@ -294,18 +304,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           return rollback;
         });
         showToast(res.error || 'Could not update library.', 'error');
-        return;
+        return false;
       }
 
       setEntries((cur) => new Map(cur).set(malId, { ...(res.data as LibraryEntry), tags: (res.data as LibraryEntry).tags ?? [] }));
+      return true;
     },
     [user, entries, showToast],
   );
 
   const saveLibraryStatus = useCallback(
     async (malId: number, status: LibraryStatus, snapshot?: Partial<AnimeSnapshot>) => {
-      await updateLibraryEntry(malId, { status }, snapshot);
-      if (user) showToast('Library updated', 'success');
+      const ok = await updateLibraryEntry(malId, { status }, snapshot);
+      if (ok && user) showToast('Library updated', 'success');
     },
     [updateLibraryEntry, user, showToast],
   );
@@ -539,12 +550,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setDubWatches(new Map());
   }, []);
 
+  const retryLoadUserData = useCallback(async () => {
+    if (!user) return;
+    await loadUserData(user.id);
+  }, [user, loadUserData]);
+
   return (
     <LibraryContext.Provider
       value={{
         user,
         authLoading,
         dataLoading,
+        dataError,
+        retryLoadUserData,
         entries,
         follows,
         dubWatches,

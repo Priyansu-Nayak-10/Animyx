@@ -5,6 +5,7 @@ import type { Anime } from '@/lib/anilist/types';
 import { getHomeRecommendationsAction } from '@/lib/actions/recommendations';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionHeader } from './SectionHeader';
 
@@ -12,6 +13,8 @@ export function HomeRecommended() {
   const { user, entries } = useLibrary();
   const [recs, setRecs] = useState<Anime[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   const { completedIds, libraryIds } = useMemo(() => {
     const completed = Array.from(entries.values())
@@ -31,15 +34,27 @@ export function HomeRecommended() {
   useEffect(() => {
     if (!eligible) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => setLoading(true), 0);
+    const timer = window.setTimeout(() => {
+      setError(null);
+      setLoading(true);
+    }, 0);
     void getHomeRecommendationsAction(completedIds, libraryIds)
       .then((res) => {
         if (!cancelled) {
-          setRecs(res.error ? [] : (res.data ?? []).slice(0, 6));
+          if (res.error) {
+            setError(res.error);
+            setRecs([]);
+          } else {
+            setError(null);
+            setRecs((res.data ?? []).slice(0, 6));
+          }
         }
       })
       .catch(() => {
-        if (!cancelled) setRecs([]);
+        if (!cancelled) {
+          setError('Can’t reach recommendations right now.');
+          setRecs([]);
+        }
       })
       .finally(() => {
         window.clearTimeout(timer);
@@ -49,10 +64,27 @@ export function HomeRecommended() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [eligible, completedIds, libraryIds]);
+  }, [eligible, completedIds, libraryIds, retryKey]);
 
   if (!eligible) return null;
   if (loading) return <AnimeRowSkeleton count={6} />;
+  if (error) {
+    return (
+      <section className="space-y-4">
+        <SectionHeader
+          title="Recommended for you"
+          subtitle="Based on your Completed list."
+          href="/profile"
+          linkLabel="View all"
+        />
+        <ErrorState
+          title="Could not load recommendations"
+          message={error}
+          onRetry={() => setRetryKey((k) => k + 1)}
+        />
+      </section>
+    );
+  }
   if (recs.length === 0) return null;
 
   return (

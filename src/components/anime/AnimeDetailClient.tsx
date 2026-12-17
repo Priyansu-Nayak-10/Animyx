@@ -9,6 +9,7 @@ import {
   BellOff,
   Check,
   Heart,
+  Loader2,
   Play,
   Share2,
   Star,
@@ -117,6 +118,11 @@ export function AnimeDetailClient({
   const [tab, setTab] = useState<DetailTab>('overview');
   const [synopsisExpanded, setSynopsisExpanded] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
+
+  const [followPending, setFollowPending] = useState(false);
+  const [dubPending, setDubPending] = useState(false);
+  const [libraryPending, setLibraryPending] = useState(false);
+  const [bellPending, setBellPending] = useState(false);
 
   const title = getAnimeTitle(anime);
   const poster = getPosterUrl(anime);
@@ -401,25 +407,34 @@ export function AnimeDetailClient({
               {isUpcoming && (
                 <button
                   type="button"
-                  onClick={() =>
-                    void toggleFollow(anime.id, {
-                      ...snapshot,
-                      start_date: startDateStr,
-                    })
-                  }
+                  disabled={followPending}
+                  onClick={async () => {
+                    if (followPending) return;
+                    setFollowPending(true);
+                    try {
+                      await toggleFollow(anime.id, {
+                        ...snapshot,
+                        start_date: startDateStr,
+                      });
+                    } finally {
+                      setFollowPending(false);
+                    }
+                  }}
                   className={cn(
-                    'inline-flex h-11 items-center gap-2 rounded-[14px] px-4 text-[0.9rem] font-semibold transition-all cursor-pointer sm:h-12 sm:px-5',
+                    'inline-flex h-11 items-center gap-2 rounded-[14px] px-4 text-[0.9rem] font-semibold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:h-12 sm:px-5',
                     isFollowing
                       ? 'border border-[#a855f7] bg-[rgba(124,58,237,0.22)] text-[#e9d5ff]'
                       : 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white shadow-[0_6px_24px_rgba(192,38,211,0.5)] hover:-translate-y-0.5',
                   )}
                 >
-                  {isFollowing ? (
+                  {followPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : isFollowing ? (
                     <Check className="h-4 w-4" aria-hidden="true" />
                   ) : (
                     <Bell className="h-4 w-4" aria-hidden="true" />
                   )}
-                  <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                  <span>{followPending ? 'Saving...' : isFollowing ? 'Following' : 'Follow'}</span>
                   <span className="text-[11px] opacity-80">· {startDateLabel}</span>
                 </button>
               )}
@@ -434,31 +449,42 @@ export function AnimeDetailClient({
               {showDubWatchButton && (
                 <button
                   type="button"
+                  disabled={dubPending}
                   aria-pressed={isDubWatching}
-                  onClick={() =>
-                    void toggleDubWatch(
-                      anime.id,
-                      {
-                        ...snapshot,
-                        synopsis: anime.synopsis || null,
-                        year: anime.year ?? null,
-                      },
-                      dubStatus,
-                    )
-                  }
+                  onClick={async () => {
+                    if (dubPending) return;
+                    setDubPending(true);
+                    try {
+                      await toggleDubWatch(
+                        anime.id,
+                        {
+                          ...snapshot,
+                          synopsis: anime.synopsis || null,
+                          year: anime.year ?? null,
+                        },
+                        dubStatus,
+                      );
+                    } finally {
+                      setDubPending(false);
+                    }
+                  }}
                   className={cn(
-                    'inline-flex h-11 items-center gap-2 rounded-[14px] border px-4 text-[0.9rem] font-semibold backdrop-blur-md transition-colors cursor-pointer sm:h-12 sm:px-5',
+                    'inline-flex h-11 items-center gap-2 rounded-[14px] border px-4 text-[0.9rem] font-semibold backdrop-blur-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed sm:h-12 sm:px-5',
                     isDubWatching
                       ? 'border-[#a855f7] bg-[rgba(124,58,237,0.22)] text-[#e9d5ff]'
                       : 'border-[rgba(196,181,253,0.12)] bg-[rgba(19,19,28,0.78)] text-[#f5f3ff] hover:border-[#7c3aed] hover:bg-[rgba(124,58,237,0.25)]',
                   )}
                 >
-                  {isDubWatching ? (
+                  {dubPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-[#c4b5fd]" aria-hidden="true" />
+                  ) : isDubWatching ? (
                     <Check className="h-4 w-4 text-[#e879f9]" aria-hidden="true" />
                   ) : (
                     <Bell className="h-4 w-4 text-[#c4b5fd]" aria-hidden="true" />
                   )}
-                  <span>{isDubWatching ? 'Dub watch on' : 'Notify me for dub'}</span>
+                  <span>
+                    {dubPending ? 'Saving...' : isDubWatching ? 'Dub watch on' : 'Notify me for dub'}
+                  </span>
                 </button>
               )}
 
@@ -1046,11 +1072,24 @@ export function AnimeDetailClient({
               {entry && (
                 <button
                   type="button"
+                  disabled={libraryPending}
                   aria-label="Remove from library"
-                  onClick={() => void removeLibraryEntry(anime.id)}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7a76a0] transition-colors hover:bg-[#7f1d1d]/25 hover:text-[#fca5a5] cursor-pointer"
+                  onClick={async () => {
+                    if (libraryPending) return;
+                    setLibraryPending(true);
+                    try {
+                      await removeLibraryEntry(anime.id);
+                    } finally {
+                      setLibraryPending(false);
+                    }
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7a76a0] transition-colors hover:bg-[#7f1d1d]/25 hover:text-[#fca5a5] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  {libraryPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
               )}
             </div>
@@ -1063,16 +1102,23 @@ export function AnimeDetailClient({
                   <button
                     key={statusVal}
                     type="button"
+                    disabled={libraryPending}
                     aria-pressed={selected}
-                    onClick={() =>
-                      void updateLibraryEntry(
-                        anime.id,
-                        { status: statusVal as LibraryStatus },
-                        snapshot,
-                      )
-                    }
+                    onClick={async () => {
+                      if (libraryPending) return;
+                      setLibraryPending(true);
+                      try {
+                        await updateLibraryEntry(
+                          anime.id,
+                          { status: statusVal as LibraryStatus },
+                          snapshot,
+                        );
+                      } finally {
+                        setLibraryPending(false);
+                      }
+                    }}
                     className={cn(
-                      'flex items-center gap-3 rounded-[14px] border px-4 py-3 text-left text-[0.92rem] font-medium transition-all cursor-pointer',
+                      'flex items-center gap-3 rounded-[14px] border px-4 py-3 text-left text-[0.92rem] font-medium transition-all disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed',
                       selected
                         ? 'border-[#a855f7] bg-[#17102b] text-white shadow-[0_0_18px_rgba(192,38,211,0.38)]'
                         : 'border-[rgba(196,181,253,0.12)] bg-[#0f0f18] text-[#f5f3ff] hover:border-[#7c3aed]',
@@ -1095,8 +1141,11 @@ export function AnimeDetailClient({
             <div className="mt-3">
               <Dropdown
                 ariaLabel="Your rating"
+                disabled={libraryPending}
                 value={entry?.rating ? String(entry.rating) : ''}
-                onChange={(val) =>
+                onChange={(val) => {
+                  if (libraryPending) return;
+                  setLibraryPending(true);
                   void updateLibraryEntry(
                     anime.id,
                     {
@@ -1104,8 +1153,8 @@ export function AnimeDetailClient({
                       status: entry?.status ?? 'watching',
                     },
                     snapshot,
-                  )
-                }
+                  ).finally(() => setLibraryPending(false));
+                }}
                 options={RATING_OPTIONS}
                 triggerClassName="h-[50px] w-full rounded-[14px] border-[rgba(196,181,253,0.12)] bg-[#0d0d15] px-4 text-[0.92rem] font-medium"
               />
@@ -1114,21 +1163,38 @@ export function AnimeDetailClient({
             {isWatchingAiring && (
               <button
                 type="button"
-                onClick={() => void toggleBell(anime.id)}
+                disabled={bellPending}
+                onClick={async () => {
+                  if (bellPending) return;
+                  setBellPending(true);
+                  try {
+                    await toggleBell(anime.id);
+                  } finally {
+                    setBellPending(false);
+                  }
+                }}
                 className={cn(
-                  'mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-[14px] border px-3.5 text-xs font-medium transition-colors cursor-pointer',
+                  'mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-[14px] border px-3.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed',
                   bellOn
                     ? 'border-[#a855f7]/60 bg-[rgba(124,58,237,0.18)] text-[#c4b5fd]'
                     : 'border-[rgba(196,181,253,0.12)] bg-[#0f0f18] text-[#7a76a0] hover:text-[#f5f3ff]',
                 )}
               >
                 <span className="inline-flex items-center gap-2">
-                  {bellOn ? (
+                  {bellPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : bellOn ? (
                     <Bell className="h-4 w-4 fill-current" aria-hidden="true" />
                   ) : (
                     <BellOff className="h-4 w-4" aria-hidden="true" />
                   )}
-                  <span>{bellOn ? 'Episode alerts on' : 'Episode alerts muted'}</span>
+                  <span>
+                    {bellPending
+                      ? 'Saving...'
+                      : bellOn
+                        ? 'Episode alerts on'
+                        : 'Episode alerts muted'}
+                  </span>
                 </span>
                 <span className="text-[11px] opacity-80">{bellOn ? 'On' : 'Off'}</span>
               </button>

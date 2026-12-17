@@ -21,8 +21,11 @@ export async function generateMetadata({
     return { title: 'Anime' };
   }
   try {
-    const anime = await getAnimeDetail(anilistId);
-    return { title: anime.title };
+    const anime = await Promise.race([
+      getAnimeDetail(anilistId),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+    ]);
+    return { title: anime?.title || 'Anime' };
   } catch {
     return { title: 'Anime' };
   }
