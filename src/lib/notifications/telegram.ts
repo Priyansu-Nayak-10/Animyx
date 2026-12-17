@@ -1,4 +1,32 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { BotEnv } from '@/lib/auth/roles';
+
+export interface TelegramBotConfig {
+  token: string | undefined;
+  username: string | undefined;
+  webhookSecret: string | undefined;
+}
+
+export function getTelegramBotConfig(botEnv: BotEnv = 'prod'): TelegramBotConfig {
+  if (botEnv === 'dev') {
+    return {
+      token: process.env.TELEGRAM_DEV_BOT_TOKEN?.trim(),
+      username: process.env.TELEGRAM_DEV_BOT_USERNAME?.trim(),
+      webhookSecret: process.env.TELEGRAM_DEV_WEBHOOK_SECRET?.trim(),
+    };
+  }
+  return {
+    token:
+      process.env.TELEGRAM_PROD_BOT_TOKEN?.trim() ||
+      process.env.TELEGRAM_BOT_TOKEN?.trim(),
+    username:
+      process.env.TELEGRAM_PROD_BOT_USERNAME?.trim() ||
+      process.env.TELEGRAM_BOT_USERNAME?.trim(),
+    webhookSecret:
+      process.env.TELEGRAM_PROD_WEBHOOK_SECRET?.trim() ||
+      process.env.TELEGRAM_WEBHOOK_SECRET?.trim(),
+  };
+}
 
 export type AlertType =
   | 'new_release'
@@ -83,9 +111,11 @@ export async function sendTelegramAlert(params: {
   chatId: string;
   htmlMessage: string;
   inlineKeyboard?: InlineKeyboardButton[][];
+  botEnv?: BotEnv;
 }): Promise<{ ok: boolean; error?: string }> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!token) return { ok: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
+  const botEnv = params.botEnv ?? 'prod';
+  const { token } = getTelegramBotConfig(botEnv);
+  if (!token) return { ok: false, error: `Missing Telegram bot token (${botEnv})` };
 
   const payload: Record<string, unknown> = {
     chat_id: params.chatId,
@@ -109,9 +139,11 @@ export async function sendTelegramPhoto(params: {
   photoUrl?: string | null;
   caption: string;
   inlineKeyboard?: InlineKeyboardButton[][];
+  botEnv?: BotEnv;
 }): Promise<{ ok: boolean; error?: string }> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!token) return { ok: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
+  const botEnv = params.botEnv ?? 'prod';
+  const { token } = getTelegramBotConfig(botEnv);
+  if (!token) return { ok: false, error: `Missing Telegram bot token (${botEnv})` };
 
   if (!params.photoUrl) {
     return sendTelegramAlert({
@@ -119,6 +151,7 @@ export async function sendTelegramPhoto(params: {
       chatId: params.chatId,
       htmlMessage: params.caption,
       inlineKeyboard: params.inlineKeyboard,
+      botEnv,
     });
   }
 
@@ -147,6 +180,7 @@ export async function sendTelegramPhoto(params: {
       chatId: params.chatId,
       htmlMessage: params.caption,
       inlineKeyboard: params.inlineKeyboard,
+      botEnv,
     });
   }
 
@@ -155,8 +189,12 @@ export async function sendTelegramPhoto(params: {
     : { ok: false, error: `Telegram ${result.status ?? 0}: ${result.description ?? ''}` };
 }
 
-export async function answerCallbackQuery(callbackQueryId: string, text?: string): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+export async function answerCallbackQuery(
+  callbackQueryId: string,
+  text?: string,
+  botEnv: BotEnv = 'prod',
+): Promise<void> {
+  const { token } = getTelegramBotConfig(botEnv);
   if (!token) return;
   await callTelegramApi(token, 'answerCallbackQuery', {
     callback_query_id: callbackQueryId,
@@ -169,8 +207,9 @@ export async function editTelegramMessage(params: {
   messageId: number;
   isPhoto: boolean;
   htmlText: string;
+  botEnv?: BotEnv;
 }): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const { token } = getTelegramBotConfig(params.botEnv ?? 'prod');
   if (!token) return;
 
   const method = params.isPhoto ? 'editMessageCaption' : 'editMessageText';

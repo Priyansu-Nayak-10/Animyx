@@ -34,6 +34,7 @@ export interface SettingsInitialData {
   avatarUrl?: string | null;
   notifications?: NotificationPrefs;
   lastImportResult?: LastImportResult | null;
+  isAdmin?: boolean;
   telegram?: TelegramLinkState | null;
 }
 
@@ -284,7 +285,7 @@ export function SettingsClient({
     const interval = window.setInterval(async () => {
       const { data } = await supabase
         .from('telegram_links')
-        .select('chat_id, linked_at, send_enabled')
+        .select('chat_id, linked_at, send_enabled, bot_env')
         .eq('user_id', user.id)
         .maybeSingle();
       if (data?.chat_id) {
@@ -772,14 +773,16 @@ export function SettingsClient({
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={tgBusy}
-                  onClick={() => void handleTestTelegram()}
-                  className="h-10 rounded-[12px] border border-[#3a2a63] bg-[#1a1826] px-4 text-xs font-semibold text-[#f2f0fa] hover:border-[#a855f7] disabled:opacity-50 cursor-pointer"
-                >
-                  Send test alert
-                </button>
+                {initialData.isAdmin && (
+                  <button
+                    type="button"
+                    disabled={tgBusy}
+                    onClick={() => void handleTestTelegram()}
+                    className="h-10 rounded-[12px] border border-[#3a2a63] bg-[#1a1826] px-4 text-xs font-semibold text-[#f2f0fa] hover:border-[#a855f7] disabled:opacity-50 cursor-pointer"
+                  >
+                    Send test alert
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={tgBusy}
@@ -788,6 +791,13 @@ export function SettingsClient({
                 >
                   Disconnect
                 </button>
+                {initialData.isAdmin && (
+                  <span className="text-xs text-[#a9a5c4]">
+                    {tgLink?.bot_env === 'dev'
+                      ? 'Developer bot active'
+                      : 'Reconnect to switch to Developer bot'}
+                  </span>
+                )}
               </div>
             )}
           </div>

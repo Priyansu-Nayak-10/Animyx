@@ -11,6 +11,13 @@ export const dynamic = 'force-dynamic';
 // Vercel Hobby configurable serverless maxDuration is 60s
 export const maxDuration = 60;
 
+function isProductionCronRuntime(): boolean {
+  return (
+    process.env.VERCEL_ENV === 'production' ||
+    process.env.APP_ENV === 'production'
+  );
+}
+
 async function handleCron(req: Request) {
   const secret = process.env.CRON_SECRET?.trim();
   const auth = req.headers.get('authorization')?.trim();
@@ -20,8 +27,21 @@ async function handleCron(req: Request) {
 
   const url = new URL(req.url);
   const job = url.searchParams.get('job') ?? 'episodes';
-
   const admin = createAdminClient();
+
+  // Safety guard: Local and Vercel Preview deployments must never write shared DB state
+  // (alerts, anime_watch_state, release_follows) or message normal production users.
+  if (!isProductionCronRuntime()) {
+    const devMap = await getActiveTelegramMap(admin, 'dev');
+    return NextResponse.json({
+      ok: true,
+      dryRun: true,
+      job,
+      devRecipients: devMap.size,
+      reason: 'Non-production runtime: skipped DB writes and Telegram sends',
+    });
+  }
+
   const tgMap = await getActiveTelegramMap(admin);
 
   if (job === 'daily') {

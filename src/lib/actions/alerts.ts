@@ -3,7 +3,8 @@
 import crypto from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { sendTelegramAlert } from '@/lib/notifications/telegram';
+import { getUserBotEnv, isAdminUser } from '@/lib/auth/roles';
+import { getTelegramBotConfig, sendTelegramAlert } from '@/lib/notifications/telegram';
 
 export async function createTelegramLinkAction() {
   const supabase = await createClient();
@@ -12,8 +13,11 @@ export async function createTelegramLinkAction() {
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const botUsername = process.env.TELEGRAM_BOT_USERNAME?.trim();
-  if (!botUsername) return { error: 'TELEGRAM_BOT_USERNAME is not configured' };
+  const botEnv = getUserBotEnv(user);
+  const { username: botUsername } = getTelegramBotConfig(botEnv);
+  if (!botUsername) {
+    return { error: `Telegram bot username (${botEnv}) is not configured` };
+  }
 
   const token = crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
@@ -22,6 +26,7 @@ export async function createTelegramLinkAction() {
   const { error } = await admin.from('telegram_links').upsert(
     {
       user_id: user.id,
+      bot_env: botEnv,
       link_token: token,
       link_token_expires_at: expiresAt,
     },
@@ -81,20 +86,25 @@ export async function sendTelegramTestAction() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
+  if (!isAdminUser(user)) return { error: 'Only admins can send test alerts' };
 
   const admin = createAdminClient();
   const { data: link } = await admin
     .from('telegram_links')
-    .select('chat_id')
+    .select('chat_id, bot_env')
     .eq('user_id', user.id)
     .maybeSingle();
 
   if (!link?.chat_id) return { error: 'Telegram is not linked' };
+  if (link.bot_env !== 'dev') {
+    return { error: 'Reconnect Telegram so your admin account uses the Developer bot' };
+  }
 
   const res = await sendTelegramAlert({
     userId: user.id,
     chatId: link.chat_id,
-    htmlMessage: '<b>Animyx Test Alert</b>\nYour Telegram notifications are connected and working!',
+    botEnv: 'dev',
+    htmlMessage: '<b>Animyx Dev Test Alert</b>\nYour Developer bot notifications are connected and working!',
   });
 
   if (!res.ok) return { error: res.error || 'Failed to send test message' };

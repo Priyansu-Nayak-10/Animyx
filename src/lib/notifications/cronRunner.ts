@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { BotEnv } from '@/lib/auth/roles';
 import {
   getAnimeByIds,
   getAnimeSequelRelationsByIds,
@@ -99,6 +100,7 @@ export function addUtcDays(date: Date, days: number): string {
 
 export interface TelegramRecipient {
   chatId: string;
+  botEnv: BotEnv;
   notifyNewEpisode: boolean;
   notifySequel: boolean;
   notifyDub: boolean;
@@ -148,12 +150,21 @@ const SEQUEL_ALERT_TYPES = new Set<AlertType>([
 ]);
 const DUB_ALERT_TYPES = new Set<AlertType>(['dub_started', 'dub_complete']);
 
-export async function getActiveTelegramMap(admin: ReturnType<typeof createAdminClient>) {
-  const { data } = await admin
+export async function getActiveTelegramMap(
+  admin: ReturnType<typeof createAdminClient>,
+  botEnvFilter?: BotEnv,
+) {
+  let query = admin
     .from('telegram_links')
-    .select('user_id, chat_id')
+    .select('user_id, chat_id, bot_env')
     .eq('send_enabled', true)
     .not('chat_id', 'is', null);
+
+  if (botEnvFilter) {
+    query = query.eq('bot_env', botEnvFilter);
+  }
+
+  const { data } = await query;
 
   const userIds = (data ?? []).map((r) => r.user_id as string).filter(Boolean);
   const prefsByUser = new Map<
@@ -181,8 +192,10 @@ export async function getActiveTelegramMap(admin: ReturnType<typeof createAdminC
     if (row.chat_id) {
       const uid = row.user_id as string;
       const prefs = prefsByUser.get(uid);
+      const botEnv: BotEnv = row.bot_env === 'dev' ? 'dev' : 'prod';
       map.set(uid, {
         chatId: row.chat_id as string,
+        botEnv,
         notifyNewEpisode: prefs?.notifyNewEpisode ?? true,
         notifySequel: prefs?.notifySequel ?? true,
         notifyDub: prefs?.notifyDub ?? true,
@@ -248,6 +261,7 @@ export async function sendDedupedTelegramCard(params: {
       image_url: params.imageUrl ?? null,
       message: params.plainMessage,
       dedupe_key: params.dedupeKey,
+      bot_env: recipient.botEnv,
       status: 'pending',
       attempts: 1,
       claimed_at: nowIso,
@@ -328,6 +342,7 @@ export async function sendDedupedTelegramCard(params: {
     const res = await params.sendPhoto({
       userId: params.userId,
       chatId: recipient.chatId,
+      botEnv: recipient.botEnv,
       photoUrl: params.imageUrl,
       caption: params.htmlCaption,
       inlineKeyboard: params.inlineKeyboard,
@@ -473,6 +488,7 @@ export async function retryPendingAlerts(params: {
       const res = await sendPhoto({
         userId,
         chatId: recipient!.chatId,
+        botEnv: recipient!.botEnv,
         photoUrl: row.image_url as string | null,
         caption: htmlCaption,
         inlineKeyboard: payload?.inlineKeyboard,

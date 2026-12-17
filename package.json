@@ -11,7 +11,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "telegram:set-webhook": "node --env-file=.env.local scripts/set-telegram-webhook.mjs"
+    "telegram:set-webhook": "node --env-file=.env.local scripts/set-telegram-webhook.mjs",
+    "telegram:set-webhook:dev": "node --env-file=.env.local scripts/set-telegram-webhook.mjs --env=dev",
+    "telegram:set-webhook:prod": "node --env-file=.env.local scripts/set-telegram-webhook.mjs --env=prod"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

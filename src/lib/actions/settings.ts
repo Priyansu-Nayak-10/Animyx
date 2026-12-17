@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isAdminUser, type BotEnv } from '@/lib/auth/roles';
 import { getAnimeByMalIds } from '@/lib/anilist/client';
 import { buildExportCsv } from './exportUtils';
 import { animeToSnapshot } from './snapshot';
@@ -18,6 +19,7 @@ export interface TelegramLinkState {
   chat_id: string | null;
   linked_at: string | null;
   send_enabled: boolean;
+  bot_env?: BotEnv;
 }
 
 export interface LastImportResult {
@@ -48,7 +50,11 @@ export async function getSettingsInitialDataAction() {
       )
       .eq('id', user.id)
       .maybeSingle(),
-    supabase.from('telegram_links').select('chat_id, linked_at, send_enabled').eq('user_id', user.id).maybeSingle(),
+    supabase
+      .from('telegram_links')
+      .select('chat_id, linked_at, send_enabled, bot_env')
+      .eq('user_id', user.id)
+      .maybeSingle(),
   ]);
 
   let profileRow = profileRes.data as {
@@ -82,11 +88,13 @@ export async function getSettingsInitialDataAction() {
         notify_dub: profileRow?.notify_dub ?? true,
       },
       lastImportResult: profileRow?.last_import_result ?? null,
+      isAdmin: isAdminUser(user),
       telegram: tgRes.data
         ? {
             chat_id: tgRes.data.chat_id as string | null,
             linked_at: tgRes.data.linked_at as string | null,
             send_enabled: Boolean(tgRes.data.send_enabled),
+            bot_env: (tgRes.data.bot_env as BotEnv | undefined) ?? 'prod',
           }
         : null,
     },
