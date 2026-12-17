@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeEqual } from '@/lib/security';
-import type { BotEnv } from '@/lib/auth/roles';
+import { isAdminUserId, type BotEnv } from '@/lib/auth/roles';
 import {
   answerCallbackQuery,
   editTelegramMessage,
@@ -10,6 +10,8 @@ import {
 } from '@/lib/notifications/telegram';
 import { seedAnimeWatchState } from '@/lib/notifications/watchState';
 import { fetchAnimeSnapshot } from '@/lib/actions/snapshot';
+import { buildTodayEpisodesHtml } from '@/lib/notifications/todaySchedule';
+import { buildCronStatusHtml } from '@/lib/notifications/cronStatus';
 
 interface TelegramUpdate {
   message?: {
@@ -29,13 +31,22 @@ interface TelegramUpdate {
   };
 }
 
-async function replyTelegram(botEnv: BotEnv, chatId: string, text: string) {
+async function replyTelegram(
+  botEnv: BotEnv,
+  chatId: string,
+  text: string,
+  parseMode?: 'HTML',
+) {
   const { token } = getTelegramBotConfig(botEnv);
   if (!token) return;
   await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      ...(parseMode ? { parse_mode: parseMode, disable_web_page_preview: true } : {}),
+    }),
   }).catch(() => null);
 }
 
@@ -339,7 +350,54 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     return NextResponse.json({ ok: true });
   }
 
-  if (text === '/stop') {
+  const command = text.split(/\s+/)[0].split('@')[0].toLowerCase();
+
+  if (command === '/today') {
+    const { data: link } = await admin
+      .from('telegram_links')
+      .select('user_id')
+      .eq('bot_env', botEnv)
+      .eq('chat_id', chatId)
+      .maybeSingle();
+
+    if (!link?.user_id) {
+      await replyTelegram(
+        botEnv,
+        chatId,
+        'Your Telegram chat is not linked yet. Connect Telegram in Animyx Profile → Settings first.',
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const html = await buildTodayEpisodesHtml(link.user_id as string);
+    await replyTelegram(botEnv, chatId, html, 'HTML');
+    return NextResponse.json({ ok: true });
+  }
+
+  if (command === '/status') {
+    if (botEnv !== 'dev') {
+      await replyTelegram(botEnv, chatId, 'Unknown command. Send /help to see available commands.');
+      return NextResponse.json({ ok: true });
+    }
+
+    const { data: link } = await admin
+      .from('telegram_links')
+      .select('user_id')
+      .eq('bot_env', 'dev')
+      .eq('chat_id', chatId)
+      .maybeSingle();
+
+    if (!link?.user_id || !isAdminUserId(link.user_id as string)) {
+      await replyTelegram(botEnv, chatId, 'Unauthorized. Only admin accounts can check cron status.');
+      return NextResponse.json({ ok: true });
+    }
+
+    const html = await buildCronStatusHtml(link.user_id as string);
+    await replyTelegram(botEnv, chatId, html, 'HTML');
+    return NextResponse.json({ ok: true });
+  }
+
+  if (command === '/stop') {
     await admin
       .from('telegram_links')
       .update({ send_enabled: false })
@@ -353,11 +411,12 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     return NextResponse.json({ ok: true });
   }
 
-  if (text === '/help') {
+  if (command === '/help') {
+    const devLine = botEnv === 'dev' ? '\n/status — Show last cron run status (admin)' : '';
     await replyTelegram(
       botEnv,
       chatId,
-      'Animyx Bot commands:\n/start <token> — Link your Animyx account\n/stop — Pause Telegram alerts\n/help — Show this message',
+      `Animyx Bot commands:\n/start <token> — Link your Animyx account\n/today — Show today’s episodes from your Watching list${devLine}\n/stop — Pause Telegram alerts\n/help — Show this message`,
     );
     return NextResponse.json({ ok: true });
   }

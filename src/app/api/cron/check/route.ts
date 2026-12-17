@@ -5,7 +5,10 @@ import {
   getActiveTelegramMap,
   runDailyJob,
   runEpisodesJob,
+  type SendPhotoFn,
 } from '@/lib/notifications/cronRunner';
+import { sendTelegramPhoto } from '@/lib/notifications/telegram';
+import { maybeSendFailureWarning } from '@/lib/notifications/failureWarning';
 
 export const dynamic = 'force-dynamic';
 // Vercel Hobby configurable serverless maxDuration is 60s
@@ -18,6 +21,11 @@ function isProductionCronRuntime(): boolean {
   );
 }
 
+function normalizeJobName(raw: string | null): 'episodes' | 'daily' | 'all' {
+  if (raw === 'daily' || raw === 'all') return raw;
+  return 'episodes';
+}
+
 async function handleCron(req: Request) {
   const secret = process.env.CRON_SECRET?.trim();
   const auth = req.headers.get('authorization')?.trim();
@@ -26,11 +34,11 @@ async function handleCron(req: Request) {
   }
 
   const url = new URL(req.url);
-  const job = url.searchParams.get('job') ?? 'episodes';
+  const job = normalizeJobName(url.searchParams.get('job'));
   const admin = createAdminClient();
 
   // Safety guard: Local and Vercel Preview deployments must never write shared DB state
-  // (alerts, anime_watch_state, release_follows) or message normal production users.
+  // (alerts, anime_watch_state, release_follows, cron_job_runs) or message normal users.
   if (!isProductionCronRuntime()) {
     const devMap = await getActiveTelegramMap(admin, 'dev');
     return NextResponse.json({
@@ -42,21 +50,144 @@ async function handleCron(req: Request) {
     });
   }
 
-  const tgMap = await getActiveTelegramMap(admin);
+  const { data: runRow } = await admin
+    .from('cron_job_runs')
+    .insert({ job, status: 'running' })
+    .select('id')
+    .maybeSingle();
+  const runId = (runRow?.id as number | undefined) ?? null;
 
-  if (job === 'daily') {
-    const daily = await runDailyJob(admin, tgMap);
-    return NextResponse.json({ ok: true, job: 'daily', ...daily });
+  let alertsFailed = 0;
+  let lastSendError: string | null = null;
+
+  const trackedSendPhoto: SendPhotoFn = async (params) => {
+    try {
+      const res = await sendTelegramPhoto(params);
+      if (!res.ok) {
+        alertsFailed += 1;
+        if (!lastSendError && res.error) {
+          lastSendError = res.error.slice(0, 300);
+        }
+      }
+      return res;
+    } catch (err) {
+      alertsFailed += 1;
+      if (!lastSendError) {
+        lastSendError = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+      }
+      throw err;
+    }
+  };
+
+  try {
+    const tgMap = await getActiveTelegramMap(admin);
+    const deps = { sendPhoto: trackedSendPhoto };
+
+    if (job === 'daily') {
+      const daily = await runDailyJob(admin, tgMap, deps);
+      if (runId !== null) {
+        await admin
+          .from('cron_job_runs')
+          .update({
+            status: 'success',
+            finished_at: new Date().toISOString(),
+            alerts_sent: daily.sent,
+            alerts_failed: alertsFailed,
+            summary: daily,
+            error_message: lastSendError,
+          })
+          .eq('id', runId);
+      }
+      await maybeSendFailureWarning({
+        admin,
+        runId,
+        job: 'daily',
+        status: 'success',
+        alertsSent: daily.sent,
+        alertsFailed,
+        errorMessage: lastSendError,
+      }).catch(() => null);
+      return NextResponse.json({ ok: true, job: 'daily', ...daily, alertsFailed });
+    }
+
+    if (job === 'all') {
+      const episodes = await runEpisodesJob(admin, tgMap, deps);
+      const daily = await runDailyJob(admin, tgMap, deps);
+      const totalSent = episodes.sent + daily.sent;
+      const summary = { episodes, daily };
+      if (runId !== null) {
+        await admin
+          .from('cron_job_runs')
+          .update({
+            status: 'success',
+            finished_at: new Date().toISOString(),
+            alerts_sent: totalSent,
+            alerts_failed: alertsFailed,
+            summary,
+            error_message: lastSendError,
+          })
+          .eq('id', runId);
+      }
+      await maybeSendFailureWarning({
+        admin,
+        runId,
+        job: 'all',
+        status: 'success',
+        alertsSent: totalSent,
+        alertsFailed,
+        errorMessage: lastSendError,
+      }).catch(() => null);
+      return NextResponse.json({ ok: true, job: 'all', episodes, daily, alertsFailed });
+    }
+
+    const episodes = await runEpisodesJob(admin, tgMap, deps);
+    if (runId !== null) {
+      await admin
+        .from('cron_job_runs')
+        .update({
+          status: 'success',
+          finished_at: new Date().toISOString(),
+          alerts_sent: episodes.sent,
+          alerts_failed: alertsFailed,
+          summary: episodes,
+          error_message: lastSendError,
+        })
+        .eq('id', runId);
+    }
+    await maybeSendFailureWarning({
+      admin,
+      runId,
+      job: 'episodes',
+      status: 'success',
+      alertsSent: episodes.sent,
+      alertsFailed,
+      errorMessage: lastSendError,
+    }).catch(() => null);
+    return NextResponse.json({ ok: true, job: 'episodes', ...episodes, alertsFailed });
+  } catch (err) {
+    const errMsg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+    if (runId !== null) {
+      await admin
+        .from('cron_job_runs')
+        .update({
+          status: 'failed',
+          finished_at: new Date().toISOString(),
+          alerts_failed: alertsFailed,
+          error_message: errMsg,
+        })
+        .eq('id', runId);
+    }
+    await maybeSendFailureWarning({
+      admin,
+      runId,
+      job,
+      status: 'failed',
+      alertsSent: 0,
+      alertsFailed,
+      errorMessage: errMsg,
+    }).catch(() => null);
+    return NextResponse.json({ ok: false, job, error: 'Cron job failed' }, { status: 500 });
   }
-
-  if (job === 'all') {
-    const episodes = await runEpisodesJob(admin, tgMap);
-    const daily = await runDailyJob(admin, tgMap);
-    return NextResponse.json({ ok: true, job: 'all', episodes, daily });
-  }
-
-  const episodes = await runEpisodesJob(admin, tgMap);
-  return NextResponse.json({ ok: true, job: 'episodes', ...episodes });
 }
 
 export async function POST(req: Request) {

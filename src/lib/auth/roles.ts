@@ -12,20 +12,24 @@ function parseAdminUserIds(): Set<string> {
   );
 }
 
-/**
- * Server-side admin check.
- * Matches the authenticated Supabase user's UUID against the server-only
- * ADMIN_USER_IDS environment variable.
- */
-export function isAdminUser(user: User | null | undefined): boolean {
-  if (!user?.id) {
+export function isAdminUserId(userId: string | null | undefined): boolean {
+  if (!userId) {
     return false;
   }
   const admins = parseAdminUserIds();
   if (admins.size === 0) {
     return false;
   }
-  return admins.has(user.id.trim().toLowerCase());
+  return admins.has(userId.trim().toLowerCase());
+}
+
+/**
+ * Server-side admin check.
+ * Matches the authenticated Supabase user's UUID against the server-only
+ * ADMIN_USER_IDS environment variable.
+ */
+export function isAdminUser(user: User | null | undefined): boolean {
+  return isAdminUserId(user?.id);
 }
 
 export function getUserBotEnv(user: User | null | undefined): BotEnv {
