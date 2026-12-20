@@ -8,7 +8,11 @@ import {
   type SendPhotoFn,
 } from '@/lib/notifications/cronRunner';
 import { sendTelegramPhoto } from '@/lib/notifications/telegram';
-import { maybeSendFailureWarning } from '@/lib/notifications/failureWarning';
+import {
+  maybeSend403SpikeAlert,
+  maybeSendFailureWarning,
+  sendDailyHealthSummary,
+} from '@/lib/notifications/failureWarning';
 
 export const dynamic = 'force-dynamic';
 // Vercel Hobby configurable serverless maxDuration is 60s
@@ -98,15 +102,19 @@ async function handleCron(req: Request) {
           })
           .eq('id', runId);
       }
-      await maybeSendFailureWarning({
-        admin,
-        runId,
-        job: 'daily',
-        status: 'success',
-        alertsSent: daily.sent,
-        alertsFailed,
-        errorMessage: lastSendError,
-      }).catch(() => null);
+      await Promise.all([
+        maybeSendFailureWarning({
+          admin,
+          runId,
+          job: 'daily',
+          status: 'success',
+          alertsSent: daily.sent,
+          alertsFailed,
+          errorMessage: lastSendError,
+        }).catch(() => null),
+        maybeSend403SpikeAlert(admin).catch(() => null),
+        sendDailyHealthSummary(admin, daily.skipped).catch(() => null),
+      ]);
       return NextResponse.json({ ok: true, job: 'daily', ...daily, alertsFailed });
     }
 
@@ -128,15 +136,19 @@ async function handleCron(req: Request) {
           })
           .eq('id', runId);
       }
-      await maybeSendFailureWarning({
-        admin,
-        runId,
-        job: 'all',
-        status: 'success',
-        alertsSent: totalSent,
-        alertsFailed,
-        errorMessage: lastSendError,
-      }).catch(() => null);
+      await Promise.all([
+        maybeSendFailureWarning({
+          admin,
+          runId,
+          job: 'all',
+          status: 'success',
+          alertsSent: totalSent,
+          alertsFailed,
+          errorMessage: lastSendError,
+        }).catch(() => null),
+        maybeSend403SpikeAlert(admin).catch(() => null),
+        sendDailyHealthSummary(admin, daily.skipped).catch(() => null),
+      ]);
       return NextResponse.json({ ok: true, job: 'all', episodes, daily, alertsFailed });
     }
 
@@ -154,15 +166,18 @@ async function handleCron(req: Request) {
         })
         .eq('id', runId);
     }
-    await maybeSendFailureWarning({
-      admin,
-      runId,
-      job: 'episodes',
-      status: 'success',
-      alertsSent: episodes.sent,
-      alertsFailed,
-      errorMessage: lastSendError,
-    }).catch(() => null);
+    await Promise.all([
+      maybeSendFailureWarning({
+        admin,
+        runId,
+        job: 'episodes',
+        status: 'success',
+        alertsSent: episodes.sent,
+        alertsFailed,
+        errorMessage: lastSendError,
+      }).catch(() => null),
+      maybeSend403SpikeAlert(admin).catch(() => null),
+    ]);
     return NextResponse.json({ ok: true, job: 'episodes', ...episodes, alertsFailed });
   } catch (err) {
     const errMsg = (err instanceof Error ? err.message : String(err)).slice(0, 500);

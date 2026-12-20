@@ -1,0 +1,17 @@
+name: Cron Watchdog
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Independent watchdog every 30 minutes to detect missed episode/daily cron runs
+    - cron: '*/30 * * * *'
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Animyx cron health
+        run: |
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_URL }}/api/cron/watchdog"
