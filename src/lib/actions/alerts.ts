@@ -26,9 +26,12 @@ export async function createTelegramLinkAction() {
   const { error } = await admin.from('telegram_links').upsert(
     {
       user_id: user.id,
+      chat_id: null,
+      linked_at: null,
       bot_env: botEnv,
       link_token: token,
       link_token_expires_at: expiresAt,
+      send_enabled: true,
     },
     { onConflict: 'user_id' },
   );
@@ -73,6 +76,7 @@ export async function disconnectTelegramAction() {
       link_token: null,
       link_token_expires_at: null,
       linked_at: null,
+      send_enabled: true,
     })
     .eq('user_id', user.id);
 

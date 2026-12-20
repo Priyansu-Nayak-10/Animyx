@@ -244,6 +244,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setEntries(new Map());
         setFollows(new Map());
         setDubWatches(new Map());
+        setProfileTimezone(null);
+        setProfileUsername(null);
+        setProfileAvatarUrl(null);
+        setDataError(null);
+        setPromptOpen(false);
       }
     });
 

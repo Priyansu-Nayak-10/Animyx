@@ -265,9 +265,11 @@ export function SettingsClient({
   }, [timezone]);
 
   // Telegram & Notification preferences state
-  const [polledLink, setPolledLink] = useState<TelegramLinkState | null>(null);
-  const tgLink = polledLink ?? initialData.telegram ?? null;
+  const [tgLink, setTgLink] = useState<TelegramLinkState | null>(
+    () => initialData.telegram ?? null,
+  );
   const isTelegramConnected = Boolean(tgLink?.chat_id);
+  const isTelegramBlocked = Boolean(tgLink && !tgLink.chat_id && tgLink.send_enabled === false);
   const [deepLink, setDeepLink] = useState<string | null>(null);
   const [tgAction, setTgAction] = useState<'connect' | 'test' | 'disconnect' | null>(null);
   const tgBusy = tgAction !== null;
@@ -290,7 +292,7 @@ export function SettingsClient({
         .eq('user_id', user.id)
         .maybeSingle();
       if (data?.chat_id) {
-        setPolledLink(data as TelegramLinkState);
+        setTgLink(data as TelegramLinkState);
         setDeepLink(null);
         showToast('Telegram connected!', 'success');
       }
@@ -390,8 +392,9 @@ export function SettingsClient({
     if (res.error) {
       showToast(res.error, 'error');
     } else {
-      setPolledLink(null);
+      setTgLink(null);
       setDeepLink(null);
+      router.refresh();
       showToast('Telegram disconnected', 'info');
     }
   };
@@ -720,10 +723,12 @@ export function SettingsClient({
                     'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold',
                     isTelegramConnected
                       ? 'border-[#34d399]/40 bg-[#34d399]/10 text-[#34d399]'
-                      : 'border-[#26233b] bg-[#0b0a10] text-[#a9a5c4]',
+                      : isTelegramBlocked
+                        ? 'border-[#fbbf24]/40 bg-[#fbbf24]/10 text-[#fbbf24]'
+                        : 'border-[#26233b] bg-[#0b0a10] text-[#a9a5c4]',
                   )}
                 >
-                  {isTelegramConnected ? 'Connected' : 'Not connected'}
+                  {isTelegramConnected ? 'Connected' : isTelegramBlocked ? 'Reconnect' : 'Not connected'}
                 </span>
               </div>
 
@@ -761,20 +766,33 @@ export function SettingsClient({
             </div>
 
             {!isTelegramConnected ? (
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={tgBusy}
-                  onClick={() => void handleConnectTelegram()}
-                  className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {tgAction === 'connect' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                  <span>{tgAction === 'connect' ? 'Connecting...' : 'Connect Telegram'}</span>
-                  {tgAction !== 'connect' && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
-                </button>
-                <span className="text-xs text-[#a9a5c4]">
-                  {deepLink ? 'Open Telegram and tap Start to finish.' : 'Connect to turn these on.'}
-                </span>
+              <div className="space-y-2 pt-1">
+                {isTelegramBlocked && (
+                  <p className="text-xs text-[#fbbf24]">
+                    The bot was blocked or the chat was deleted. Reconnect to resume alerts.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={tgBusy}
+                    onClick={() => void handleConnectTelegram()}
+                    className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {tgAction === 'connect' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                    <span>
+                      {tgAction === 'connect'
+                        ? 'Connecting...'
+                        : isTelegramBlocked
+                          ? 'Reconnect Telegram'
+                          : 'Connect Telegram'}
+                    </span>
+                    {tgAction !== 'connect' && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </button>
+                  <span className="text-xs text-[#a9a5c4]">
+                    {deepLink ? 'Open Telegram and tap Start to finish.' : 'Connect to turn these on.'}
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-3 pt-1">

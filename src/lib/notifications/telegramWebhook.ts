@@ -7,6 +7,8 @@ import {
   editTelegramMessage,
   escapeTelegramHtml,
   getTelegramBotConfig,
+  splitTelegramHtmlMessage,
+  TELEGRAM_MESSAGE_LIMIT,
 } from '@/lib/notifications/telegram';
 import { seedAnimeWatchState } from '@/lib/notifications/watchState';
 import { fetchAnimeSnapshot } from '@/lib/actions/snapshot';
@@ -39,15 +41,23 @@ async function replyTelegram(
 ) {
   const { token } = getTelegramBotConfig(botEnv);
   if (!token) return;
-  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text,
-      ...(parseMode ? { parse_mode: parseMode, disable_web_page_preview: true } : {}),
-    }),
-  }).catch(() => null);
+  const chunks =
+    parseMode === 'HTML'
+      ? splitTelegramHtmlMessage(text, TELEGRAM_MESSAGE_LIMIT)
+      : text.length <= TELEGRAM_MESSAGE_LIMIT
+        ? [text]
+        : [text.slice(0, TELEGRAM_MESSAGE_LIMIT)];
+  for (const chunk of chunks) {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: chunk,
+        ...(parseMode ? { parse_mode: parseMode, disable_web_page_preview: true } : {}),
+      }),
+    }).catch(() => null);
+  }
 }
 
 async function handleCallbackQuery(
@@ -320,7 +330,7 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       return NextResponse.json({ ok: true });
     }
 
-    const { error: updateErr } = await admin
+    const { data: updatedLink, error: updateErr } = await admin
       .from('telegram_links')
       .update({
         chat_id: chatId,
@@ -330,13 +340,18 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
         link_token_expires_at: null,
         send_enabled: true,
       })
-      .eq('user_id', linkRow.user_id);
+      .eq('user_id', linkRow.user_id)
+      .eq('link_token', token)
+      .select('user_id')
+      .maybeSingle();
 
-    if (updateErr) {
+    if (updateErr || !updatedLink) {
       const msg =
-        updateErr.code === '23505'
+        updateErr?.code === '23505'
           ? 'This Telegram chat is already linked to another Animyx account on this bot. Disconnect it there first, then try again.'
-          : 'Could not link your Telegram account right now. Please generate a new link in Animyx Profile → Settings.';
+          : !updatedLink && !updateErr
+            ? 'That link token was already used or replaced. Generate a fresh one in Animyx Profile → Settings.'
+            : 'Could not link your Telegram account right now. Please generate a new link in Animyx Profile → Settings.';
       await replyTelegram(botEnv, chatId, msg);
       return NextResponse.json({ ok: true });
     }
