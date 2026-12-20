@@ -12,6 +12,8 @@ export interface MockDbTables {
   cron_job_runs: Row[];
   telegram_403_events: Row[];
   cron_observability_state: Row[];
+  error_log: Row[];
+  telegram_rate_limits: Row[];
 }
 
 export function createMockDb(initial: Partial<MockDbTables> = {}): MockDbTables {
@@ -27,6 +29,8 @@ export function createMockDb(initial: Partial<MockDbTables> = {}): MockDbTables 
     cron_job_runs: initial.cron_job_runs ? [...initial.cron_job_runs] : [],
     telegram_403_events: initial.telegram_403_events ? [...initial.telegram_403_events] : [],
     cron_observability_state: initial.cron_observability_state ? [...initial.cron_observability_state] : [],
+    error_log: initial.error_log ? [...initial.error_log] : [],
+    telegram_rate_limits: initial.telegram_rate_limits ? [...initial.telegram_rate_limits] : [],
   };
 }
 
@@ -216,6 +220,11 @@ export function createMockAdminClient(db: MockDbTables) {
         filters.push((r) => (r[col] as number | string) >= (val as number | string));
         return builder;
       },
+      ilike(col: string, pattern: string) {
+        const needle = pattern.replace(/%/g, '').toLowerCase();
+        filters.push((r) => String(r[col] ?? '').toLowerCase().includes(needle));
+        return builder;
+      },
       or(expr: string) {
         if (expr.includes('airing_status.ilike')) {
           filters.push((r) => {
@@ -258,6 +267,46 @@ export function createMockAdminClient(db: MockDbTables) {
   return {
     from(table: keyof MockDbTables) {
       return makeBuilder(table);
+    },
+    async rpc(fn: string, args: Record<string, unknown>) {
+      if (fn === 'check_telegram_rate_limit') {
+        const botEnv = String(args.p_bot_env ?? 'prod');
+        const chatId = String(args.p_chat_id ?? '');
+        const windowSec = Number(args.p_window_sec ?? 60);
+        const maxReq = Number(args.p_max_requests ?? 20);
+        const now = Date.now();
+        let row = db.telegram_rate_limits.find(
+          (r) => r.bot_env === botEnv && r.chat_id === chatId,
+        );
+        if (!row) {
+          row = {
+            bot_env: botEnv,
+            chat_id: chatId,
+            window_start: new Date(now).toISOString(),
+            request_count: 1,
+            warned_at: null,
+          };
+          db.telegram_rate_limits.push(row);
+          return { data: [{ allowed: true, should_warn: false }], error: null };
+        }
+        const winStart = Date.parse(String(row.window_start));
+        if (now - winStart >= windowSec * 1000) {
+          row.window_start = new Date(now).toISOString();
+          row.request_count = 1;
+          row.warned_at = null;
+          return { data: [{ allowed: true, should_warn: false }], error: null };
+        }
+        row.request_count = Number(row.request_count ?? 0) + 1;
+        if ((row.request_count as number) <= maxReq) {
+          return { data: [{ allowed: true, should_warn: false }], error: null };
+        }
+        if (!row.warned_at) {
+          row.warned_at = new Date(now).toISOString();
+          return { data: [{ allowed: false, should_warn: true }], error: null };
+        }
+        return { data: [{ allowed: false, should_warn: false }], error: null };
+      }
+      return { data: null, error: null };
     },
     auth: {
       admin: {
