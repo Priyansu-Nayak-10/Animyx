@@ -62,27 +62,191 @@ export function getAppBaseUrl(): string {
   return 'http://localhost:3000';
 }
 
+export const TELEGRAM_CAPTION_LIMIT = 1024;
+export const TELEGRAM_MESSAGE_LIMIT = 4096;
+const GLOBAL_PACE_MS = 50;
+const PER_CHAT_PACE_MS = 1000;
+const MAX_429_RETRIES = 2;
+const MAX_429_WAIT_MS = 10_000;
+
+let lastGlobalSendAt = 0;
+const lastChatSendAt = new Map<string, number>();
+let paceGate: Promise<void> = Promise.resolve();
+
+export function resetTelegramPaceForTests(): void {
+  lastGlobalSendAt = 0;
+  lastChatSendAt.clear();
+  paceGate = Promise.resolve();
+}
+
+async function paceTelegramSend(chatId: string): Promise<void> {
+  let release!: () => void;
+  const prev = paceGate;
+  paceGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  try {
+    await prev;
+    const now = Date.now();
+    const globalWait = Math.max(0, GLOBAL_PACE_MS - (now - lastGlobalSendAt));
+    const chatWait = Math.max(0, PER_CHAT_PACE_MS - (now - (lastChatSendAt.get(chatId) ?? 0)));
+    const waitMs = Math.max(globalWait, chatWait);
+    if (waitMs > 0) {
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+    const sentAt = Date.now();
+    lastGlobalSendAt = sentAt;
+    lastChatSendAt.set(chatId, sentAt);
+  } finally {
+    release();
+  }
+}
+
+function closeOpenHtmlTags(html: string): string {
+  const stack: string[] = [];
+  const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9]*)(?:\s[^>]*)?>/g;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(html)) !== null) {
+    const full = match[0];
+    const tag = match[1].toLowerCase();
+    if (full.startsWith('</')) {
+      const idx = stack.lastIndexOf(tag);
+      if (idx !== -1) stack.splice(idx, 1);
+    } else if (!full.endsWith('/>')) {
+      stack.push(tag);
+    }
+  }
+  let out = html;
+  for (let i = stack.length - 1; i >= 0; i -= 1) {
+    out += `</${stack[i]}>`;
+  }
+  return out;
+}
+
+function safeCutHtmlPrefix(html: string, limit: number): string {
+  if (html.length <= limit) return html;
+  let cut = html.slice(0, limit);
+  // Avoid cutting inside an HTML tag
+  const lastOpenBracket = cut.lastIndexOf('<');
+  const lastCloseBracket = cut.lastIndexOf('>');
+  if (lastOpenBracket > lastCloseBracket) {
+    cut = cut.slice(0, lastOpenBracket);
+  }
+  // Avoid cutting inside an HTML entity (&amp;, &lt;, etc.)
+  const lastAmp = cut.lastIndexOf('&');
+  const lastSemi = cut.lastIndexOf(';');
+  if (lastAmp > lastSemi && cut.length - lastAmp <= 10) {
+    cut = cut.slice(0, lastAmp);
+  }
+  // Cut at word boundary when reasonable
+  const lastSpace = cut.lastIndexOf(' ');
+  const lastNewline = cut.lastIndexOf('\n');
+  const boundary = Math.max(lastSpace, lastNewline);
+  if (boundary > Math.floor(limit * 0.6)) {
+    cut = cut.slice(0, boundary);
+  }
+  return cut.trimEnd();
+}
+
+export function truncateTelegramHtml(html: string, maxLen: number = TELEGRAM_CAPTION_LIMIT): string {
+  if (html.length <= maxLen) return html;
+  const suffix = '…';
+  // Reserve room for ellipsis and potential closing tags
+  let target = Math.max(16, maxLen - suffix.length - 20);
+  while (target > 16) {
+    const prefix = safeCutHtmlPrefix(html, target);
+    const closed = closeOpenHtmlTags(prefix) + suffix;
+    if (closed.length <= maxLen) {
+      return closed;
+    }
+    target -= 16;
+  }
+  return html.slice(0, maxLen);
+}
+
+export function splitTelegramHtmlMessage(
+  html: string,
+  maxLen: number = TELEGRAM_MESSAGE_LIMIT,
+): string[] {
+  if (html.length <= maxLen) return [html];
+
+  const lines = html.split('\n');
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const line of lines) {
+    const candidate = current ? `${current}\n${line}` : line;
+    if (candidate.length <= maxLen) {
+      current = candidate;
+      continue;
+    }
+
+    if (current) {
+      chunks.push(current);
+      current = '';
+    }
+
+    if (line.length <= maxLen) {
+      current = line;
+    } else {
+      chunks.push(truncateTelegramHtml(line, maxLen));
+    }
+  }
+
+  if (current) {
+    chunks.push(current);
+  }
+  return chunks.length > 0 ? chunks : [truncateTelegramHtml(html, maxLen)];
+}
+
+function isInlineKeyboardRejection(status: number | undefined, description: string): boolean {
+  if (status !== 400) return false;
+  return /inline keyboard|reply_markup|button_url_invalid|wrong http url|url.*invalid/i.test(
+    description,
+  );
+}
+
 async function callTelegramApi(
   token: string,
   method: string,
   payload: Record<string, unknown>,
   userIdFor403?: string,
+  opts?: { pace?: boolean; botEnv?: BotEnv },
 ): Promise<{ ok: boolean; status?: number; description?: string; retryAfter?: number }> {
-  const postOnce = () =>
-    fetch(`https://api.telegram.org/bot${token}/${method}`, {
+  const chatId = payload.chat_id ? String(payload.chat_id) : '';
+  const shouldPace = opts?.pace !== false && Boolean(chatId) && (method === 'sendMessage' || method === 'sendPhoto');
+
+  const postOnce = async () => {
+    if (shouldPace) {
+      await paceTelegramSend(chatId);
+    }
+    return fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+  };
 
   let res = await postOnce();
+  let totalWaitedMs = 0;
 
-  if (res.status === 429) {
+  for (let retry = 0; retry < MAX_429_RETRIES && res.status === 429; retry += 1) {
     const body = (await res.json().catch(() => null)) as {
       parameters?: { retry_after?: number };
     } | null;
-    const retrySec = Math.min(Number(body?.parameters?.retry_after ?? 2), 10);
-    await new Promise((r) => setTimeout(r, retrySec * 1000));
+    const requestedMs = Math.max(1, Number(body?.parameters?.retry_after ?? 2)) * 1000;
+    const remainingBudget = MAX_429_WAIT_MS - totalWaitedMs;
+    if (requestedMs > remainingBudget) {
+      console.warn(`[telegram] 429 retry_after=${requestedMs}ms exceeds remaining budget=${remainingBudget}ms`);
+      return {
+        ok: false,
+        status: 429,
+        description: `Rate limited (retry_after ${Math.ceil(requestedMs / 1000)}s exceeds budget)`,
+      };
+    }
+    totalWaitedMs += requestedMs;
+    await new Promise((r) => setTimeout(r, requestedMs));
     res = await postOnce();
   }
 
@@ -101,6 +265,14 @@ async function callTelegramApi(
       .from('telegram_links')
       .update({ chat_id: null, linked_at: null, send_enabled: false })
       .eq('user_id', userIdFor403);
+    try {
+      await admin.from('telegram_403_events').insert({
+        user_id: userIdFor403,
+        bot_env: opts?.botEnv ?? 'prod',
+      });
+    } catch {
+      // Non-fatal if migration 0013 isn't applied yet
+    }
   }
 
   return { ok: false, status: res.status, description: errText };
@@ -112,25 +284,45 @@ export async function sendTelegramAlert(params: {
   htmlMessage: string;
   inlineKeyboard?: InlineKeyboardButton[][];
   botEnv?: BotEnv;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; fallbackUsed?: string }> {
   const botEnv = params.botEnv ?? 'prod';
   const { token } = getTelegramBotConfig(botEnv);
   if (!token) return { ok: false, error: `Missing Telegram bot token (${botEnv})` };
 
-  const payload: Record<string, unknown> = {
-    chat_id: params.chatId,
-    text: params.htmlMessage,
-    parse_mode: 'HTML',
-    disable_web_page_preview: false,
-  };
-  if (params.inlineKeyboard?.length) {
-    payload.reply_markup = { inline_keyboard: params.inlineKeyboard };
+  const chunks = splitTelegramHtmlMessage(params.htmlMessage, TELEGRAM_MESSAGE_LIMIT);
+  let fallbackUsed: string | undefined;
+
+  for (let i = 0; i < chunks.length; i += 1) {
+    const isLast = i === chunks.length - 1;
+    const payload: Record<string, unknown> = {
+      chat_id: params.chatId,
+      text: chunks[i],
+      parse_mode: 'HTML',
+      disable_web_page_preview: false,
+    };
+    if (isLast && params.inlineKeyboard?.length) {
+      payload.reply_markup = { inline_keyboard: params.inlineKeyboard };
+    }
+
+    let result = await callTelegramApi(token, 'sendMessage', payload, params.userId, { botEnv });
+    if (!result.ok && payload.reply_markup && isInlineKeyboardRejection(result.status, result.description ?? '')) {
+      console.warn('[telegram] Fallback: stripped inline_keyboard from sendMessage:', result.description);
+      const withoutButtons = { ...payload };
+      delete withoutButtons.reply_markup;
+      fallbackUsed = 'buttonless_text';
+      result = await callTelegramApi(token, 'sendMessage', withoutButtons, params.userId, { botEnv });
+    }
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: `Telegram ${result.status ?? 0}: ${result.description ?? ''}`,
+        fallbackUsed,
+      };
+    }
   }
 
-  const result = await callTelegramApi(token, 'sendMessage', payload, params.userId);
-  return result.ok
-    ? { ok: true }
-    : { ok: false, error: `Telegram ${result.status ?? 0}: ${result.description ?? ''}` };
+  return { ok: true, ...(fallbackUsed ? { fallbackUsed } : {}) };
 }
 
 export async function sendTelegramPhoto(params: {
@@ -140,7 +332,7 @@ export async function sendTelegramPhoto(params: {
   caption: string;
   inlineKeyboard?: InlineKeyboardButton[][];
   botEnv?: BotEnv;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; fallbackUsed?: string }> {
   const botEnv = params.botEnv ?? 'prod';
   const { token } = getTelegramBotConfig(botEnv);
   if (!token) return { ok: false, error: `Missing Telegram bot token (${botEnv})` };
@@ -155,17 +347,29 @@ export async function sendTelegramPhoto(params: {
     });
   }
 
+  const safeCaption = truncateTelegramHtml(params.caption, TELEGRAM_CAPTION_LIMIT);
   const payload: Record<string, unknown> = {
     chat_id: params.chatId,
     photo: params.photoUrl,
-    caption: params.caption,
+    caption: safeCaption,
     parse_mode: 'HTML',
   };
   if (params.inlineKeyboard?.length) {
     payload.reply_markup = { inline_keyboard: params.inlineKeyboard };
   }
 
-  const result = await callTelegramApi(token, 'sendPhoto', payload, params.userId);
+  let result = await callTelegramApi(token, 'sendPhoto', payload, params.userId, { botEnv });
+
+  if (!result.ok && payload.reply_markup && isInlineKeyboardRejection(result.status, result.description ?? '')) {
+    console.warn('[telegram] Fallback: stripped inline_keyboard from sendPhoto:', result.description);
+    const withoutButtons = { ...payload };
+    delete withoutButtons.reply_markup;
+    result = await callTelegramApi(token, 'sendPhoto', withoutButtons, params.userId, { botEnv });
+    if (result.ok) {
+      return { ok: true, fallbackUsed: 'buttonless_photo' };
+    }
+  }
+
   const shouldFallbackToText =
     !result.ok &&
     result.status !== 401 &&
@@ -174,14 +378,18 @@ export async function sendTelegramPhoto(params: {
     (result.status === undefined || (result.status >= 400 && result.status < 500));
 
   if (shouldFallbackToText) {
-    // Fallback to plain sendMessage if Telegram rejects the remote image URL
-    return sendTelegramAlert({
+    console.warn('[telegram] Fallback: sendPhoto -> sendMessage:', result.status, result.description);
+    const textRes = await sendTelegramAlert({
       userId: params.userId,
       chatId: params.chatId,
       htmlMessage: params.caption,
       inlineKeyboard: params.inlineKeyboard,
       botEnv,
     });
+    return {
+      ...textRes,
+      fallbackUsed: textRes.fallbackUsed ? `plain_text+${textRes.fallbackUsed}` : 'plain_text',
+    };
   }
 
   return result.ok

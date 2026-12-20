@@ -668,7 +668,14 @@ export async function runEpisodesJob(
     let refreshed: Anime[] = [];
     try {
       refreshed = await fetchAnimeByIds(dueIds);
-    } catch {
+      if (refreshed.length === 0 && dueIds.length > 0) {
+        console.warn('[cron] runEpisodesJob AniList returned empty response for batch:', dueIds.length);
+      }
+    } catch (err) {
+      console.warn(
+        '[cron] runEpisodesJob AniList fetch failed:',
+        err instanceof Error ? err.message : String(err),
+      );
       refreshed = [];
     }
     const refreshedMap = new Map(refreshed.map((a) => [a.id, a]));
@@ -1025,6 +1032,7 @@ export async function runDailyJob(
 
   let sent = 0;
   let checked = 0;
+  let skipped = 0;
   let sequelsChecked = 0;
   let dubsChecked = 0;
 
@@ -1142,7 +1150,27 @@ export async function runDailyJob(
       if (nowMs() >= deadlineMs) break;
 
       const batchIds = allIds.slice(i, i + batchSize);
-      const animeList = await fetchAnimeByIds(batchIds);
+      let animeList: Anime[] = [];
+      try {
+        animeList = await fetchAnimeByIds(batchIds);
+      } catch (err) {
+        skipped += batchIds.length;
+        console.warn(
+          '[cron] runDailyJob batch fetch failed (skipping batch, keeping state unchanged):',
+          err instanceof Error ? err.message : String(err),
+        );
+        continue;
+      }
+      if (animeList.length === 0) {
+        skipped += batchIds.length;
+        console.warn(
+          '[cron] runDailyJob batch returned empty AniList response (skipping batch, keeping state unchanged)',
+        );
+        continue;
+      }
+      if (animeList.length < batchIds.length) {
+        skipped += batchIds.length - animeList.length;
+      }
       const nowIso = new Date(nowMs()).toISOString();
       const nowSec = Math.floor(nowMs() / 1000);
       checked += animeList.length;
@@ -1759,6 +1787,7 @@ export async function runDailyJob(
 
   return {
     checked,
+    skipped,
     totalTracked: allIds.length,
     sequelsChecked,
     dubsChecked,

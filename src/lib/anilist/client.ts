@@ -27,7 +27,7 @@ const ANILIST_REVALIDATE = {
   WATCH_CHECK: 300, // 5m
 } as const;
 
-export const WATCH_CHECK_REVALIDATE_SECONDS = ANILIST_REVALIDATE.WATCH_CHECK;
+export const WATCH_CHECK_REVALIDATE_SECONDS = 0;
 
 export class AniListError extends Error {
   readonly status?: number;
@@ -234,10 +234,27 @@ export async function anilistQuery<T>(
   query: string,
   variables: Record<string, unknown>,
   revalidateSeconds: number,
-  opts?: { timeoutMs?: number; retries?: number },
+  opts?: { timeoutMs?: number; retries?: number; bypassCache?: boolean },
 ): Promise<T> {
   const startedAt = Date.now();
+  const bypass = opts?.bypassCache || revalidateSeconds <= 0;
   const cacheKey = `${operationName}:${JSON.stringify(variables)}`;
+
+  if (bypass) {
+    const res = await executeAniListPost<T>(
+      operationName,
+      query,
+      variables,
+      opts?.retries ?? 2,
+      opts?.timeoutMs ?? REQUEST_TIMEOUT_MS,
+    );
+    if (process.env.DEBUG_LOGS === 'true') {
+      console.log(
+        `[anilist] ${operationName} ${Date.now() - startedAt}ms retries=${res.retriesUsed} BYPASS`,
+      );
+    }
+    return res.data;
+  }
 
   const existingInflight = inflightQueries.get(cacheKey);
   if (existingInflight) {
