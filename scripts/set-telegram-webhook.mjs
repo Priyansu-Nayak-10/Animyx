@@ -32,6 +32,36 @@ if (!token || !secret || !appUrl) {
 
 const webhookUrl = `${appUrl}/api/telegram/webhook/${targetEnv}`;
 
+const USER_COMMANDS = [
+  { command: 'start', description: 'Link your Animyx account' },
+  { command: 'status', description: 'Account link & notification settings' },
+  { command: 'watching', description: 'Your Watching list' },
+  { command: 'completed', description: 'Your Completed list' },
+  { command: 'dubwatch', description: 'Your Dub Watch list' },
+  { command: 'next', description: 'Upcoming episodes for your Watching list' },
+  { command: 'calendar', description: '7-day airing calendar for your Watching list' },
+  { command: 'search', description: 'Search anime & add to Plan to Watch' },
+  { command: 'updates', description: 'Latest anime updates' },
+  { command: 'alerts', description: 'Toggle episode, final, sequel & dub alerts' },
+  { command: 'quiet', description: 'Configure quiet hours & timezone' },
+  { command: 'digest', description: 'Configure daily or weekly digest' },
+  { command: 'stop', description: 'Pause Telegram alerts' },
+  { command: 'help', description: 'Show available commands' },
+];
+
+const DEV_COMMANDS = [
+  { command: 'status', description: 'System & cron health status' },
+  { command: 'jobs', description: 'Recent cron & watchdog job runs' },
+  { command: 'logs', description: 'Latest 10 error_log entries' },
+  { command: 'stats', description: 'Users, linked chats & alert counts' },
+  { command: 'animecheck', description: 'Inspect cached anime & dub state' },
+  { command: 'testepisode', description: 'Send [TEST] episode alert' },
+  { command: 'testfinal', description: 'Send [TEST] final-episode alert' },
+  { command: 'testsequel', description: 'Send [TEST] sequel alert' },
+  { command: 'testdub', description: 'Send [TEST] dub alert' },
+  { command: 'help', description: 'Show dev bot commands' },
+];
+
 async function main() {
   const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
     method: 'POST',
@@ -47,6 +77,19 @@ async function main() {
     process.exit(1);
   }
   console.log(`Telegram ${targetEnv} webhook registered:`, webhookUrl);
+
+  const commands = targetEnv === 'dev' ? DEV_COMMANDS : USER_COMMANDS;
+  const cmdRes = await fetch(`https://api.telegram.org/bot${token}/setMyCommands`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commands }),
+  });
+  const cmdData = await cmdRes.json();
+  if (!cmdRes.ok || !cmdData.ok) {
+    console.error(`Failed to set ${targetEnv} commands:`, cmdData);
+    process.exit(1);
+  }
+  console.log(`Telegram ${targetEnv} commands registered (${commands.length} commands).`);
 }
 
 main().catch((err) => {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeEqual } from '@/lib/security';
 import { runWatchdogCheck } from '@/lib/notifications/failureWarning';
+import { logNotificationError } from '@/lib/notifications/errorLog';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -33,7 +34,9 @@ async function handleWatchdog(req: Request) {
     const result = await runWatchdogCheck(admin);
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
-    console.error('[watchdog] failed:', err instanceof Error ? err.message : String(err));
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[watchdog] failed:', msg);
+    void logNotificationError({ source: 'api/cron/watchdog', job: 'watchdog', message: msg });
     return NextResponse.json({ ok: false, error: 'Watchdog check failed' }, { status: 500 });
   }
 }

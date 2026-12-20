@@ -13,6 +13,7 @@ import {
   maybeSendFailureWarning,
   sendDailyHealthSummary,
 } from '@/lib/notifications/failureWarning';
+import { logNotificationError, pruneOldErrorLogs } from '@/lib/notifications/errorLog';
 
 export const dynamic = 'force-dynamic';
 // Vercel Hobby configurable serverless maxDuration is 60s
@@ -114,6 +115,7 @@ async function handleCron(req: Request) {
         }).catch(() => null),
         maybeSend403SpikeAlert(admin).catch(() => null),
         sendDailyHealthSummary(admin, daily.skipped).catch(() => null),
+        pruneOldErrorLogs(admin).catch(() => 0),
       ]);
       return NextResponse.json({ ok: true, job: 'daily', ...daily, alertsFailed });
     }
@@ -148,6 +150,7 @@ async function handleCron(req: Request) {
         }).catch(() => null),
         maybeSend403SpikeAlert(admin).catch(() => null),
         sendDailyHealthSummary(admin, daily.skipped).catch(() => null),
+        pruneOldErrorLogs(admin).catch(() => 0),
       ]);
       return NextResponse.json({ ok: true, job: 'all', episodes, daily, alertsFailed });
     }
@@ -181,6 +184,13 @@ async function handleCron(req: Request) {
     return NextResponse.json({ ok: true, job: 'episodes', ...episodes, alertsFailed });
   } catch (err) {
     const errMsg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+    void logNotificationError({
+      admin,
+      source: 'api/cron/check',
+      job,
+      message: errMsg,
+      context: { alertsFailed },
+    });
     if (runId !== null) {
       await admin
         .from('cron_job_runs')

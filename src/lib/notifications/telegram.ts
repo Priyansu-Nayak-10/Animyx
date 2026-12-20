@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { BotEnv } from '@/lib/auth/roles';
+import { logNotificationError } from '@/lib/notifications/errorLog';
 
 export interface TelegramBotConfig {
   token: string | undefined;
@@ -273,6 +274,13 @@ async function callTelegramApi(
     } catch {
       // Non-fatal if migration 0013 isn't applied yet
     }
+  } else if (userIdFor403) {
+    void logNotificationError({
+      source: 'telegram',
+      job: method,
+      message: `Telegram ${res.status}: ${errText}`,
+      context: { botEnv: opts?.botEnv ?? 'prod', status: res.status },
+    });
   }
 
   return { ok: false, status: res.status, description: errText };
@@ -415,6 +423,7 @@ export async function editTelegramMessage(params: {
   messageId: number;
   isPhoto: boolean;
   htmlText: string;
+  inlineKeyboard?: InlineKeyboardButton[][];
   botEnv?: BotEnv;
 }): Promise<void> {
   const { token } = getTelegramBotConfig(params.botEnv ?? 'prod');
@@ -425,7 +434,7 @@ export async function editTelegramMessage(params: {
     chat_id: params.chatId,
     message_id: params.messageId,
     parse_mode: 'HTML',
-    reply_markup: { inline_keyboard: [] },
+    reply_markup: { inline_keyboard: params.inlineKeyboard ?? [] },
     ...(params.isPhoto ? { caption: params.htmlText } : { text: params.htmlText }),
   };
 
