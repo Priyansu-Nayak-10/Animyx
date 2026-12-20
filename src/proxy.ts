@@ -23,9 +23,9 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-const AUTH_REFRESH_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password'];
+  const AUTH_REFRESH_ROUTES = ['/', '/login', '/signup', '/forgot-password', '/reset-password'];
 
-  // Only refresh session on protected routes or auth pages when cookie exists
+  // Only refresh session on protected routes, home, or auth pages when cookie exists
   if (!isProtected && !AUTH_REFRESH_ROUTES.includes(pathname)) {
     return response;
   }
@@ -56,9 +56,24 @@ const AUTH_REFRESH_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-pa
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error && (error.code === 'refresh_token_not_found' || error.status === 400)) {
+      // Clear stale Supabase auth cookies so Server Components and browser stop retrying
+      request.cookies
+        .getAll()
+        .filter((c) => c.name.startsWith('sb-'))
+        .forEach((c) => {
+          request.cookies.delete(c.name);
+          response.cookies.delete(c.name);
+        });
+    } else {
+      user = data.user;
+    }
+  } catch {
+    user = null;
+  }
 
   if (isProtected && !user) {
     const loginUrl = request.nextUrl.clone();

@@ -226,11 +226,22 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setAuthLoading(false);
         return;
       }
-      const { data } = await supabase.auth.getUser();
-      if (!active) return;
-      setUser(data.user ?? null);
-      if (data.user) await loadUserData(data.user.id);
-      if (active) setAuthLoading(false);
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (!active) return;
+        if (error && (error.code === 'refresh_token_not_found' || error.message?.includes('Refresh Token'))) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
+          if (!active) return;
+          setUser(null);
+        } else {
+          setUser(data.user ?? null);
+          if (data.user) await loadUserData(data.user.id);
+        }
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
     }
     void init();
 
