@@ -66,7 +66,7 @@ export function createMockAdminClient(db: MockDbTables) {
     let payload: Row | Row[] | null = null;
     let conflictCols: string[] = [];
     let ignoreDuplicates = false;
-    let orderCols: Array<{ col: string; asc: boolean; nullsFirst?: boolean }> = [];
+    const orderCols: Array<{ col: string; asc: boolean; nullsFirst?: boolean }> = [];
     let limitNum: number | null = null;
     let headOnly = false;
     let wantCount = false;
