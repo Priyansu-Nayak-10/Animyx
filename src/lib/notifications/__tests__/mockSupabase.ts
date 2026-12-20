@@ -1,0 +1,274 @@
+export type Row = Record<string, unknown>;
+
+export interface MockDbTables {
+  profiles: Row[];
+  library_entries: Row[];
+  release_follows: Row[];
+  user_sequel_watches: Row[];
+  dub_watches: Row[];
+  anime_watch_state: Row[];
+  telegram_links: Row[];
+  alerts: Row[];
+  cron_job_runs: Row[];
+  telegram_403_events: Row[];
+  cron_observability_state: Row[];
+}
+
+export function createMockDb(initial: Partial<MockDbTables> = {}): MockDbTables {
+  return {
+    profiles: initial.profiles ? [...initial.profiles] : [],
+    library_entries: initial.library_entries ? [...initial.library_entries] : [],
+    release_follows: initial.release_follows ? [...initial.release_follows] : [],
+    user_sequel_watches: initial.user_sequel_watches ? [...initial.user_sequel_watches] : [],
+    dub_watches: initial.dub_watches ? [...initial.dub_watches] : [],
+    anime_watch_state: initial.anime_watch_state ? [...initial.anime_watch_state] : [],
+    telegram_links: initial.telegram_links ? [...initial.telegram_links] : [],
+    alerts: initial.alerts ? [...initial.alerts] : [],
+    cron_job_runs: initial.cron_job_runs ? [...initial.cron_job_runs] : [],
+    telegram_403_events: initial.telegram_403_events ? [...initial.telegram_403_events] : [],
+    cron_observability_state: initial.cron_observability_state ? [...initial.cron_observability_state] : [],
+  };
+}
+
+export function createMockAdminClient(db: MockDbTables) {
+  let nextId = 1000;
+
+  function checkUnique(table: keyof MockDbTables, row: Row, ignoreIdx = -1): { code: string; message: string } | null {
+    const rows = db[table];
+    if (table === 'alerts') {
+      const dup = rows.findIndex(
+        (r, idx) =>
+          idx !== ignoreIdx &&
+          r.user_id === row.user_id &&
+          r.type === row.type &&
+          r.anilist_id === row.anilist_id &&
+          (r.dedupe_key ?? '') === (row.dedupe_key ?? ''),
+      );
+      if (dup !== -1) return { code: '23505', message: 'duplicate key idx_alerts_dedupe_unique' };
+    }
+    if (table === 'telegram_links' && row.chat_id != null) {
+      const env = row.bot_env ?? 'prod';
+      const dup = rows.findIndex(
+        (r, idx) => idx !== ignoreIdx && (r.bot_env ?? 'prod') === env && r.chat_id === row.chat_id,
+      );
+      if (dup !== -1) return { code: '23505', message: 'duplicate key idx_telegram_links_bot_chat_unique' };
+    }
+    return null;
+  }
+
+  function makeBuilder(table: keyof MockDbTables) {
+    const filters: Array<(r: Row) => boolean> = [];
+    let op: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select';
+    let payload: Row | Row[] | null = null;
+    let conflictCols: string[] = [];
+    let ignoreDuplicates = false;
+    let orderCol: string | null = null;
+    let orderAsc = true;
+    let limitNum: number | null = null;
+    let headOnly = false;
+    let wantCount = false;
+
+    const execute = async (): Promise<{
+      data: Row[] | Row | null;
+      error: { code?: string; message: string } | null;
+      count?: number;
+    }> => {
+      const rows = db[table];
+      const matches = (r: Row) => filters.every((f) => f(r));
+
+      if (op === 'select') {
+        let res = rows.filter(matches).map((r) => ({ ...r }));
+        if (orderCol) {
+          res.sort((a, b) => {
+            const av = a[orderCol!] as string | number;
+            const bv = b[orderCol!] as string | number;
+            if (av === bv) return 0;
+            return (av < bv ? -1 : 1) * (orderAsc ? 1 : -1);
+          });
+        }
+        const count = res.length;
+        if (limitNum !== null) res = res.slice(0, limitNum);
+        return { data: headOnly ? null : res, error: null, ...(wantCount ? { count } : {}) };
+      }
+
+      if (op === 'insert') {
+        const list = Array.isArray(payload) ? payload : [payload!];
+        const inserted: Row[] = [];
+        for (const item of list) {
+          const row: Row = { id: item.id ?? ++nextId, created_at: new Date().toISOString(), ...item };
+          const err = checkUnique(table, row);
+          if (err) return { data: null, error: err };
+          rows.push(row);
+          inserted.push({ ...row });
+        }
+        return { data: inserted, error: null };
+      }
+
+      if (op === 'upsert') {
+        const list = Array.isArray(payload) ? payload : [payload!];
+        const out: Row[] = [];
+        for (const item of list) {
+          const idx = rows.findIndex((r) => conflictCols.every((c) => r[c] === item[c]));
+          if (idx !== -1) {
+            if (ignoreDuplicates) continue;
+            const updated = { ...rows[idx], ...item };
+            const err = checkUnique(table, updated, idx);
+            if (err) return { data: null, error: err };
+            rows[idx] = updated;
+            out.push({ ...updated });
+          } else {
+            const row: Row = { id: item.id ?? ++nextId, created_at: new Date().toISOString(), ...item };
+            const err = checkUnique(table, row);
+            if (err) return { data: null, error: err };
+            rows.push(row);
+            out.push({ ...row });
+          }
+        }
+        return { data: out, error: null };
+      }
+
+      if (op === 'update') {
+        const updated: Row[] = [];
+        for (let i = 0; i < rows.length; i += 1) {
+          if (!matches(rows[i])) continue;
+          const candidate = { ...rows[i], ...(payload as Row) };
+          const err = checkUnique(table, candidate, i);
+          if (err) return { data: null, error: err };
+          rows[i] = candidate;
+          updated.push({ ...candidate });
+        }
+        return { data: updated, error: null };
+      }
+
+      if (op === 'delete') {
+        const deleted: Row[] = [];
+        for (let i = rows.length - 1; i >= 0; i -= 1) {
+          if (matches(rows[i])) {
+            deleted.push({ ...rows[i] });
+            rows.splice(i, 1);
+          }
+        }
+        return { data: deleted, error: null };
+      }
+
+      return { data: [], error: null };
+    };
+
+    const builder: Record<string, unknown> = {
+      select(_cols?: string, opts?: { count?: string; head?: boolean }) {
+        if (opts?.head) headOnly = true;
+        if (opts?.count) wantCount = true;
+        return builder;
+      },
+      insert(data: Row | Row[]) {
+        op = 'insert';
+        payload = data;
+        return builder;
+      },
+      update(data: Row) {
+        op = 'update';
+        payload = data;
+        return builder;
+      },
+      upsert(data: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+        op = 'upsert';
+        payload = data;
+        conflictCols = (opts?.onConflict ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+        ignoreDuplicates = Boolean(opts?.ignoreDuplicates);
+        return builder;
+      },
+      delete() {
+        op = 'delete';
+        return builder;
+      },
+      eq(col: string, val: unknown) {
+        filters.push((r) => r[col] === val);
+        return builder;
+      },
+      neq(col: string, val: unknown) {
+        filters.push((r) => r[col] !== val);
+        return builder;
+      },
+      in(col: string, vals: unknown[]) {
+        const set = new Set(vals);
+        filters.push((r) => set.has(r[col]));
+        return builder;
+      },
+      not(col: string, operator: string, val: unknown) {
+        if (operator === 'is' && val === null) {
+          filters.push((r) => r[col] !== null && r[col] !== undefined);
+        }
+        return builder;
+      },
+      is(col: string, val: unknown) {
+        filters.push((r) => (r[col] ?? null) === val);
+        return builder;
+      },
+      lt(col: string, val: unknown) {
+        filters.push((r) => (r[col] as number | string) < (val as number | string));
+        return builder;
+      },
+      lte(col: string, val: unknown) {
+        filters.push((r) => (r[col] as number | string) <= (val as number | string));
+        return builder;
+      },
+      gte(col: string, val: unknown) {
+        filters.push((r) => (r[col] as number | string) >= (val as number | string));
+        return builder;
+      },
+      or(expr: string) {
+        if (expr.includes('airing_status.ilike')) {
+          filters.push((r) => {
+            const s = String(r.airing_status ?? '').toLowerCase();
+            return s.includes('airing') || s.includes('releasing');
+          });
+        }
+        return builder;
+      },
+      order(col: string, opts?: { ascending?: boolean }) {
+        orderCol = col;
+        orderAsc = opts?.ascending !== false;
+        return builder;
+      },
+      limit(n: number) {
+        limitNum = n;
+        return builder;
+      },
+      async single() {
+        const res = await execute();
+        if (res.error) return res;
+        const arr = (res.data as Row[]) ?? [];
+        if (arr.length === 0) return { data: null, error: { code: 'PGRST116', message: 'No rows' } };
+        return { data: arr[0], error: null };
+      },
+      async maybeSingle() {
+        const res = await execute();
+        if (res.error) return res;
+        const arr = (res.data as Row[]) ?? [];
+        return { data: arr[0] ?? null, error: null };
+      },
+      then(onFulfilled: (val: unknown) => unknown, onRejected?: (err: unknown) => unknown) {
+        return execute().then(onFulfilled, onRejected);
+      },
+    };
+
+    return builder;
+  }
+
+  return {
+    from(table: keyof MockDbTables) {
+      return makeBuilder(table);
+    },
+    auth: {
+      admin: {
+        async deleteUser(userId: string) {
+          for (const key of Object.keys(db) as Array<keyof MockDbTables>) {
+            const idCol = key === 'profiles' ? 'id' : 'user_id';
+            db[key] = db[key].filter((r) => r[idCol] !== userId);
+          }
+          return { error: null };
+        },
+      },
+    },
+  };
+}
