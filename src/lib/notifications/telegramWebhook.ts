@@ -9,11 +9,36 @@ import {
   getTelegramBotConfig,
   splitTelegramHtmlMessage,
   TELEGRAM_MESSAGE_LIMIT,
+  type InlineKeyboardButton,
 } from '@/lib/notifications/telegram';
 import { seedAnimeWatchState } from '@/lib/notifications/watchState';
 import { fetchAnimeSnapshot } from '@/lib/actions/snapshot';
 import { buildTodayEpisodesHtml } from '@/lib/notifications/todaySchedule';
-import { buildCronStatusHtml } from '@/lib/notifications/cronStatus';
+import { checkTelegramWebhookRateLimit } from '@/lib/notifications/rateLimit';
+import {
+  buildAlertsPrefsReply,
+  buildCalendarReply,
+  buildDigestPrefsReply,
+  buildDubWatchReply,
+  buildLibraryListReply,
+  buildNextEpisodesReply,
+  buildQuietPrefsReply,
+  buildSearchReply,
+  buildUpdatesReply,
+  buildUserStatusReply,
+  QUIET_HOUR_PRESETS,
+  QUIET_TIMEZONE_PRESETS,
+} from '@/lib/notifications/userCommands';
+import {
+  buildAnimeCheckHtml,
+  buildDevCronStatusHtml,
+  buildDevJobsHtml,
+  buildDevLogsHtml,
+  buildDevStatsHtml,
+  buildDevTestAlertHtml,
+  DEV_ONLY_COMMANDS,
+  resolveAuthorizedDevChat,
+} from '@/lib/notifications/devCommands';
 
 interface TelegramUpdate {
   message?: {
@@ -38,6 +63,7 @@ async function replyTelegram(
   chatId: string,
   text: string,
   parseMode?: 'HTML',
+  inlineKeyboard?: InlineKeyboardButton[][],
 ) {
   const { token } = getTelegramBotConfig(botEnv);
   if (!token) return;
@@ -47,17 +73,33 @@ async function replyTelegram(
       : text.length <= TELEGRAM_MESSAGE_LIMIT
         ? [text]
         : [text.slice(0, TELEGRAM_MESSAGE_LIMIT)];
-  for (const chunk of chunks) {
+  for (let i = 0; i < chunks.length; i += 1) {
+    const isLast = i === chunks.length - 1;
     await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: chunk,
+        text: chunks[i],
         ...(parseMode ? { parse_mode: parseMode, disable_web_page_preview: true } : {}),
+        ...(isLast && inlineKeyboard?.length ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
       }),
     }).catch(() => null);
   }
+}
+
+async function getLinkedUserId(
+  admin: ReturnType<typeof createAdminClient>,
+  botEnv: BotEnv,
+  chatId: string,
+): Promise<string | null> {
+  const { data: link } = await admin
+    .from('telegram_links')
+    .select('user_id')
+    .eq('bot_env', botEnv)
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  return (link?.user_id as string | undefined) ?? null;
 }
 
 async function handleCallbackQuery(
@@ -75,24 +117,24 @@ async function handleCallbackQuery(
     return;
   }
 
-  const match = /^([cpmus]):(\d+)$/.exec(data);
-  if (!match) {
-    await answerCallbackQuery(cq.id, 'Unknown action.', botEnv);
+  const admin = createAdminClient();
+  if (botEnv === 'dev') {
+    const auth = await resolveAuthorizedDevChat(admin, chatId);
+    if (!auth.authorized) return; // Silent ignore
+  }
+
+  const rl = await checkTelegramWebhookRateLimit(admin, botEnv, chatId);
+  if (!rl.allowed) {
+    await answerCallbackQuery(
+      cq.id,
+      rl.shouldWarn ? 'Too many requests. Wait a minute.' : undefined,
+      botEnv,
+    );
     return;
   }
 
-  const action = match[1];
-  const anilistId = Number(match[2]);
-
-  const admin = createAdminClient();
-  const { data: link } = await admin
-    .from('telegram_links')
-    .select('user_id')
-    .eq('bot_env', botEnv)
-    .eq('chat_id', chatId)
-    .maybeSingle();
-
-  if (!link?.user_id) {
+  const userId = await getLinkedUserId(admin, botEnv, chatId);
+  if (!userId) {
     await answerCallbackQuery(
       cq.id,
       'Account not linked. Connect Telegram in Profile → Settings.',
@@ -101,10 +143,168 @@ async function handleCallbackQuery(
     return;
   }
 
-  const userId = link.user_id as string;
+  // Pagination callbacks: pg:<w|c|d|n|u>:<page>
+  const pgMatch = /^pg:([wcdnu]):(\d+)$/.exec(data);
+  if (pgMatch) {
+    const cmd = pgMatch[1];
+    const page = Number(pgMatch[2]);
+    const reply =
+      cmd === 'w'
+        ? await buildLibraryListReply(userId, 'watching', page)
+        : cmd === 'c'
+          ? await buildLibraryListReply(userId, 'completed', page)
+          : cmd === 'd'
+            ? await buildDubWatchReply(userId, page)
+            : cmd === 'n'
+              ? await buildNextEpisodesReply(userId, page)
+              : await buildUpdatesReply(page);
+    await answerCallbackQuery(cq.id, undefined, botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
+  // Calendar day callback: cal:<YYYY-MM-DD>
+  const calMatch = /^cal:(\d{4}-\d{2}-\d{2})$/.exec(data);
+  if (calMatch) {
+    const reply = await buildCalendarReply(userId, calMatch[1]);
+    await answerCallbackQuery(cq.id, undefined, botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
+  // Alert toggle callbacks: t:<ep|fin|seq|dub>
+  const toggleMatch = /^t:(ep|fin|seq|dub)$/.exec(data);
+  if (toggleMatch) {
+    const colMap: Record<string, string> = {
+      ep: 'notify_new_episode',
+      fin: 'notify_final_episode',
+      seq: 'notify_sequel',
+      dub: 'notify_dub',
+    };
+    const col = colMap[toggleMatch[1]];
+    const { data: prof } = await admin
+      .from('profiles')
+      .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub')
+      .eq('id', userId)
+      .maybeSingle();
+    const curVal =
+      col === 'notify_final_episode' && prof?.notify_final_episode == null
+        ? prof?.notify_new_episode !== false
+        : (prof as Record<string, unknown> | null)?.[col] !== false;
+    await admin
+      .from('profiles')
+      .update({ [col]: !curVal, updated_at: new Date().toISOString() })
+      .eq('id', userId);
+    const reply = await buildAlertsPrefsReply(userId);
+    await answerCallbackQuery(cq.id, 'Updated', botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
+  // Quiet hours presets: q:<code >
+  const quietMatch = /^q:(22-7|23-7|0-8|off)$/.exec(data);
+  if (quietMatch) {
+    const preset = QUIET_HOUR_PRESETS.find((p) => p.code === quietMatch[1]);
+    if (preset) {
+      await admin
+        .from('profiles')
+        .update({
+          quiet_start_hour: preset.start,
+          quiet_end_hour: preset.end,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', userId);
+    }
+    const reply = await buildQuietPrefsReply(userId);
+    await answerCallbackQuery(cq.id, preset ? `Quiet hours: ${preset.label}` : 'Updated', botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
+  // Timezone preset callback: tz:<code >
+  const tzMatch = /^tz:([a-z]{3})$/.exec(data);
+  if (tzMatch) {
+    const preset = QUIET_TIMEZONE_PRESETS.find((p) => p.code === tzMatch[1]);
+    if (preset) {
+      await admin
+        .from('profiles')
+        .update({ timezone: preset.tz, updated_at: new Date().toISOString() })
+        .eq('id', userId);
+    }
+    const reply = await buildQuietPrefsReply(userId);
+    await answerCallbackQuery(cq.id, preset ? `Timezone: ${preset.tz}` : 'Updated', botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
+  // Digest frequency callback: d:<off|daily|weekly>
+  const digestMatch = /^d:(off|daily|weekly)$/.exec(data);
+  if (digestMatch) {
+    await admin
+      .from('profiles')
+      .update({ digest_frequency: digestMatch[1], updated_at: new Date().toISOString() })
+      .eq('id', userId);
+    const reply = await buildDigestPrefsReply(userId);
+    await answerCallbackQuery(cq.id, `Digest: ${digestMatch[1]}`, botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
+  // Existing alert card & search Plan-to-Watch callbacks: [cpmus]:<anilistId>
+  const match = /^([cpmus]):(\d+)$/.exec(data);
+  if (!match) {
+    await answerCallbackQuery(cq.id, 'Unknown action.', botEnv);
+    return;
+  }
+
+  const action = match[1];
+  const anilistId = Number(match[2]);
   const now = new Date().toISOString();
   let statusLine = '';
   let toastText = 'Updated';
+  const isSearchCard = baseText.startsWith('Search results for');
 
   if (action === 'c') {
     await admin
@@ -117,12 +317,20 @@ async function handleCallbackQuery(
   } else if (action === 'p') {
     const { data: existingLib } = await admin
       .from('library_entries')
-      .select('id')
+      .select('id, status')
       .eq('user_id', userId)
       .eq('anilist_id', anilistId)
       .maybeSingle();
 
     if (existingLib) {
+      if (isSearchCard) {
+        await answerCallbackQuery(
+          cq.id,
+          `Already in your library (${String(existingLib.status)}).`,
+          botEnv,
+        );
+        return;
+      }
       await admin
         .from('library_entries')
         .update({ status: 'plan_to_watch', updated_at: now })
@@ -166,6 +374,10 @@ async function handleCallbackQuery(
     }
     statusLine = '📌 Added to Plan to Watch.';
     toastText = 'Added to Plan to Watch';
+    if (isSearchCard) {
+      await answerCallbackQuery(cq.id, toastText, botEnv);
+      return;
+    }
   } else if (action === 'm') {
     await admin
       .from('library_entries')
@@ -277,6 +489,10 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
   if (text.startsWith('/start')) {
     const token = text.replace(/^\/start\s*/i, '').trim();
     if (!token) {
+      if (botEnv === 'dev') {
+        const auth = await resolveAuthorizedDevChat(admin, chatId);
+        if (!auth.authorized) return NextResponse.json({ ok: true });
+      }
       await replyTelegram(
         botEnv,
         chatId,
@@ -290,6 +506,10 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       .select('user_id, bot_env, link_token_expires_at')
       .eq('link_token', token)
       .maybeSingle();
+
+    if (botEnv === 'dev' && (!linkRow || !isAdminUserId(linkRow.user_id as string))) {
+      return NextResponse.json({ ok: true }); // Silent ignore for non-admin on dev bot
+    }
 
     if (
       !linkRow ||
@@ -365,50 +585,76 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     return NextResponse.json({ ok: true });
   }
 
-  const command = text.split(/\s+/)[0].split('@')[0].toLowerCase();
+  const firstSpace = text.search(/\s/);
+  const rawCmd = firstSpace === -1 ? text : text.slice(0, firstSpace);
+  const cmdArgs = firstSpace === -1 ? '' : text.slice(firstSpace + 1).trim();
+  const command = rawCmd.split('@')[0].toLowerCase();
 
-  if (command === '/today') {
-    const { data: link } = await admin
-      .from('telegram_links')
-      .select('user_id')
-      .eq('bot_env', botEnv)
-      .eq('chat_id', chatId)
-      .maybeSingle();
-
-    if (!link?.user_id) {
-      await replyTelegram(
-        botEnv,
-        chatId,
-        'Your Telegram chat is not linked yet. Connect Telegram in Animyx Profile → Settings first.',
-      );
+  // Dev bot: strictly admin-only; ignore everyone else silently
+  if (botEnv === 'dev') {
+    const auth = await resolveAuthorizedDevChat(admin, chatId);
+    if (!auth.authorized) {
       return NextResponse.json({ ok: true });
     }
 
-    const html = await buildTodayEpisodesHtml(link.user_id as string);
-    await replyTelegram(botEnv, chatId, html, 'HTML');
+    const rl = await checkTelegramWebhookRateLimit(admin, 'dev', chatId);
+    if (!rl.allowed) {
+      if (rl.shouldWarn) {
+        await replyTelegram('dev', chatId, "You're sending commands too fast. Please wait a minute.");
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (command === '/status') {
+      const html = await buildDevCronStatusHtml(auth.adminUserId);
+      await replyTelegram('dev', chatId, html, 'HTML');
+    } else if (command === '/jobs') {
+      const html = await buildDevJobsHtml(admin);
+      await replyTelegram('dev', chatId, html, 'HTML');
+    } else if (command === '/logs') {
+      const html = await buildDevLogsHtml(admin);
+      await replyTelegram('dev', chatId, html, 'HTML');
+    } else if (command === '/stats') {
+      const html = await buildDevStatsHtml(admin);
+      await replyTelegram('dev', chatId, html, 'HTML');
+    } else if (command === '/animecheck') {
+      const html = await buildAnimeCheckHtml(admin, cmdArgs);
+      await replyTelegram('dev', chatId, html, 'HTML');
+    } else if (command === '/testepisode') {
+      await replyTelegram('dev', chatId, buildDevTestAlertHtml('episode'), 'HTML');
+    } else if (command === '/testfinal') {
+      await replyTelegram('dev', chatId, buildDevTestAlertHtml('final'), 'HTML');
+    } else if (command === '/testsequel') {
+      await replyTelegram('dev', chatId, buildDevTestAlertHtml('sequel'), 'HTML');
+    } else if (command === '/testdub') {
+      await replyTelegram('dev', chatId, buildDevTestAlertHtml('dub'), 'HTML');
+    } else if (command === '/today' && auth.adminUserId) {
+      const html = await buildTodayEpisodesHtml(auth.adminUserId);
+      await replyTelegram('dev', chatId, html, 'HTML');
+    } else if (command === '/help') {
+      await replyTelegram(
+        'dev',
+        chatId,
+        'Animyx Dev Bot:\n/status — Cron health\n/jobs — Cron & watchdog runs\n/logs — Last 10 error_log entries\n/stats — User & alert stats\n/animecheck <id|title> — Cache & dub check\n/testepisode /testfinal /testsequel /testdub — Sample [TEST] alerts',
+      );
+    }
     return NextResponse.json({ ok: true });
   }
 
-  if (command === '/status') {
-    if (botEnv !== 'dev') {
-      await replyTelegram(botEnv, chatId, 'Unknown command. Send /help to see available commands.');
-      return NextResponse.json({ ok: true });
+  // User bot (prod): silently ignore dev-only commands
+  if (DEV_ONLY_COMMANDS.has(command)) {
+    return NextResponse.json({ ok: true });
+  }
+
+  const rl = await checkTelegramWebhookRateLimit(admin, 'prod', chatId);
+  if (!rl.allowed) {
+    if (rl.shouldWarn) {
+      await replyTelegram(
+        'prod',
+        chatId,
+        "You're sending commands too fast. Please wait a minute and try again.",
+      );
     }
-
-    const { data: link } = await admin
-      .from('telegram_links')
-      .select('user_id')
-      .eq('bot_env', 'dev')
-      .eq('chat_id', chatId)
-      .maybeSingle();
-
-    if (!link?.user_id || !isAdminUserId(link.user_id as string)) {
-      await replyTelegram(botEnv, chatId, 'Unauthorized. Only admin accounts can check cron status.');
-      return NextResponse.json({ ok: true });
-    }
-
-    const html = await buildCronStatusHtml(link.user_id as string);
-    await replyTelegram(botEnv, chatId, html, 'HTML');
     return NextResponse.json({ ok: true });
   }
 
@@ -416,10 +662,10 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     await admin
       .from('telegram_links')
       .update({ send_enabled: false })
-      .eq('bot_env', botEnv)
+      .eq('bot_env', 'prod')
       .eq('chat_id', chatId);
     await replyTelegram(
-      botEnv,
+      'prod',
       chatId,
       'Telegram notifications paused. You can re-enable them in Animyx Profile → Settings.',
     );
@@ -427,13 +673,76 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
   }
 
   if (command === '/help') {
-    const devLine = botEnv === 'dev' ? '\n/status — Show last cron run status (admin)' : '';
     await replyTelegram(
-      botEnv,
+      'prod',
       chatId,
-      `Animyx Bot commands:\n/start <token> — Link your Animyx account\n/today — Show today’s episodes from your Watching list${devLine}\n/stop — Pause Telegram alerts\n/help — Show this message`,
+      [
+        'Animyx Bot commands:',
+        '/start <token> — Link your Animyx account',
+        '/status — Link & notification settings',
+        '/watching — Your Watching list',
+        '/completed — Your Completed list',
+        '/dubwatch — Your Dub Watch list',
+        '/next — Upcoming episodes (Watching)',
+        '/calendar — 7-day airing calendar',
+        '/updates — Latest anime updates',
+        '/search <title> — Search anime & add to Plan to Watch',
+        '/alerts — Toggle episode, final, sequel & dub alerts',
+        '/quiet — Quiet hours & timezone',
+        '/digest — Daily / weekly release digest',
+        '/today — Today’s episodes (Watching)',
+        '/stop — Pause Telegram alerts',
+      ].join('\n'),
     );
     return NextResponse.json({ ok: true });
+  }
+
+  const userId = await getLinkedUserId(admin, 'prod', chatId);
+  if (!userId) {
+    await replyTelegram(
+      'prod',
+      chatId,
+      'Your Telegram chat is not linked yet. Connect your account in Animyx Profile → Settings and tap Start with /start <token>.',
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (command === '/status') {
+    const res = await buildUserStatusReply(userId);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/watching') {
+    const res = await buildLibraryListReply(userId, 'watching', 1);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/completed') {
+    const res = await buildLibraryListReply(userId, 'completed', 1);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/dubwatch') {
+    const res = await buildDubWatchReply(userId, 1);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/next') {
+    const res = await buildNextEpisodesReply(userId, 1);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/calendar') {
+    const res = await buildCalendarReply(userId);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/updates') {
+    const res = await buildUpdatesReply(1);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/search') {
+    const res = await buildSearchReply(cmdArgs);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/alerts') {
+    const res = await buildAlertsPrefsReply(userId);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/quiet') {
+    const res = await buildQuietPrefsReply(userId);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/digest') {
+    const res = await buildDigestPrefsReply(userId);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+  } else if (command === '/today') {
+    const html = await buildTodayEpisodesHtml(userId);
+    await replyTelegram('prod', chatId, html, 'HTML');
   }
 
   return NextResponse.json({ ok: true });

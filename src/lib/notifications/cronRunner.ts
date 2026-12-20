@@ -17,6 +17,8 @@ import {
   type InlineKeyboardButton,
 } from '@/lib/notifications/telegram';
 import { computeInitialLastNotifiedEpisode } from '@/lib/notifications/watchState';
+import { isInQuietHours, quietEndUtc } from '@/lib/notifications/quietHours';
+import { logNotificationError } from '@/lib/notifications/errorLog';
 
 export const BATCH_SIZE = 40;
 export const DEFAULT_TIME_BUDGET_MS = 45_000;
@@ -102,8 +104,12 @@ export interface TelegramRecipient {
   chatId: string;
   botEnv: BotEnv;
   notifyNewEpisode: boolean;
+  notifyFinalEpisode: boolean;
   notifySequel: boolean;
   notifyDub: boolean;
+  timezone: string | null;
+  quietStartHour: number | null;
+  quietEndHour: number | null;
 }
 
 export type SendPhotoFn = typeof sendTelegramPhoto;
@@ -136,10 +142,10 @@ export interface SendCardResult {
     | 'in_flight'
     | 'no_recipient'
     | 'opted_out'
+    | 'quiet_deferred'
     | 'send_failed';
 }
 
-const EPISODE_ALERT_TYPES = new Set<AlertType>(['new_episode', 'finished_airing']);
 const SEQUEL_ALERT_TYPES = new Set<AlertType>([
   'new_release',
   'next_season',
@@ -169,20 +175,39 @@ export async function getActiveTelegramMap(
   const userIds = (data ?? []).map((r) => r.user_id as string).filter(Boolean);
   const prefsByUser = new Map<
     string,
-    { notifyNewEpisode: boolean; notifySequel: boolean; notifyDub: boolean }
+    {
+      notifyNewEpisode: boolean;
+      notifyFinalEpisode: boolean;
+      notifySequel: boolean;
+      notifyDub: boolean;
+      timezone: string | null;
+      quietStartHour: number | null;
+      quietEndHour: number | null;
+    }
   >();
 
   if (userIds.length > 0) {
     const { data: profiles } = await admin
       .from('profiles')
-      .select('id, notify_new_episode, notify_sequel, notify_dub')
+      .select(
+        'id, notify_new_episode, notify_final_episode, notify_sequel, notify_dub, timezone, quiet_start_hour, quiet_end_hour',
+      )
       .in('id', userIds);
 
     for (const p of profiles ?? []) {
+      const notifyNewEpisode = p.notify_new_episode !== false;
+      const notifyFinalEpisode =
+        p.notify_final_episode === undefined || p.notify_final_episode === null
+          ? notifyNewEpisode
+          : p.notify_final_episode !== false;
       prefsByUser.set(p.id as string, {
-        notifyNewEpisode: p.notify_new_episode !== false,
+        notifyNewEpisode,
+        notifyFinalEpisode,
         notifySequel: p.notify_sequel !== false,
         notifyDub: p.notify_dub !== false,
+        timezone: (p.timezone as string | null) ?? null,
+        quietStartHour: (p.quiet_start_hour as number | null) ?? null,
+        quietEndHour: (p.quiet_end_hour as number | null) ?? null,
       });
     }
   }
@@ -197,8 +222,12 @@ export async function getActiveTelegramMap(
         chatId: row.chat_id as string,
         botEnv,
         notifyNewEpisode: prefs?.notifyNewEpisode ?? true,
+        notifyFinalEpisode: prefs?.notifyFinalEpisode ?? prefs?.notifyNewEpisode ?? true,
         notifySequel: prefs?.notifySequel ?? true,
         notifyDub: prefs?.notifyDub ?? true,
+        timezone: prefs?.timezone ?? null,
+        quietStartHour: prefs?.quietStartHour ?? null,
+        quietEndHour: prefs?.quietEndHour ?? null,
       });
     }
   }
@@ -207,7 +236,8 @@ export async function getActiveTelegramMap(
 
 function isRecipientEligible(recipient: TelegramRecipient | undefined, type: AlertType): boolean {
   if (!recipient) return false;
-  if (EPISODE_ALERT_TYPES.has(type) && !recipient.notifyNewEpisode) return false;
+  if (type === 'new_episode' && !recipient.notifyNewEpisode) return false;
+  if (type === 'finished_airing' && !recipient.notifyFinalEpisode) return false;
   if (SEQUEL_ALERT_TYPES.has(type) && !recipient.notifySequel) return false;
   if (DUB_ALERT_TYPES.has(type) && !recipient.notifyDub) return false;
   return true;
@@ -247,6 +277,44 @@ export async function sendDedupedTelegramCard(params: {
     htmlCaption: params.htmlCaption,
     ...(params.inlineKeyboard ? { inlineKeyboard: params.inlineKeyboard } : {}),
   };
+
+  if (
+    isInQuietHours(
+      now,
+      recipient.timezone,
+      recipient.quietStartHour,
+      recipient.quietEndHour,
+    )
+  ) {
+    const deliverAfterIso = quietEndUtc(
+      now,
+      recipient.timezone,
+      recipient.quietStartHour!,
+      recipient.quietEndHour!,
+    );
+    await params.admin
+      .from('alerts')
+      .insert({
+        user_id: params.userId,
+        type: params.type,
+        anilist_id: params.anilistId,
+        mal_id: params.malId ?? null,
+        title: params.title,
+        image_url: params.imageUrl ?? null,
+        message: params.plainMessage,
+        dedupe_key: params.dedupeKey,
+        bot_env: recipient.botEnv,
+        status: 'pending',
+        attempts: 0,
+        claimed_at: null,
+        deliver_after: deliverAfterIso,
+        expires_at: params.expiresAt ?? null,
+        payload,
+      })
+      .select('id')
+      .maybeSingle();
+    return { sent: false, terminal: true, reason: 'quiet_deferred' };
+  }
 
   let alertId: number | null = null;
 
@@ -388,11 +456,11 @@ export async function retryPendingAlerts(params: {
   const { admin, tgMap, sendPhoto, fetchAnimeByIds, nowMs, staleClaimMs, deadlineMs } = params;
   const { data: rows } = await admin
     .from('alerts')
-    .select('id, user_id, type, anilist_id, title, image_url, message, status, attempts, claimed_at, expires_at, payload')
+    .select('id, user_id, type, anilist_id, title, image_url, message, status, attempts, claimed_at, deliver_after, expires_at, payload')
     .in('status', ['failed', 'pending'])
     .lt('attempts', MAX_ALERT_ATTEMPTS)
     .order('created_at', { ascending: true })
-    .limit(30);
+    .limit(50);
 
   const nextSeasonIds = Array.from(
     new Set(
@@ -421,9 +489,14 @@ export async function retryPendingAlerts(params: {
     const now = nowMs();
     const status = row.status as string;
     const attempts = (row.attempts as number) ?? 0;
+    const deliverAfter = (row.deliver_after as string | null) ?? null;
     const expiresAt = row.expires_at as string | null;
 
-    if (status === 'pending') {
+    if (deliverAfter && now < Date.parse(deliverAfter)) {
+      continue;
+    }
+
+    if (status === 'pending' && attempts > 0) {
       const claimedMs = row.claimed_at ? Date.parse(row.claimed_at as string) : 0;
       if (now - claimedMs < staleClaimMs) {
         continue;
@@ -672,10 +745,14 @@ export async function runEpisodesJob(
         console.warn('[cron] runEpisodesJob AniList returned empty response for batch:', dueIds.length);
       }
     } catch (err) {
-      console.warn(
-        '[cron] runEpisodesJob AniList fetch failed:',
-        err instanceof Error ? err.message : String(err),
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[cron] runEpisodesJob AniList fetch failed:', msg);
+      void logNotificationError({
+        admin,
+        source: 'cronRunner',
+        job: 'episodes',
+        message: `AniList fetch failed: ${msg}`,
+      });
       refreshed = [];
     }
     const refreshedMap = new Map(refreshed.map((a) => [a.id, a]));
@@ -1155,10 +1232,18 @@ export async function runDailyJob(
         animeList = await fetchAnimeByIds(batchIds);
       } catch (err) {
         skipped += batchIds.length;
+        const msg = err instanceof Error ? err.message : String(err);
         console.warn(
           '[cron] runDailyJob batch fetch failed (skipping batch, keeping state unchanged):',
-          err instanceof Error ? err.message : String(err),
+          msg,
         );
+        void logNotificationError({
+          admin,
+          source: 'cronRunner',
+          job: 'daily',
+          message: `Batch AniList fetch failed: ${msg}`,
+          context: { batchSize: batchIds.length },
+        });
         continue;
       }
       if (animeList.length === 0) {

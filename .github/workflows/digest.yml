@@ -1,0 +1,17 @@
+name: Hourly Release Digest
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Run every hour so users receive daily/weekly digests at 09:00 in their local timezone
+    - cron: '0 * * * *'
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Animyx hourly digest check
+        run: |
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_URL }}/api/cron/digest"

@@ -42,8 +42,10 @@ function resolveTimezone(raw?: string | null): string {
 export async function buildCronStatusHtml(adminUserId: string): Promise<string> {
   const admin = createAdminClient();
 
-  const [{ data: profile }, { data: lastRuns }, { data: lastSuccessRuns }] = await Promise.all([
-    admin.from('profiles').select('timezone').eq('id', adminUserId).maybeSingle(),
+  const [profileRes, { data: lastRuns }, { data: lastSuccessRuns }] = await Promise.all([
+    adminUserId
+      ? admin.from('profiles').select('timezone').eq('id', adminUserId).maybeSingle()
+      : Promise.resolve({ data: null }),
     admin
       .from('cron_job_runs')
       .select('id, job, status, started_at, finished_at, alerts_sent, alerts_failed, error_message')
@@ -57,7 +59,7 @@ export async function buildCronStatusHtml(adminUserId: string): Promise<string> 
       .limit(1),
   ]);
 
-  const timeZone = resolveTimezone(profile?.timezone as string | null);
+  const timeZone = resolveTimezone(profileRes.data?.timezone as string | null);
   const lastRun = (lastRuns?.[0] as CronRunRow | undefined) ?? null;
   const lastSuccess = (lastSuccessRuns?.[0] as CronRunRow | undefined) ?? null;
 
