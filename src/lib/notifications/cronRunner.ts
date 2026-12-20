@@ -234,7 +234,7 @@ export async function getActiveTelegramMap(
   return map;
 }
 
-function isRecipientEligible(recipient: TelegramRecipient | undefined, type: AlertType): boolean {
+export function isRecipientEligible(recipient: TelegramRecipient | undefined, type: AlertType): boolean {
   if (!recipient) return false;
   if (type === 'new_episode' && !recipient.notifyNewEpisode) return false;
   if (type === 'finished_airing' && !recipient.notifyFinalEpisode) return false;
@@ -454,11 +454,14 @@ export async function retryPendingAlerts(params: {
   deadlineMs: number;
 }): Promise<{ retried: number; sent: number }> {
   const { admin, tgMap, sendPhoto, fetchAnimeByIds, nowMs, staleClaimMs, deadlineMs } = params;
+  const nowStartIso = new Date(nowMs()).toISOString();
   const { data: rows } = await admin
     .from('alerts')
-    .select('id, user_id, type, anilist_id, title, image_url, message, status, attempts, claimed_at, deliver_after, expires_at, payload')
+    .select('id, user_id, type, anilist_id, dedupe_key, title, image_url, message, status, attempts, claimed_at, deliver_after, expires_at, payload')
     .in('status', ['failed', 'pending'])
     .lt('attempts', MAX_ALERT_ATTEMPTS)
+    .or(`deliver_after.is.null,deliver_after.lte.${nowStartIso}`)
+    .order('deliver_after', { ascending: true, nullsFirst: true })
     .order('created_at', { ascending: true })
     .limit(50);
 
@@ -527,7 +530,12 @@ export async function retryPendingAlerts(params: {
     }
 
     const recipient = tgMap.get(userId);
-    if (!isRecipientEligible(recipient, type)) {
+    const isDeferredDigest =
+      row.anilist_id === 0 &&
+      typeof row.dedupe_key === 'string' &&
+      row.dedupe_key.startsWith('digest-');
+
+    if (isDeferredDigest ? !recipient : !isRecipientEligible(recipient, type)) {
       await admin
         .from('alerts')
         .update({ status: 'expired', last_error: 'Recipient ineligible or disconnected' })

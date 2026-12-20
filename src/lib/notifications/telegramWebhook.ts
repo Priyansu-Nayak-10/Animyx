@@ -199,6 +199,23 @@ async function handleCallbackQuery(
     return;
   }
 
+  // Public /updates pagination works without linking: pg:u:<page>
+  const updatesPgMatch = /^pg:u:(\d+)$/.exec(data);
+  if (updatesPgMatch) {
+    const page = Number(updatesPgMatch[1]);
+    const reply = await buildUpdatesReply(page);
+    await answerCallbackQuery(cq.id, undefined, botEnv);
+    await editTelegramMessage({
+      chatId,
+      messageId,
+      isPhoto: false,
+      htmlText: reply.html,
+      inlineKeyboard: reply.inlineKeyboard,
+      botEnv,
+    });
+    return;
+  }
+
   const userId = await getLinkedUserId(admin, botEnv, chatId);
   if (!userId) {
     await answerCallbackQuery(
@@ -222,8 +239,8 @@ async function handleCallbackQuery(
     return;
   }
 
-  // Pagination callbacks: pg:<w|c|d|n|u>:<page>
-  const pgMatch = /^pg:([wcdnu]):(\d+)$/.exec(data);
+  // Pagination callbacks: pg:<w|c|d|n>:<page>
+  const pgMatch = /^pg:([wcdn]):(\d+)$/.exec(data);
   if (pgMatch) {
     const cmd = pgMatch[1];
     const page = Number(pgMatch[2]);
@@ -234,9 +251,7 @@ async function handleCallbackQuery(
           ? await buildLibraryListReply(userId, 'completed', page)
           : cmd === 'd'
             ? await buildDubWatchReply(userId, page)
-            : cmd === 'n'
-              ? await buildNextEpisodesReply(userId, page)
-              : await buildUpdatesReply(page);
+            : await buildNextEpisodesReply(userId, page);
     await answerCallbackQuery(cq.id, undefined, botEnv);
     await editTelegramMessage({
       chatId,

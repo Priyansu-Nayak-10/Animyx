@@ -230,11 +230,15 @@ export function buildDevTestAlertHtml(
   ].join('\n');
 }
 
+export function escapeIlikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export async function buildAnimeCheckHtml(
   admin: ReturnType<typeof createAdminClient>,
   arg: string,
 ): Promise<string> {
-  const clean = arg.trim();
+  const clean = arg.trim().slice(0, 100);
   if (!clean) {
     return 'Usage: <code>/animecheck &lt;anilist_id or title&gt;</code>';
   }
@@ -247,10 +251,11 @@ export async function buildAnimeCheckHtml(
   let source = 'cache';
 
   if (anilistId === null) {
+    const escapedClean = escapeIlikePattern(clean);
     const { data: libMatch } = await admin
       .from('library_entries')
       .select('anilist_id, mal_id, title, airing_status, episodes_total')
-      .ilike('title', `%${clean}%`)
+      .ilike('title', `%${escapedClean}%`)
       .limit(1)
       .maybeSingle();
 

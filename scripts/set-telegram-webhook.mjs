@@ -70,6 +70,7 @@ async function main() {
     body: JSON.stringify({
       url: webhookUrl,
       secret_token: secret,
+      allowed_updates: ['message', 'callback_query'],
     }),
   });
   const data = await res.json();

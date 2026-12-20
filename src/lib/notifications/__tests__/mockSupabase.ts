@@ -66,8 +66,7 @@ export function createMockAdminClient(db: MockDbTables) {
     let payload: Row | Row[] | null = null;
     let conflictCols: string[] = [];
     let ignoreDuplicates = false;
-    let orderCol: string | null = null;
-    let orderAsc = true;
+    let orderCols: Array<{ col: string; asc: boolean; nullsFirst?: boolean }> = [];
     let limitNum: number | null = null;
     let headOnly = false;
     let wantCount = false;
@@ -82,12 +81,20 @@ export function createMockAdminClient(db: MockDbTables) {
 
       if (op === 'select') {
         let res = rows.filter(matches).map((r) => ({ ...r }));
-        if (orderCol) {
+        if (orderCols.length > 0) {
           res.sort((a, b) => {
-            const av = a[orderCol!] as string | number;
-            const bv = b[orderCol!] as string | number;
-            if (av === bv) return 0;
-            return (av < bv ? -1 : 1) * (orderAsc ? 1 : -1);
+            for (const o of orderCols) {
+              const av = a[o.col];
+              const bv = b[o.col];
+              const aNull = av === null || av === undefined;
+              const bNull = bv === null || bv === undefined;
+              if (aNull && bNull) continue;
+              if (aNull) return o.nullsFirst ? -1 : 1;
+              if (bNull) return o.nullsFirst ? 1 : -1;
+              if (av === bv) continue;
+              return ((av as string | number) < (bv as string | number) ? -1 : 1) * (o.asc ? 1 : -1);
+            }
+            return 0;
           });
         }
         const count = res.length;
@@ -221,8 +228,24 @@ export function createMockAdminClient(db: MockDbTables) {
         return builder;
       },
       ilike(col: string, pattern: string) {
-        const needle = pattern.replace(/%/g, '').toLowerCase();
-        filters.push((r) => String(r[col] ?? '').toLowerCase().includes(needle));
+        // Convert SQL LIKE pattern (% and _ with \ escape) to anchored regex
+        let regexStr = '^';
+        for (let i = 0; i < pattern.length; i += 1) {
+          const ch = pattern[i];
+          if (ch === '\\' && i + 1 < pattern.length) {
+            regexStr += pattern[i + 1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            i += 1;
+          } else if (ch === '%') {
+            regexStr += '.*';
+          } else if (ch === '_') {
+            regexStr += '.';
+          } else {
+            regexStr += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          }
+        }
+        regexStr += '$';
+        const re = new RegExp(regexStr, 'i');
+        filters.push((r) => re.test(String(r[col] ?? '')));
         return builder;
       },
       or(expr: string) {
@@ -231,12 +254,17 @@ export function createMockAdminClient(db: MockDbTables) {
             const s = String(r.airing_status ?? '').toLowerCase();
             return s.includes('airing') || s.includes('releasing');
           });
+        } else if (expr.includes('deliver_after.is.null,deliver_after.lte.')) {
+          const ltePart = expr.split('deliver_after.lte.')[1] ?? '';
+          filters.push((r) => {
+            const da = r.deliver_after as string | null | undefined;
+            return da == null || da <= ltePart;
+          });
         }
         return builder;
       },
-      order(col: string, opts?: { ascending?: boolean }) {
-        orderCol = col;
-        orderAsc = opts?.ascending !== false;
+      order(col: string, opts?: { ascending?: boolean; nullsFirst?: boolean }) {
+        orderCols.push({ col, asc: opts?.ascending !== false, nullsFirst: opts?.nullsFirst });
         return builder;
       },
       limit(n: number) {

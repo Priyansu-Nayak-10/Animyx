@@ -90,6 +90,27 @@ export async function runDigestJob(
     return { checked: eligible.length, sent: 0, deferred: 0, skipped: eligible.length, failed: 0 };
   }
 
+  const watchingByUser = new Map<string, Set<number>>();
+  const eligibleIds = eligible.map((p) => p.id as string);
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < eligibleIds.length; i += CHUNK_SIZE) {
+    const chunk = eligibleIds.slice(i, i + CHUNK_SIZE);
+    const { data: chunkEntries } = await admin
+      .from('library_entries')
+      .select('user_id, anilist_id')
+      .in('user_id', chunk)
+      .eq('status', 'watching');
+    for (const row of chunkEntries ?? []) {
+      const uid = row.user_id as string;
+      let set = watchingByUser.get(uid);
+      if (!set) {
+        set = new Set<number>();
+        watchingByUser.set(uid, set);
+      }
+      set.add(row.anilist_id as number);
+    }
+  }
+
   const appUrl = getAppBaseUrl();
   let sent = 0;
   let deferred = 0;
@@ -100,113 +121,117 @@ export async function runDigestJob(
     if (nowMs() >= deadlineMs) break;
 
     const userId = p.id as string;
-    const recipient = tgMap.get(userId)!;
-    const tz = resolveValidTimezone(p.timezone as string | null);
-    const now = nowMs();
-    const { startUnix, endUnix, dateLabel } = getDayBoundsUnix(new Date(now), tz);
+    try {
+      const recipient = tgMap.get(userId)!;
+      const tz = resolveValidTimezone(p.timezone as string | null);
+      const now = nowMs();
+      const { startUnix, endUnix, dateLabel } = getDayBoundsUnix(new Date(now), tz);
 
-    const { data: entries } = await admin
-      .from('library_entries')
-      .select('anilist_id, title')
-      .eq('user_id', userId)
-      .eq('status', 'watching');
+      const watchingIds = watchingByUser.get(userId) ?? new Set<number>();
+      const todays = schedule
+        .filter(
+          (s) =>
+            watchingIds.has(s.media.id) &&
+            s.airingAt >= startUnix &&
+            s.airingAt < endUnix,
+        )
+        .sort((a, b) => a.airingAt - b.airingAt);
 
-    const watchingIds = new Set((entries ?? []).map((e) => e.anilist_id as number));
-    const todays = schedule
-      .filter(
-        (s) =>
-          watchingIds.has(s.media.id) &&
-          s.airingAt >= startUnix &&
-          s.airingAt < endUnix,
-      )
-      .sort((a, b) => a.airingAt - b.airingAt);
+      if (todays.length === 0) {
+        skipped += 1;
+        continue;
+      }
 
-    if (todays.length === 0) {
-      skipped += 1;
-      continue;
-    }
+      const timeFmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      });
+      const lines = todays.map((item) => {
+        const localTime = timeFmt.format(new Date(item.airingAt * 1000));
+        const url = `${appUrl}/anime/${item.media.id}`;
+        return `• <a href="${escapeTelegramHtml(url)}">${escapeTelegramHtml(item.media.title)}</a> — Ep ${item.episode} (${escapeTelegramHtml(localTime)})`;
+      });
 
-    const timeFmt = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-    const lines = todays.map((item) => {
-      const localTime = timeFmt.format(new Date(item.airingAt * 1000));
-      const url = `${appUrl}/anime/${item.media.id}`;
-      return `• <a href="${escapeTelegramHtml(url)}">${escapeTelegramHtml(item.media.title)}</a> — Ep ${item.episode} (${escapeTelegramHtml(localTime)})`;
-    });
+      const freqLabel = p.digest_frequency === 'weekly' ? 'Weekly' : 'Daily';
+      const htmlMessage = [
+        `<b>🗞️ Animyx ${freqLabel} Digest (${escapeTelegramHtml(dateLabel)} · ${escapeTelegramHtml(tz)})</b>`,
+        '',
+        ...lines,
+      ].join('\n');
 
-    const freqLabel = p.digest_frequency === 'weekly' ? 'Weekly' : 'Daily';
-    const htmlMessage = [
-      `<b>🗞️ Animyx ${freqLabel} Digest (${escapeTelegramHtml(dateLabel)} · ${escapeTelegramHtml(tz)})</b>`,
-      '',
-      ...lines,
-    ].join('\n');
+      const nowIso = new Date(now).toISOString();
 
-    const nowIso = new Date(now).toISOString();
+      if (
+        isInQuietHours(
+          now,
+          tz,
+          p.quiet_start_hour as number | null,
+          p.quiet_end_hour as number | null,
+        )
+      ) {
+        const deliverAfter = quietEndUtc(
+          now,
+          tz,
+          p.quiet_start_hour as number,
+          p.quiet_end_hour as number,
+        );
+        await admin
+          .from('alerts')
+          .insert({
+            user_id: userId,
+            type: 'release_day',
+            anilist_id: 0,
+            title: `${freqLabel} Digest`,
+            message: `${freqLabel} Digest for ${dateLabel}`,
+            dedupe_key: `digest-${dateLabel}`,
+            bot_env: recipient.botEnv,
+            status: 'pending',
+            attempts: 0,
+            claimed_at: null,
+            deliver_after: deliverAfter,
+            payload: { htmlCaption: htmlMessage },
+          })
+          .select('id')
+          .maybeSingle();
+        await admin
+          .from('profiles')
+          .update({ last_digest_sent_at: nowIso })
+          .eq('id', userId);
+        deferred += 1;
+        continue;
+      }
 
-    if (
-      isInQuietHours(
-        now,
-        tz,
-        p.quiet_start_hour as number | null,
-        p.quiet_end_hour as number | null,
-      )
-    ) {
-      const deliverAfter = quietEndUtc(
-        now,
-        tz,
-        p.quiet_start_hour as number,
-        p.quiet_end_hour as number,
-      );
-      await admin
-        .from('alerts')
-        .insert({
-          user_id: userId,
-          type: 'release_day',
-          anilist_id: 0,
-          title: `${freqLabel} Digest`,
-          message: `${freqLabel} Digest for ${dateLabel}`,
-          dedupe_key: `digest-${dateLabel}`,
-          bot_env: recipient.botEnv,
-          status: 'pending',
-          attempts: 0,
-          claimed_at: null,
-          deliver_after: deliverAfter,
-          payload: { htmlCaption: htmlMessage },
-        })
-        .select('id')
-        .maybeSingle();
-      await admin
-        .from('profiles')
-        .update({ last_digest_sent_at: nowIso })
-        .eq('id', userId);
-      deferred += 1;
-      continue;
-    }
+      const res = await sendAlert({
+        userId,
+        chatId: recipient.chatId,
+        botEnv: recipient.botEnv,
+        htmlMessage,
+      }).catch((err) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
 
-    const res = await sendAlert({
-      userId,
-      chatId: recipient.chatId,
-      botEnv: recipient.botEnv,
-      htmlMessage,
-    }).catch((err) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
-
-    if (res.ok) {
-      sent += 1;
-      await admin
-        .from('profiles')
-        .update({ last_digest_sent_at: nowIso })
-        .eq('id', userId);
-    } else {
+      if (res.ok) {
+        sent += 1;
+        await admin
+          .from('profiles')
+          .update({ last_digest_sent_at: nowIso })
+          .eq('id', userId);
+      } else {
+        failed += 1;
+        void logNotificationError({
+          admin,
+          source: 'digest',
+          job: 'digest',
+          message: res.error || 'Digest send failed',
+        });
+      }
+    } catch (err) {
       failed += 1;
       void logNotificationError({
         admin,
         source: 'digest',
         job: 'digest',
-        message: res.error || 'Digest send failed',
+        message: err instanceof Error ? err.message : String(err),
       });
     }
   }
