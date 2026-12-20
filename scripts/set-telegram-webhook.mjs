@@ -33,23 +33,24 @@ if (!token || !secret || !appUrl) {
 const webhookUrl = `${appUrl}/api/telegram/webhook/${targetEnv}`;
 
 const USER_COMMANDS = [
-  { command: 'start', description: 'Link your Animyx account' },
-  { command: 'status', description: 'Account link & notification settings' },
+  { command: 'start', description: 'Welcome or link your Animyx account' },
   { command: 'watching', description: 'Your Watching list' },
   { command: 'completed', description: 'Your Completed list' },
   { command: 'dubwatch', description: 'Your Dub Watch list' },
   { command: 'next', description: 'Upcoming episodes for your Watching list' },
   { command: 'calendar', description: '7-day airing calendar for your Watching list' },
-  { command: 'search', description: 'Search anime & add to Plan to Watch' },
   { command: 'updates', description: 'Latest anime updates' },
+  { command: 'search', description: 'Search anime & add to Plan to Watch' },
   { command: 'alerts', description: 'Toggle episode, final, sequel & dub alerts' },
   { command: 'quiet', description: 'Configure quiet hours & timezone' },
   { command: 'digest', description: 'Configure daily or weekly digest' },
+  { command: 'status', description: 'Account link & notification settings' },
   { command: 'stop', description: 'Pause Telegram alerts' },
   { command: 'help', description: 'Show available commands' },
 ];
 
 const DEV_COMMANDS = [
+  { command: 'start', description: 'Open Developer Console' },
   { command: 'status', description: 'System & cron health status' },
   { command: 'jobs', description: 'Recent cron & watchdog job runs' },
   { command: 'logs', description: 'Latest 10 error_log entries' },

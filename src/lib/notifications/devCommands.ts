@@ -348,3 +348,66 @@ export async function buildAnimeCheckHtml(
 export async function buildDevCronStatusHtml(adminUserId: string | null): Promise<string> {
   return buildCronStatusHtml(adminUserId ?? '');
 }
+
+export async function buildDevLiveStatusLine(
+  admin: ReturnType<typeof createAdminClient>,
+  nowMs: number = Date.now(),
+): Promise<string> {
+  try {
+    const jobTypes = ['episodes', 'daily', 'digest'] as const;
+    const [jobResults, watchdogRes, lastSyncRes] = await Promise.all([
+      Promise.all(
+        jobTypes.map((job) =>
+          admin
+            .from('cron_job_runs')
+            .select('job, status, finished_at, started_at')
+            .eq('job', job)
+            .order('started_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ),
+      ),
+      admin
+        .from('cron_observability_state')
+        .select('key, is_alerting')
+        .in('key', ['watchdog_episodes', 'watchdog_daily']),
+      admin
+        .from('cron_job_runs')
+        .select('finished_at, started_at')
+        .in('job', ['episodes', 'daily', 'all'])
+        .eq('status', 'success')
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    for (const r of jobResults) {
+      if (r.error) return 'status unavailable';
+    }
+    if (watchdogRes.error || lastSyncRes.error) {
+      return 'status unavailable';
+    }
+
+    for (let i = 0; i < jobTypes.length; i += 1) {
+      const row = jobResults[i]?.data;
+      if (row?.status === 'failed') {
+        return `🔴 ${escapeTelegramHtml(jobTypes[i])} (failed)`;
+      }
+    }
+
+    for (const w of watchdogRes.data ?? []) {
+      if (w.is_alerting) {
+        const name = String(w.key).replace('watchdog_', '');
+        return `🔴 ${escapeTelegramHtml(name)} (stale)`;
+      }
+    }
+
+    const lastSyncIso = (lastSyncRes.data?.finished_at ?? lastSyncRes.data?.started_at) as string | undefined;
+    if (!lastSyncIso) {
+      return '🟢 all jobs healthy (no runs yet)';
+    }
+    return `🟢 all jobs healthy (last sync ${escapeTelegramHtml(formatAge(lastSyncIso, nowMs))})`;
+  } catch {
+    return 'status unavailable';
+  }
+}

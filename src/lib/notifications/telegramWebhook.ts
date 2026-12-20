@@ -33,17 +33,34 @@ import {
   buildAnimeCheckHtml,
   buildDevCronStatusHtml,
   buildDevJobsHtml,
+  buildDevLiveStatusLine,
   buildDevLogsHtml,
   buildDevStatsHtml,
   buildDevTestAlertHtml,
   DEV_ONLY_COMMANDS,
   resolveAuthorizedDevChat,
 } from '@/lib/notifications/devCommands';
+import {
+  buildConnectButtonKeyboard,
+  buildDevConsoleHtml,
+  buildUserConnectedHtml,
+  buildUserHelpHtml,
+  buildUserWelcomeBackHtml,
+  DEV_CONSOLE_KEYBOARD,
+  DEV_HELP_HTML,
+  USER_CONNECT_REQUIRED_HTML,
+  USER_LINK_FAILED_HTML,
+  USER_RANDOM_TEXT_HTML,
+  USER_WELCOME_BACK_KEYBOARD,
+  USER_WELCOME_HTML,
+} from '@/lib/notifications/botMessages';
+import { logNotificationError } from '@/lib/notifications/errorLog';
 
 interface TelegramUpdate {
   message?: {
     text?: string;
     chat?: { id?: number | string };
+    from?: { first_name?: string; username?: string };
   };
   callback_query?: {
     id: string;
@@ -75,17 +92,45 @@ async function replyTelegram(
         : [text.slice(0, TELEGRAM_MESSAGE_LIMIT)];
   for (let i = 0; i < chunks.length; i += 1) {
     const isLast = i === chunks.length - 1;
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const bodyObj: Record<string, unknown> = {
+      chat_id: chatId,
+      text: chunks[i],
+      ...(parseMode ? { parse_mode: parseMode, disable_web_page_preview: true } : {}),
+      ...(isLast && inlineKeyboard?.length ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
+    };
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: chunks[i],
-        ...(parseMode ? { parse_mode: parseMode, disable_web_page_preview: true } : {}),
-        ...(isLast && inlineKeyboard?.length ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
-      }),
+      body: JSON.stringify(bodyObj),
     }).catch(() => null);
+
+    if (res && !res.ok && res.status === 400 && bodyObj.reply_markup) {
+      delete bodyObj.reply_markup;
+      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj),
+      }).catch(() => null);
+    }
   }
+}
+
+async function resolveUserDisplayName(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+  from?: { first_name?: string; username?: string },
+): Promise<string> {
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('username')
+    .eq('id', userId)
+    .maybeSingle();
+  return (
+    (profile?.username as string | null)?.trim() ||
+    from?.first_name?.trim() ||
+    from?.username?.trim() ||
+    'there'
+  );
 }
 
 async function getLinkedUserId(
@@ -120,7 +165,28 @@ async function handleCallbackQuery(
   const admin = createAdminClient();
   if (botEnv === 'dev') {
     const auth = await resolveAuthorizedDevChat(admin, chatId);
-    if (!auth.authorized) return; // Silent ignore
+    if (!auth.authorized) {
+      void logNotificationError({
+        admin,
+        source: 'dev_webhook',
+        job: 'auth',
+        message: 'Unauthorized dev bot callback attempt',
+        context: { chatId },
+      });
+      return; // Silent ignore
+    }
+
+    if (data === 'dev:status' || data === 'dev:jobs' || data === 'dev:logs') {
+      await answerCallbackQuery(cq.id, undefined, 'dev');
+      const html =
+        data === 'dev:status'
+          ? await buildDevCronStatusHtml(auth.adminUserId)
+          : data === 'dev:jobs'
+            ? await buildDevJobsHtml(admin)
+            : await buildDevLogsHtml(admin);
+      await replyTelegram('dev', chatId, html, 'HTML');
+      return;
+    }
   }
 
   const rl = await checkTelegramWebhookRateLimit(admin, botEnv, chatId);
@@ -140,6 +206,19 @@ async function handleCallbackQuery(
       'Account not linked. Connect Telegram in Profile → Settings.',
       botEnv,
     );
+    return;
+  }
+
+  // Welcome-back shortcut buttons: cmd:next | cmd:calendar | cmd:alerts
+  if (data === 'cmd:next' || data === 'cmd:calendar' || data === 'cmd:alerts') {
+    await answerCallbackQuery(cq.id, undefined, botEnv);
+    const reply =
+      data === 'cmd:next'
+        ? await buildNextEpisodesReply(userId, 1)
+        : data === 'cmd:calendar'
+          ? await buildCalendarReply(userId)
+          : await buildAlertsPrefsReply(userId);
+    await replyTelegram(botEnv, chatId, reply.html, 'HTML', reply.inlineKeyboard);
     return;
   }
 
@@ -484,6 +563,7 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     return NextResponse.json({ ok: true });
   }
   const chatId = String(chatIdRaw);
+  const from = body.message?.from;
   const admin = createAdminClient();
 
   if (text.startsWith('/start')) {
@@ -491,13 +571,34 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     if (!token) {
       if (botEnv === 'dev') {
         const auth = await resolveAuthorizedDevChat(admin, chatId);
-        if (!auth.authorized) return NextResponse.json({ ok: true });
+        if (!auth.authorized) {
+          void logNotificationError({
+            admin,
+            source: 'dev_webhook',
+            job: 'auth',
+            message: 'Unauthorized dev bot /start attempt',
+            context: { chatId },
+          });
+          return NextResponse.json({ ok: true });
+        }
+        const statusLine = await buildDevLiveStatusLine(admin);
+        await replyTelegram('dev', chatId, buildDevConsoleHtml(statusLine), 'HTML', DEV_CONSOLE_KEYBOARD);
+        return NextResponse.json({ ok: true });
       }
-      await replyTelegram(
-        botEnv,
-        chatId,
-        'Hi! Use "Connect Telegram" in Animyx Profile → Settings to link your account.',
-      );
+
+      const existingUserId = await getLinkedUserId(admin, 'prod', chatId);
+      if (existingUserId) {
+        const name = await resolveUserDisplayName(admin, existingUserId, from);
+        await replyTelegram(
+          'prod',
+          chatId,
+          buildUserWelcomeBackHtml(name),
+          'HTML',
+          USER_WELCOME_BACK_KEYBOARD,
+        );
+      } else {
+        await replyTelegram('prod', chatId, USER_WELCOME_HTML, 'HTML', buildConnectButtonKeyboard());
+      }
       return NextResponse.json({ ok: true });
     }
 
@@ -508,6 +609,13 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       .maybeSingle();
 
     if (botEnv === 'dev' && (!linkRow || !isAdminUserId(linkRow.user_id as string))) {
+      void logNotificationError({
+        admin,
+        source: 'dev_webhook',
+        job: 'auth',
+        message: 'Unauthorized dev bot /start token attempt',
+        context: { chatId },
+      });
       return NextResponse.json({ ok: true }); // Silent ignore for non-admin on dev bot
     }
 
@@ -519,7 +627,9 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       await replyTelegram(
         botEnv,
         chatId,
-        'That link token is invalid or expired. Generate a fresh one in Animyx Profile → Settings.',
+        USER_LINK_FAILED_HTML,
+        'HTML',
+        botEnv === 'prod' ? buildConnectButtonKeyboard() : undefined,
       );
       return NextResponse.json({ ok: true });
     }
@@ -528,7 +638,9 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       await replyTelegram(
         botEnv,
         chatId,
-        'This link belongs to a different Animyx bot. Please tap "Connect Telegram" again in Animyx Profile → Settings.',
+        USER_LINK_FAILED_HTML,
+        'HTML',
+        botEnv === 'prod' ? buildConnectButtonKeyboard() : undefined,
       );
       return NextResponse.json({ ok: true });
     }
@@ -566,22 +678,32 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       .maybeSingle();
 
     if (updateErr || !updatedLink) {
-      const msg =
-        updateErr?.code === '23505'
-          ? 'This Telegram chat is already linked to another Animyx account on this bot. Disconnect it there first, then try again.'
-          : !updatedLink && !updateErr
-            ? 'That link token was already used or replaced. Generate a fresh one in Animyx Profile → Settings.'
-            : 'Could not link your Telegram account right now. Please generate a new link in Animyx Profile → Settings.';
-      await replyTelegram(botEnv, chatId, msg);
+      if (updateErr?.code === '23505') {
+        await replyTelegram(
+          botEnv,
+          chatId,
+          'This Telegram chat is already linked to another Animyx account on this bot. Disconnect it there first, then try again.',
+        );
+      } else {
+        await replyTelegram(
+          botEnv,
+          chatId,
+          USER_LINK_FAILED_HTML,
+          'HTML',
+          botEnv === 'prod' ? buildConnectButtonKeyboard() : undefined,
+        );
+      }
       return NextResponse.json({ ok: true });
     }
 
-    const botLabel = botEnv === 'dev' ? ' (Developer Bot)' : '';
-    await replyTelegram(
-      botEnv,
-      chatId,
-      `✅ Animyx account linked${botLabel}! You will now receive episode & release alerts here. Send /stop anytime to pause.`,
-    );
+    if (botEnv === 'dev') {
+      const statusLine = await buildDevLiveStatusLine(admin);
+      await replyTelegram('dev', chatId, buildDevConsoleHtml(statusLine), 'HTML', DEV_CONSOLE_KEYBOARD);
+      return NextResponse.json({ ok: true });
+    }
+
+    const name = await resolveUserDisplayName(admin, linkRow.user_id as string, from);
+    await replyTelegram('prod', chatId, buildUserConnectedHtml(name), 'HTML');
     return NextResponse.json({ ok: true });
   }
 
@@ -594,6 +716,13 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
   if (botEnv === 'dev') {
     const auth = await resolveAuthorizedDevChat(admin, chatId);
     if (!auth.authorized) {
+      void logNotificationError({
+        admin,
+        source: 'dev_webhook',
+        job: 'auth',
+        message: 'Unauthorized dev bot message attempt',
+        context: { chatId },
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -632,11 +761,7 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
       const html = await buildTodayEpisodesHtml(auth.adminUserId);
       await replyTelegram('dev', chatId, html, 'HTML');
     } else if (command === '/help') {
-      await replyTelegram(
-        'dev',
-        chatId,
-        'Animyx Dev Bot:\n/status — Cron health\n/jobs — Cron & watchdog runs\n/logs — Last 10 error_log entries\n/stats — User & alert stats\n/animecheck <id|title> — Cache & dub check\n/testepisode /testfinal /testsequel /testdub — Sample [TEST] alerts',
-      );
+      await replyTelegram('dev', chatId, DEV_HELP_HTML, 'HTML');
     }
     return NextResponse.json({ ok: true });
   }
@@ -658,6 +783,8 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     return NextResponse.json({ ok: true });
   }
 
+  const userId = await getLinkedUserId(admin, 'prod', chatId);
+
   if (command === '/stop') {
     await admin
       .from('telegram_links')
@@ -676,33 +803,50 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     await replyTelegram(
       'prod',
       chatId,
-      [
-        'Animyx Bot commands:',
-        '/start <token> — Link your Animyx account',
-        '/status — Link & notification settings',
-        '/watching — Your Watching list',
-        '/completed — Your Completed list',
-        '/dubwatch — Your Dub Watch list',
-        '/next — Upcoming episodes (Watching)',
-        '/calendar — 7-day airing calendar',
-        '/updates — Latest anime updates',
-        '/search <title> — Search anime & add to Plan to Watch',
-        '/alerts — Toggle episode, final, sequel & dub alerts',
-        '/quiet — Quiet hours & timezone',
-        '/digest — Daily / weekly release digest',
-        '/today — Today’s episodes (Watching)',
-        '/stop — Pause Telegram alerts',
-      ].join('\n'),
+      buildUserHelpHtml(Boolean(userId)),
+      'HTML',
+      userId ? undefined : buildConnectButtonKeyboard(),
     );
     return NextResponse.json({ ok: true });
   }
 
-  const userId = await getLinkedUserId(admin, 'prod', chatId);
+  if (command === '/updates') {
+    const res = await buildUpdatesReply(1);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (command === '/search') {
+    const res = await buildSearchReply(cmdArgs);
+    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
+    return NextResponse.json({ ok: true });
+  }
+
+  const PERSONAL_COMMANDS = new Set([
+    '/status',
+    '/watching',
+    '/completed',
+    '/dubwatch',
+    '/next',
+    '/calendar',
+    '/alerts',
+    '/quiet',
+    '/digest',
+    '/today',
+  ]);
+
+  if (!PERSONAL_COMMANDS.has(command)) {
+    await replyTelegram('prod', chatId, USER_RANDOM_TEXT_HTML, 'HTML');
+    return NextResponse.json({ ok: true });
+  }
+
   if (!userId) {
     await replyTelegram(
       'prod',
       chatId,
-      'Your Telegram chat is not linked yet. Connect your account in Animyx Profile → Settings and tap Start with /start <token>.',
+      USER_CONNECT_REQUIRED_HTML,
+      'HTML',
+      buildConnectButtonKeyboard(),
     );
     return NextResponse.json({ ok: true });
   }
@@ -724,12 +868,6 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
   } else if (command === '/calendar') {
     const res = await buildCalendarReply(userId);
-    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
-  } else if (command === '/updates') {
-    const res = await buildUpdatesReply(1);
-    await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
-  } else if (command === '/search') {
-    const res = await buildSearchReply(cmdArgs);
     await replyTelegram('prod', chatId, res.html, 'HTML', res.inlineKeyboard);
   } else if (command === '/alerts') {
     const res = await buildAlertsPrefsReply(userId);
