@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Compass,
   Home,
+  Loader2,
   LogIn,
   LogOut,
   User,
@@ -76,8 +77,7 @@ const RAIL_ITEMS: NavItem[] = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, profileUsername, profileAvatarUrl, signOut } = useLibrary();
-  const [signingOut, setSigningOut] = useState(false);
+  const { user, profileUsername, profileAvatarUrl, signOut, signingOut } = useLibrary();
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const effectiveAvatarUrl =
     profileAvatarUrl && profileAvatarUrl !== failedAvatarUrl ? profileAvatarUrl : null;
@@ -87,7 +87,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname === '/signup' ||
     pathname === '/forgot-password' ||
     pathname === '/reset-password';
-  if (isAuthPage || (pathname === '/' && !user)) return <>{children}</>;
+  if (isAuthPage || (pathname === '/' && !user)) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <TopProgressBar />
+        </Suspense>
+        {children}
+      </>
+    );
+  }
 
   const displayName =
     profileUsername ||
@@ -102,12 +111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const handleSignOut = async () => {
     if (signingOut) return;
-    setSigningOut(true);
-    try {
-      await signOut();
-    } finally {
-      setSigningOut(false);
-    }
+    await signOut();
   };
 
   return (
@@ -195,16 +199,21 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             disabled={signingOut}
+            aria-busy={signingOut}
             onClick={() => void handleSignOut()}
-            aria-label="Sign out"
-            className="flex min-h-[44px] h-[62px] w-[84px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[16px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-50 cursor-pointer motion-reduce:transition-none"
+            aria-label={signingOut ? 'Signing out' : 'Sign out'}
+            className="flex min-h-[44px] h-[62px] w-[84px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-[16px] text-[#a59fc4] transition-colors hover:bg-[rgba(251,113,133,0.12)] hover:text-[#fda4af] focus-visible:bg-[rgba(251,113,133,0.12)] focus-visible:text-[#fda4af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer motion-reduce:transition-none"
           >
-            <LogOut className="h-[22px] w-[22px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            {signingOut ? (
+              <Loader2 className="h-[22px] w-[22px] shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <LogOut className="h-[22px] w-[22px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            )}
             <span
               aria-hidden="true"
               className="whitespace-nowrap text-center font-heading text-xs font-semibold leading-none"
             >
-              Sign out
+              {signingOut ? 'Signing out…' : 'Sign out'}
             </span>
           </button>
         ) : (

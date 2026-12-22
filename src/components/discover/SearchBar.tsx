@@ -15,6 +15,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Loader2, Search, Star, X } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
+import { startTopLoader } from '@/lib/topLoader';
 
 const suggestCache = new Map<string, Anime[]>();
 const DEBOUNCE_MS = 280;
@@ -206,6 +207,7 @@ export function SearchBar({
   const navigateToAnime = useCallback(
     (animeId: number) => {
       closeDropdown();
+      startTopLoader({ id: 'search-nav' });
       router.push(`/anime/${animeId}`);
     },
     [closeDropdown, router],
@@ -220,6 +222,7 @@ export function SearchBar({
     const trimmed = query.trim();
     if (!trimmed) return;
     closeDropdown();
+    startTopLoader({ id: 'search-nav' });
     router.push(`/explore?q=${encodeURIComponent(trimmed)}`);
   };
 

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { safeNext } from '@/lib/auth/safeNext';
+import { doneTopLoader, failTopLoader, startTopLoader } from '@/lib/topLoader';
+import { usePendingStatus } from '@/hooks/usePendingStatus';
 import { useAuthEmail } from './AuthEmailContext';
 import { AuthModeToggle } from './AuthModeToggle';
 import { EmailField } from './EmailField';
@@ -35,7 +37,11 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
   const router = useRouter();
   const { email, setEmail } = useAuthEmail();
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const pending = usePendingStatus({
+    slowAfterMs: 8000,
+    timeoutMs: 15000,
+    timeoutMessage: 'Sign in timed out. Please try again.',
+  });
   const [emailErr, setEmailErr] = useState('');
   const [passwordErr, setPasswordErr] = useState('');
   const [note, setNote] = useState(() =>
@@ -43,18 +49,22 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
       ? 'Your confirmation or reset link has expired or was already used.'
       : '',
   );
+  const [canRetry, setCanRetry] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
 
+  const loading = pending.isPending;
   const safeTarget = safeNext(nextPath);
   const nextQuery = safeTarget !== '/' ? `?next=${encodeURIComponent(safeTarget)}` : '';
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const performSignIn = async () => {
+    if (submittingRef.current) return;
     setEmailErr('');
     setPasswordErr('');
     setNote('');
+    setCanRetry(false);
 
     const cleanEmail = email.trim().toLowerCase();
     let firstInvalid: HTMLInputElement | null = null;
@@ -82,25 +92,65 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
       return;
     }
 
-    setLoading(true);
+    submittingRef.current = true;
+    let timedOut = false;
+    let navigating = false;
+
+    const loaderToken = startTopLoader({
+      id: 'signin',
+      slowAfterMs: 8000,
+      timeoutMs: 15000,
+      timeoutMessage: 'Sign in timed out. Please try again.',
+    });
+
+    const runId = pending.start(() => {
+      timedOut = true;
+      submittingRef.current = false;
+      setCanRetry(true);
+      setNote('Sign in timed out. Please try again.');
+      failTopLoader('Sign in timed out. Please try again.', undefined, loaderToken);
+    });
+
     try {
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
+
+      if (timedOut) return;
+
       if (error) {
-        setNote(mapSignInError(error));
+        const msg = mapSignInError(error);
+        setNote(msg);
+        setCanRetry(false);
+        pending.fail(msg, runId);
+        failTopLoader(msg, undefined, loaderToken);
         return;
       }
 
+      // Keep button disabled and spinner running until the next page appears (or safety timeout fires)
+      navigating = true;
       router.replace(safeTarget);
       router.refresh();
     } catch {
-      setNote('Something went wrong. Please try again.');
+      if (timedOut) return;
+      const msg = 'Something went wrong. Please try again.';
+      setNote(msg);
+      setCanRetry(true);
+      pending.fail(msg, runId);
+      failTopLoader(msg, undefined, loaderToken);
     } finally {
-      setLoading(false);
+      if (!navigating) {
+        submittingRef.current = false;
+        doneTopLoader(loaderToken);
+      }
     }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void performSignIn();
   };
 
   return (
@@ -153,15 +203,30 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
           }
         />
 
-        <AuthSubmitButton label="Sign in" loadingLabel="Signing in..." loading={loading} />
+        <AuthSubmitButton label="Sign in" loadingLabel="Signing in…" loading={loading} />
 
-        <p
+        {pending.isSlow && (
+          <p role="status" aria-live="polite" className="mt-3 text-center text-xs text-[#c4b5fd]">
+            Still loading…
+          </p>
+        )}
+
+        <div
           role={note ? 'alert' : undefined}
           aria-live="polite"
           className="mt-3.5 min-h-[1em] text-center text-[0.78rem] text-[#fb7185]"
         >
-          {note}
-        </p>
+          <span>{note}</span>
+          {canRetry && note && (
+            <button
+              type="button"
+              onClick={() => void performSignIn()}
+              className="ml-2 font-semibold text-[#c4b5fd] underline hover:text-white cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       </form>
 
       <p className="mt-[18px] text-center text-[0.84rem] leading-[1.7] text-[#7a76a0]">

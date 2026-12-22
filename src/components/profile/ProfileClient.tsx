@@ -1,17 +1,34 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { LogOut } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 import type { ProfileStatsData } from '@/lib/actions/profile';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SettingsClient, type SettingsInitialData } from '@/components/settings/SettingsClient';
-import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
+import { AnimeRowSkeleton, Skeleton } from '@/components/ui/Skeletons';
+import { doneTopLoader, startTopLoader } from '@/lib/topLoader';
 import { ProfileHero } from './ProfileHero';
 import { ProfileTabs, type ProfileTabKey } from './ProfileTabs';
 import { OverviewTab } from './OverviewTab';
 import { InsightsTab } from './InsightsTab';
 import { EditProfileModal } from './EditProfileModal';
+
+function ProfileTabSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading tab" className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 w-full rounded-[20px]" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Skeleton className="h-52 w-full rounded-[20px]" />
+        <Skeleton className="h-52 w-full rounded-[20px]" />
+      </div>
+    </div>
+  );
+}
 
 function ProfileContent({
   initialData,
@@ -22,12 +39,59 @@ function ProfileContent({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, signOut } = useLibrary();
-  const [signingOut, setSigningOut] = useState(false);
+  const { user, signOut, signingOut } = useLibrary();
+  const [isPending, startTransition] = useTransition();
+  const [pendingTab, setPendingTab] = useState<ProfileTabKey | null>(null);
 
   const rawTab = searchParams.get('tab');
   const activeTab: ProfileTabKey =
     rawTab === 'insights' || rawTab === 'settings' ? rawTab : 'overview';
+
+  useEffect(() => {
+    if (!pendingTab) return;
+    if (activeTab === pendingTab || !isPending) {
+      const id = window.setTimeout(() => {
+        setPendingTab(null);
+        doneTopLoader('profile-tab');
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+  }, [activeTab, pendingTab, isPending]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPendingTab(null);
+      doneTopLoader('profile-tab');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      doneTopLoader('profile-tab');
+    };
+  }, []);
+
+  const handleTabChange = (tab: ProfileTabKey) => {
+    if (tab === activeTab && !pendingTab) {
+      doneTopLoader('profile-tab');
+      return;
+    }
+    if (tab === pendingTab) return;
+    setPendingTab(tab);
+    startTopLoader({
+      id: 'profile-tab',
+      slowAfterMs: 8000,
+      timeoutMs: 15000,
+      timeoutMessage: 'Could not switch tabs. Please try again.',
+      onRetry: () => {
+        startTransition(() => {
+          router.replace(`/profile?tab=${tab}`, { scroll: false });
+        });
+      },
+    });
+    startTransition(() => {
+      router.replace(`/profile?tab=${tab}`, { scroll: false });
+    });
+  };
 
   const [username, setUsername] = useState(initialData.username || '');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(initialData.avatarUrl);
@@ -35,11 +99,12 @@ function ProfileContent({
 
   const displayName = username || initialData.email?.split('@')[0] || 'User';
   const initial = displayName.slice(0, 1).toUpperCase();
+  const isSwitchingTab = Boolean(pendingTab && pendingTab !== activeTab);
 
   return (
     <div className="w-full space-y-5 font-[family-name:var(--font-body),Inter,sans-serif]">
       <ProfileHero
-        variant={activeTab === 'overview' ? 'full' : 'slim'}
+        variant={(pendingTab ?? activeTab) === 'overview' ? 'full' : 'slim'}
         displayName={displayName}
         initial={initial}
         avatarUrl={avatarUrl}
@@ -48,19 +113,25 @@ function ProfileContent({
       />
 
       <ProfileTabs
-        activeTab={activeTab}
-        onChange={(tab) => router.replace(`/profile?tab=${tab}`, { scroll: false })}
+        activeTab={pendingTab ?? activeTab}
+        onChange={handleTabChange}
       />
 
-      {activeTab === 'overview' && <OverviewTab data={initialData} />}
-      {activeTab === 'insights' && <InsightsTab data={initialData} />}
-      {activeTab === 'settings' && (
-        <SettingsClient
-          initialData={initialSettings}
-          usernameOverride={username}
-          onOpenEditProfile={() => setEditOpen(true)}
-          onDataDeleted={() => router.refresh()}
-        />
+      {isSwitchingTab ? (
+        <ProfileTabSkeleton />
+      ) : (
+        <>
+          {activeTab === 'overview' && <OverviewTab data={initialData} />}
+          {activeTab === 'insights' && <InsightsTab data={initialData} />}
+          {activeTab === 'settings' && (
+            <SettingsClient
+              initialData={initialSettings}
+              usernameOverride={username}
+              onOpenEditProfile={() => setEditOpen(true)}
+              onDataDeleted={() => router.refresh()}
+            />
+          )}
+        </>
       )}
 
       {/* Mobile-only Sign out button */}
@@ -69,19 +140,19 @@ function ProfileContent({
           <button
             type="button"
             disabled={signingOut}
-            onClick={async () => {
+            aria-busy={signingOut}
+            onClick={() => {
               if (signingOut) return;
-              setSigningOut(true);
-              try {
-                await signOut();
-              } finally {
-                setSigningOut(false);
-              }
+              void signOut();
             }}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] border border-[#26233b] bg-[#14131c] text-sm font-semibold text-[#a9a5c4] transition-colors hover:border-[#7f2a2a] hover:bg-[#1a1114] hover:text-[#fca5a5] disabled:opacity-50 cursor-pointer"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] border border-[#26233b] bg-[#14131c] text-sm font-semibold text-[#a9a5c4] transition-colors hover:border-[#7f2a2a] hover:bg-[#1a1114] hover:text-[#fca5a5] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>{signingOut ? 'Signing out...' : 'Sign out'}</span>
+            {signingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
           </button>
         </div>
       )}

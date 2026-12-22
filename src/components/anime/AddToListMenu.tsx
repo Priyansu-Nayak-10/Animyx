@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
+import { useToast } from '@/components/ui/Toast';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
   getAllowedStatuses,
@@ -28,8 +29,17 @@ export function AddToListMenu({
   onOpenChange,
 }: AddToListMenuProps) {
   const { entries, saveLibraryStatus, removeLibraryEntry } = useLibrary();
+  const { showToast } = useToast();
   const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const timeoutRef = useRef<number | null>(null);
   const current = entries.get(anilistId);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+    };
+  }, []);
 
   const effectiveAiringStatus = airingStatus ?? current?.airing_status ?? null;
   const options = getAllowedStatuses(effectiveAiringStatus, current?.status ?? null).map(
@@ -42,12 +52,27 @@ export function AddToListMenu({
   const isCard = variant === 'card';
 
   const runAction = async (fn: () => Promise<void>) => {
-    if (pending) return;
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
+    let timedOut = false;
+    timeoutRef.current = window.setTimeout(() => {
+      timedOut = true;
+      pendingRef.current = false;
+      setPending(false);
+      showToast('Request timed out. Please try again.', 'error');
+    }, 15000);
     try {
       await fn();
     } finally {
-      setPending(false);
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+      if (!timedOut) {
+        pendingRef.current = false;
+        setPending(false);
+      }
     }
   };
 
@@ -90,7 +115,7 @@ export function AddToListMenu({
             ) : (
               <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
-            <span className="truncate">{pending ? 'Saving...' : currentLabel || 'Add to List'}</span>
+            <span className="truncate">{pending ? 'Saving…' : currentLabel || 'Add to List'}</span>
           </span>
           <ChevronDown
             className={cn('h-3.5 w-3.5 shrink-0 opacity-85 transition-transform', open && 'rotate-180')}

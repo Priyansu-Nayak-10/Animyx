@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -18,6 +19,7 @@ import { normalizeAvatarUrl } from '@/config/avatars';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
+import { doneTopLoader, failTopLoader, startTopLoader } from '@/lib/topLoader';
 import type { DubStatus } from '@/lib/dubs/mydublist';
 import {
   backfillMissingSnapshotsAction,
@@ -118,6 +120,7 @@ interface LibraryContextValue {
   ) => Promise<void>;
   removeDubWatch: (anilistId: number) => Promise<void>;
   openSignInPrompt: () => void;
+  signingOut: boolean;
   signOut: () => Promise<boolean>;
 }
 
@@ -140,6 +143,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signingOutRef = useRef(false);
 
   const loadUserData = useCallback(
     async (uid: string) => {
@@ -303,14 +308,26 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
       setEntries((cur) => new Map(cur).set(malId, optimistic));
 
-      const res = await upsertLibraryEntryAction({
-        anilist_id: malId,
-        status: nextStatus,
-        rating: optimistic.rating,
-        tags: optimistic.tags,
-        notes: optimistic.notes,
-        snapshot,
-      });
+      let res: Awaited<ReturnType<typeof upsertLibraryEntryAction>>;
+      try {
+        res = await upsertLibraryEntryAction({
+          anilist_id: malId,
+          status: nextStatus,
+          rating: optimistic.rating,
+          tags: optimistic.tags,
+          notes: optimistic.notes,
+          snapshot,
+        });
+      } catch {
+        setEntries((cur) => {
+          const rollback = new Map(cur);
+          if (prev) rollback.set(malId, prev);
+          else rollback.delete(malId);
+          return rollback;
+        });
+        showToast('Could not update library. Please try again.', 'error');
+        return false;
+      }
 
       if (res.error || !res.data) {
         setEntries((cur) => {
@@ -528,12 +545,41 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async (): Promise<boolean> => {
+    if (signingOutRef.current) return false;
+    signingOutRef.current = true;
+    setSigningOut(true);
+
+    let timedOut = false;
+    let timeoutId: number | null = null;
+    const loaderToken = startTopLoader({
+      id: 'signout',
+      slowAfterMs: 8000,
+      timeoutMs: 15000,
+      timeoutMessage: 'Sign out is taking too long. Please try again.',
+    });
+
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        showToast('Could not sign out. Try again.', 'error');
+      const result = await Promise.race([
+        supabase.auth.signOut(),
+        new Promise<{ error: { message: string } }>((resolve) => {
+          timeoutId = window.setTimeout(() => {
+            timedOut = true;
+            resolve({ error: { message: 'timeout' } });
+          }, 15000);
+        }),
+      ]);
+
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+
+      if (result.error) {
+        const msg = timedOut
+          ? 'Sign out timed out. Please try again.'
+          : 'Could not sign out. Try again.';
+        failTopLoader(msg, undefined, loaderToken);
+        showToast(msg, 'error');
         return false;
       }
+
       setUser(null);
       setEntries(new Map());
       setFollows(new Map());
@@ -542,13 +588,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setProfileUsername(null);
       setProfileAvatarUrl(null);
       setPromptOpen(false);
+      doneTopLoader(loaderToken);
       router.replace('/');
       router.refresh();
       showToast('Signed out', 'info');
       return true;
     } catch {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      failTopLoader('Could not sign out. Try again.', undefined, loaderToken);
       showToast('Could not sign out. Try again.', 'error');
       return false;
+    } finally {
+      signingOutRef.current = false;
+      setSigningOut(false);
     }
   }, [supabase, showToast, router]);
 
@@ -595,6 +647,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         toggleDubWatch,
         removeDubWatch,
         openSignInPrompt: () => setPromptOpen(true),
+        signingOut,
         signOut,
       }}
     >

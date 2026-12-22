@@ -434,7 +434,7 @@ export function AnimeDetailClient({
                   ) : (
                     <Bell className="h-4 w-4" aria-hidden="true" />
                   )}
-                  <span>{followPending ? 'Saving...' : isFollowing ? 'Following' : 'Follow'}</span>
+                  <span>{followPending ? 'Saving…' : isFollowing ? 'Following' : 'Follow'}</span>
                   <span className="text-[11px] opacity-80">· {startDateLabel}</span>
                 </button>
               )}
@@ -483,7 +483,7 @@ export function AnimeDetailClient({
                     <Bell className="h-4 w-4 text-[#c4b5fd]" aria-hidden="true" />
                   )}
                   <span>
-                    {dubPending ? 'Saving...' : isDubWatching ? 'Dub watch on' : 'Notify me for dub'}
+                    {dubPending ? 'Saving…' : isDubWatching ? 'Dub watch on' : 'Notify me for dub'}
                   </span>
                 </button>
               )}
@@ -1190,7 +1190,7 @@ export function AnimeDetailClient({
                   )}
                   <span>
                     {bellPending
-                      ? 'Saving...'
+                      ? 'Saving…'
                       : bellOn
                         ? 'Episode alerts on'
                         : 'Episode alerts muted'}

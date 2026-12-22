@@ -141,7 +141,7 @@ export function AnimeCard({
     <article
       style={staggerStyle}
       className={cn(
-        'ax-card group relative flex flex-col',
+        'ax-card group relative flex h-full flex-col',
         animateEntrance && index < 12 && 'ax-up',
       )}
     >
@@ -192,7 +192,7 @@ export function AnimeCard({
             {/* Top-left rank badge or score pill (fades when overlay opens) */}
             <div
               className={cn(
-                'pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-focus-within:opacity-0',
+                'pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
                 menuOpen && 'opacity-0',
               )}
             >
@@ -276,13 +276,13 @@ export function AnimeCard({
           </button>
         ) : null}
 
-        {/* Hover / Focus-within Synopsis Overlay (never on touch tap) */}
+        {/* Hover / Keyboard Focus Synopsis Overlay (never sticks on touch tap) */}
         <div
           className={cn(
             'ax-cut-poster pointer-events-none absolute inset-0 z-20 flex flex-col justify-between bg-[#0a0a0f]/90 p-3 backdrop-blur-[3px] transition-opacity duration-200 motion-reduce:transition-none',
             menuOpen
               ? 'opacity-100'
-              : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100',
+              : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
           )}
         >
           <Link
@@ -293,7 +293,7 @@ export function AnimeCard({
               'block flex-1 space-y-1.5 overflow-hidden focus-visible:outline-none',
               menuOpen
                 ? 'pointer-events-auto'
-                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
+                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
             )}
           >
             <p
@@ -331,7 +331,7 @@ export function AnimeCard({
               'pt-2',
               menuOpen
                 ? 'pointer-events-auto'
-                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
+                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
             )}
           >
             {onRemoveDubWatch ? (
@@ -379,14 +379,15 @@ export function AnimeCard({
         className="mt-3 block px-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
       >
         <h3
+          title={title}
           className={cn(
-            'line-clamp-2 font-semibold leading-[1.25] text-[#f5f3ff] transition-colors group-hover:text-[#c4b5fd] motion-reduce:transition-none',
+            'truncate font-semibold leading-[1.25] text-[#f5f3ff] transition-colors [@media(hover:hover)]:group-hover:text-[#c4b5fd] motion-reduce:transition-none',
             compact ? 'text-[0.88rem]' : 'text-[0.95rem]',
           )}
         >
           {title}
         </h3>
-        <p className="mt-[3px] text-[0.78rem] text-[#7a76a0] tabular-nums">
+        <p className="mt-[3px] truncate text-[0.78rem] text-[#7a76a0] tabular-nums">
           {metaMode === 'genre'
             ? anime.genres[0] || anime.format || 'Anime'
             : anime.format || 'TV'}
@@ -394,9 +395,14 @@ export function AnimeCard({
         </p>
       </Link>
 
-      {/* Bottom pill + optional Library edit button */}
+      {/* Bottom pill + touch-only Library edit button */}
       {(nextEpLabel || releaseLabel || (resolvedVariant === 'library' && entry && onEdit)) && (
-        <div className="mt-[7px] flex items-center justify-between gap-2 px-0.5">
+        <div
+          className={cn(
+            'mt-[7px] flex items-center justify-between gap-2 px-0.5',
+            !(nextEpLabel || releaseLabel) && '[@media(hover:hover)]:hidden',
+          )}
+        >
           {nextEpLabel ? (
             <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[#c4b5fd] tabular-nums">
               {nextEpLabel}
@@ -414,7 +420,7 @@ export function AnimeCard({
               type="button"
               aria-label={`Edit notes and status for ${title}`}
               onClick={() => onEdit(entry)}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[rgba(196,181,253,0.12)] bg-[#13131c] text-[#7a76a0] transition-colors hover:border-[#7c3aed] hover:text-[#f5f3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+              className="hidden h-7 w-7 items-center justify-center rounded-lg border border-[rgba(196,181,253,0.12)] bg-[#13131c] text-[#7a76a0] transition-colors hover:border-[#7c3aed] hover:text-[#f5f3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] [@media(hover:none)]:flex cursor-pointer"
             >
               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

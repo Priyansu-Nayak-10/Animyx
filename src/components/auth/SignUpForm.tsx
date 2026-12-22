@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { MailCheck } from 'lucide-react';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { safeNext } from '@/lib/auth/safeNext';
+import { doneTopLoader, failTopLoader, startTopLoader } from '@/lib/topLoader';
+import { usePendingStatus } from '@/hooks/usePendingStatus';
 import { useAuthEmail } from './AuthEmailContext';
 import { AuthModeToggle } from './AuthModeToggle';
 import { EmailField } from './EmailField';
@@ -20,7 +22,12 @@ export function SignUpForm({ nextPath }: SignUpFormProps) {
   const router = useRouter();
   const { email, setEmail } = useAuthEmail();
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const pending = usePendingStatus({
+    slowAfterMs: 8000,
+    timeoutMs: 15000,
+    timeoutMessage:
+      'Account creation is taking too long. Check your email before trying again.',
+  });
   const [emailErr, setEmailErr] = useState('');
   const [passwordErr, setPasswordErr] = useState('');
   const [note, setNote] = useState('');
@@ -29,12 +36,14 @@ export function SignUpForm({ nextPath }: SignUpFormProps) {
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
 
+  const loading = pending.isPending;
   const safeTarget = safeNext(nextPath);
   const nextQuery = safeTarget !== '/' ? `?next=${encodeURIComponent(safeTarget)}` : '';
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const performSignUp = async () => {
+    if (submittingRef.current) return;
     setEmailErr('');
     setPasswordErr('');
     setNote('');
@@ -69,7 +78,27 @@ export function SignUpForm({ nextPath }: SignUpFormProps) {
       return;
     }
 
-    setLoading(true);
+    submittingRef.current = true;
+    let timedOut = false;
+    let navigating = false;
+
+    const loaderToken = startTopLoader({
+      id: 'signup',
+      slowAfterMs: 8000,
+      timeoutMs: 15000,
+      timeoutMessage:
+        'Account creation is taking too long. Check your email before trying again.',
+    });
+
+    const runId = pending.start(() => {
+      timedOut = true;
+      submittingRef.current = false;
+      const msg =
+        'Request timed out. Check your email before trying again.';
+      setNote(msg);
+      failTopLoader(msg, undefined, loaderToken);
+    });
+
     try {
       const supabase = createClient();
       const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeTarget)}`;
@@ -80,6 +109,8 @@ export function SignUpForm({ nextPath }: SignUpFormProps) {
           emailRedirectTo: callbackUrl,
         },
       });
+
+      if (timedOut) return;
 
       if (error) {
         const msg = (error.message || '').toLowerCase();
@@ -93,35 +124,61 @@ export function SignUpForm({ nextPath }: SignUpFormProps) {
         ) {
           setAlreadyRegistered(true);
           setNote('That email already has an account.');
+          pending.fail('That email already has an account.', runId);
+          failTopLoader('That email already has an account.', undefined, loaderToken);
           return;
         }
         if (code === 'weak_password' || msg.includes('password')) {
           setPasswordErr(error.message);
+          pending.fail(error.message, runId);
+          doneTopLoader(loaderToken);
           passwordRef.current?.focus();
           return;
         }
         if (error.status === 429 || msg.includes('rate limit') || msg.includes('too many requests')) {
-          setNote('Too many attempts. Wait a minute and try again.');
+          const rateMsg = 'Too many attempts. Wait a minute and try again.';
+          setNote(rateMsg);
+          pending.fail(rateMsg, runId);
+          failTopLoader(rateMsg, undefined, loaderToken);
           return;
         }
-        setNote('Something went wrong. Please try again.');
+        const errMsg = 'Something went wrong. Please try again.';
+        setNote(errMsg);
+        pending.fail(errMsg, runId);
+        failTopLoader(errMsg, undefined, loaderToken);
         return;
       }
 
       if (data.session) {
+        // Keep button disabled and spinner running until the next page appears (or safety timeout fires)
+        navigating = true;
         router.replace(safeTarget);
         router.refresh();
         return;
       }
 
       // Confirmation ON or obfuscated empty-identities response -> show neutral check-email state
+      pending.reset();
+      doneTopLoader(loaderToken);
       setConfirmedEmail(cleanEmail);
     } catch {
+      if (timedOut) return;
       setPassword('');
-      setNote('Something went wrong. Please try again.');
+      const errMsg = 'Something went wrong. Please try again.';
+      setNote(errMsg);
+      pending.fail(errMsg, runId);
+      failTopLoader(errMsg, undefined, loaderToken);
     } finally {
-      setLoading(false);
+      if (!navigating) {
+        submittingRef.current = false;
+        doneTopLoader(loaderToken);
+      }
     }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void performSignUp();
   };
 
   if (confirmedEmail) {
@@ -191,7 +248,13 @@ export function SignUpForm({ nextPath }: SignUpFormProps) {
           showStrength
         />
 
-        <AuthSubmitButton label="Create account" loadingLabel="Creating account..." loading={loading} />
+        <AuthSubmitButton label="Create account" loadingLabel="Creating account…" loading={loading} />
+
+        {pending.isSlow && (
+          <p role="status" aria-live="polite" className="mt-3 text-center text-xs text-[#c4b5fd]">
+            Still loading…
+          </p>
+        )}
 
         <p
           role={note ? 'alert' : undefined}

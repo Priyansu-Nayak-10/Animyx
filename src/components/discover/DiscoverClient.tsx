@@ -10,6 +10,13 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
 import { cn } from '@/lib/utils';
+import {
+  doneTopLoader,
+  failTopLoader,
+  pulseTopLoader,
+  startTopLoader,
+} from '@/lib/topLoader';
+import { Loader2 } from 'lucide-react';
 import { DiscoverHero } from './DiscoverHero';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { Paginator } from './Paginator';
@@ -124,6 +131,7 @@ export function DiscoverClient({
   const [seed, setSeed] = useState<string | undefined>(initialSeed);
   const [result, setResult] = useState<DiscoverResult>(initialResult);
   const [loading, setLoading] = useState<boolean>(false);
+  const [slowLoading, setSlowLoading] = useState<boolean>(false);
   const [errorState, setErrorState] = useState<{
     message: string;
     isRateLimit?: boolean;
@@ -131,7 +139,30 @@ export function DiscoverClient({
 
   const cacheRef = useRef<Map<string, DiscoverResult>>(new Map());
   const debounceRef = useRef<number | null>(null);
+  const slowTimerRef = useRef<number | null>(null);
+  const timeoutTimerRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const runFetchRef = useRef<
+    | ((
+        nextVals: DiscoverFilterValues,
+        nextPage: number,
+        nextSeed: string | undefined,
+        opts?: { debounceMs?: number; historyMode?: 'push' | 'replace' | 'none' },
+      ) => void)
+    | null
+  >(null);
+
+  const clearRequestTimers = useCallback(() => {
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
+    }
+    if (timeoutTimerRef.current !== null) {
+      window.clearTimeout(timeoutTimerRef.current);
+      timeoutTimerRef.current = null;
+    }
+    setSlowLoading(false);
+  }, []);
 
   const setCache = useCallback((key: string, data: DiscoverResult) => {
     const cache = cacheRef.current;
@@ -158,7 +189,9 @@ export function DiscoverClient({
     if (prevInitialKeyRef.current !== initialKey) {
       prevInitialKeyRef.current = initialKey;
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      clearRequestTimers();
       abortRef.current?.abort();
+      doneTopLoader('discover');
       setActiveTab(initialTab);
       setValues(initialValues);
       setPage(initialResult.currentPage);
@@ -167,7 +200,7 @@ export function DiscoverClient({
       setLoading(false);
       setErrorState(null);
     }
-  }, [initialKey, initialResult, initialValues, initialSeed, initialTab, setCache]);
+  }, [initialKey, initialResult, initialValues, initialSeed, initialTab, setCache, clearRequestTimers]);
 
   const runFetch = useCallback(
     (
@@ -182,6 +215,7 @@ export function DiscoverClient({
         window.clearTimeout(debounceRef.current);
         debounceRef.current = null;
       }
+      clearRequestTimers();
       abortRef.current?.abort();
 
       setValues(nextVals);
@@ -204,33 +238,62 @@ export function DiscoverClient({
         setResult(cached);
         setPage(cached.currentPage);
         setLoading(false);
+        doneTopLoader('discover');
         return;
       }
 
+      const retryCurrent = () => {
+        runFetchRef.current?.(nextVals, nextPage, nextSeed, {
+          debounceMs: 0,
+          historyMode: 'none',
+        });
+      };
+
       setLoading(true);
+      const loaderToken = startTopLoader({
+        id: 'discover',
+        slowAfterMs: 8000,
+        timeoutMs: 15000,
+        timeoutMessage: 'Explore is taking too long to respond.',
+        onRetry: retryCurrent,
+      });
 
       const execute = async () => {
         const controller = new AbortController();
         abortRef.current = controller;
+        let timedOut = false;
+
+        slowTimerRef.current = window.setTimeout(() => {
+          if (!controller.signal.aborted) setSlowLoading(true);
+        }, 8000);
+
+        timeoutTimerRef.current = window.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 15000);
+
         try {
           const res = await fetch(`/api/discover${qs ? `?${qs}` : ''}`, {
             signal: controller.signal,
           });
+          clearRequestTimers();
           if (!res.ok) {
             const body = (await res.json().catch(() => ({}))) as {
               error?: string;
               code?: string;
             };
             if (controller.signal.aborted) return;
+            const msg =
+              body.error ||
+              (res.status === 429
+                ? 'AniList rate limit reached (30 req/min). Please wait a moment and try again.'
+                : "Can't reach the anime service right now. Please try again.");
             setErrorState({
-              message:
-                body.error ||
-                (res.status === 429
-                  ? 'AniList rate limit reached (30 req/min). Please wait a moment and try again.'
-                  : "Can't reach the anime service right now. Please try again."),
+              message: msg,
               isRateLimit: res.status === 429 || body.code === 'RATE_LIMITED',
             });
             setLoading(false);
+            failTopLoader(msg, retryCurrent, loaderToken);
             return;
           }
 
@@ -254,13 +317,22 @@ export function DiscoverClient({
           setResult(data);
           setPage(data.currentPage);
           setLoading(false);
+          doneTopLoader(loaderToken);
         } catch (err) {
+          clearRequestTimers();
+          if (timedOut) {
+            const msg = 'Request timed out. Please try again.';
+            setErrorState({ message: msg });
+            setLoading(false);
+            failTopLoader(msg, retryCurrent, loaderToken);
+            return;
+          }
           if (err instanceof DOMException && err.name === 'AbortError') return;
           if (controller.signal.aborted) return;
-          setErrorState({
-            message: "Can't reach the anime service right now. Please try again.",
-          });
+          const msg = "Can't reach the anime service right now. Please try again.";
+          setErrorState({ message: msg });
           setLoading(false);
+          failTopLoader(msg, retryCurrent, loaderToken);
         }
       };
 
@@ -272,8 +344,12 @@ export function DiscoverClient({
         void execute();
       }
     },
-    [setCache],
+    [setCache, clearRequestTimers],
   );
+
+  useEffect(() => {
+    runFetchRef.current = runFetch;
+  }, [runFetch]);
 
   // Handle browser Back / Forward
   useEffect(() => {
@@ -285,17 +361,29 @@ export function DiscoverClient({
           debounceMs: 0,
           historyMode: 'none',
         });
+      } else {
+        clearRequestTimers();
+        abortRef.current?.abort();
+        setLoading(false);
+        doneTopLoader('discover');
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      clearRequestTimers();
       abortRef.current?.abort();
+      doneTopLoader('discover');
     };
-  }, [runFetch]);
+  }, [runFetch, clearRequestTimers]);
 
   const handleTabChange = (nextTab: ExploreTabKey) => {
+    if (nextTab === activeTab) {
+      doneTopLoader('discover-tab');
+      return;
+    }
+    pulseTopLoader('discover-tab');
     setActiveTab(nextTab);
     const sp = buildQueryParams(values, page, seed, nextTab);
     const qs = sp.toString();
@@ -364,6 +452,7 @@ export function DiscoverClient({
   };
 
   const handlePageChange = (nextPage: number) => {
+    if (nextPage === page) return;
     runFetch(values, nextPage, seed, { debounceMs: 0 });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -448,14 +537,26 @@ export function DiscoverClient({
           embeddedKind={activeTab}
         />
       ) : loading ? (
-        <div
-          aria-busy="true"
-          aria-label="Loading anime results"
-          className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-6"
-        >
-          {Array.from({ length: 18 }).map((_, idx) => (
-            <AnimeCardSkeleton key={idx} />
-          ))}
+        <div className="space-y-4">
+          {slowLoading && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-center gap-2 rounded-xl border border-[#3a2a63] bg-[#14131c] px-4 py-2.5 text-xs font-medium text-[#e9d5ff]"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#c084fc]" aria-hidden="true" />
+              <span>Still loading…</span>
+            </div>
+          )}
+          <div
+            aria-busy="true"
+            aria-label="Loading anime results"
+            className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-6"
+          >
+            {Array.from({ length: 18 }).map((_, idx) => (
+              <AnimeCardSkeleton key={idx} />
+            ))}
+          </div>
         </div>
       ) : errorState ? (
         <ErrorState

@@ -85,6 +85,7 @@ export function ResetPasswordForm({ hasSession }: ResetPasswordFormProps) {
       return;
     }
 
+    let navigating = false;
     setLoading(true);
     try {
       const supabase = createClient();
@@ -104,6 +105,7 @@ export function ResetPasswordForm({ hasSession }: ResetPasswordFormProps) {
         return;
       }
 
+      navigating = true;
       showToast('Password updated successfully', 'success');
       router.replace('/');
       router.refresh();
@@ -112,7 +114,7 @@ export function ResetPasswordForm({ hasSession }: ResetPasswordFormProps) {
       setConfirm('');
       setNote('Something went wrong. Please try again.');
     } finally {
-      setLoading(false);
+      if (!navigating) setLoading(false);
     }
   };
 
@@ -162,7 +164,7 @@ export function ResetPasswordForm({ hasSession }: ResetPasswordFormProps) {
           errorId="reset-confirm-error"
         />
 
-        <AuthSubmitButton label="Update password" loadingLabel="Updating..." loading={loading} />
+        <AuthSubmitButton label="Update password" loadingLabel="Updating…" loading={loading} />
 
         <p
           role={note ? 'alert' : undefined}

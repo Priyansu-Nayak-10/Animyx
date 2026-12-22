@@ -443,9 +443,11 @@
   transition: transform 0.3s ease, filter 0.3s ease;
 }
 
-.ax-card:hover .ax-poster-wrap {
-  transform: translateY(-6px);
-  filter: drop-shadow(0 10px 20px rgba(192, 38, 211, 0.5));
+@media (hover: hover) {
+  .ax-card:hover .ax-poster-wrap {
+    transform: translateY(-6px);
+    filter: drop-shadow(0 10px 20px rgba(192, 38, 211, 0.5));
+  }
 }
 
 .ax-cut-poster {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CalendarDays } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
@@ -9,6 +9,12 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionError } from '@/components/ui/SectionError';
+import {
+  doneTopLoader,
+  failTopLoader,
+  pulseTopLoader,
+  startTopLoader,
+} from '@/lib/topLoader';
 import { cn } from '@/lib/utils';
 import { useRollingSchedule } from '@/hooks/useRollingSchedule';
 import {
@@ -122,24 +128,61 @@ export function CalendarClient({
   );
   const [selectedYmd, setSelectedYmd] = useState<string>(initialTodayYmd);
 
+  const fetchScheduleRef = useRef<(() => Promise<void>) | null>(null);
+
   const fetchRollingSchedule = useCallback(async () => {
     const curSec = Math.floor(Date.now() / 1000);
     const startSec = curSec - 86400;
     const endSec = curSec + 7 * 86400;
     setScheduleLoading(true);
     setScheduleError(false);
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 15000);
+
+    const retry = () => {
+      void fetchScheduleRef.current?.();
+    };
+
+    const loaderToken = startTopLoader({
+      id: 'calendar-schedule',
+      slowAfterMs: 8000,
+      timeoutMs: 15000,
+      timeoutMessage: 'Schedule is taking too long to load.',
+      onRetry: retry,
+    });
+
     try {
-      const res = await fetch(`/api/schedule?start=${startSec}&end=${endSec}`);
+      const res = await fetch(`/api/schedule?start=${startSec}&end=${endSec}`, {
+        signal: controller.signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as { entries: AiringScheduleEntry[] };
       setScheduleEntries(json.entries ?? []);
+      doneTopLoader(loaderToken);
     } catch (err) {
       console.error('[calendar] rolling schedule refresh failed:', err);
       setScheduleError(true);
+      failTopLoader(
+        timedOut
+          ? 'Schedule timed out. Please try again.'
+          : 'Could not refresh the schedule.',
+        retry,
+        loaderToken,
+      );
     } finally {
+      window.clearTimeout(timeoutId);
       setScheduleLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    fetchScheduleRef.current = fetchRollingSchedule;
+  }, [fetchRollingSchedule]);
 
   const handleMidnightRollover = useCallback(() => {
     const newTodayYmd = getYmdInTz(new Date(), userTz);
@@ -250,7 +293,14 @@ export function CalendarClient({
 
         <CalendarTabs
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(nextTab) => {
+            if (nextTab === activeTab) {
+              doneTopLoader('calendar-tab');
+              return;
+            }
+            pulseTopLoader('calendar-tab');
+            setActiveTab(nextTab);
+          }}
           followingOnly={followingOnly}
           onToggleFollowing={handleToggleFollowing}
         />

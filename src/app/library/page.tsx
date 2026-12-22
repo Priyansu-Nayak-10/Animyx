@@ -1,10 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Bookmark, X } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { getBatchedAnimeCardsAction } from '@/lib/actions/library';
+import { doneTopLoader, startTopLoader } from '@/lib/topLoader';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
@@ -65,6 +66,55 @@ function LibraryContent() {
       : rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab)
         ? (rawTab as Exclude<LibraryTab, 'dub_watch'>)
         : 'watching';
+
+  const [isTabPending, startTabTransition] = useTransition();
+  const [pendingTab, setPendingTab] = useState<LibraryTab | null>(null);
+
+  useEffect(() => {
+    if (!pendingTab) return;
+    if (activeTab === pendingTab || !isTabPending) {
+      const id = window.setTimeout(() => {
+        setPendingTab(null);
+        doneTopLoader('library-tab');
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+  }, [activeTab, pendingTab, isTabPending]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPendingTab(null);
+      doneTopLoader('library-tab');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      doneTopLoader('library-tab');
+    };
+  }, []);
+
+  const handleTabChange = (tab: LibraryTab) => {
+    if (tab === activeTab && !pendingTab) {
+      doneTopLoader('library-tab');
+      return;
+    }
+    if (tab === pendingTab) return;
+    setPendingTab(tab);
+    startTopLoader({
+      id: 'library-tab',
+      slowAfterMs: 8000,
+      timeoutMs: 15000,
+      timeoutMessage: 'Could not switch tabs. Please try again.',
+      onRetry: () => {
+        startTabTransition(() => {
+          router.replace(`/library?tab=${tab}`, { scroll: false });
+        });
+      },
+    });
+    startTabTransition(() => {
+      router.replace(`/library?tab=${tab}`, { scroll: false });
+    });
+  };
 
   const [view, setView] = useState<'list' | 'grid'>('grid');
   const [search, setSearch] = useState('');
@@ -152,9 +202,13 @@ function LibraryContent() {
     if (!filteredIdsKey) return;
     let cancelled = false;
     const ids = filteredIdsKey.split(',').map(Number).filter(Boolean);
-    void getBatchedAnimeCardsAction(ids).then((map) => {
-      if (!cancelled) setEnrichedMap((prev) => ({ ...prev, ...map }));
-    });
+    void getBatchedAnimeCardsAction(ids)
+      .then((map) => {
+        if (!cancelled) setEnrichedMap((prev) => ({ ...prev, ...map }));
+      })
+      .catch(() => {
+        // Keep existing snapshot card data silently if enrichment fails
+      });
     return () => {
       cancelled = true;
     };
@@ -197,8 +251,8 @@ function LibraryContent() {
         <LibraryHero view={view} onViewChange={toggleView} showViewToggle={false} />
         <StatusTabs
           items={tabItems}
-          activeKey={activeTab}
-          onChange={(tab) => router.replace(`/library?tab=${tab}`, { scroll: false })}
+          activeKey={pendingTab ?? activeTab}
+          onChange={handleTabChange}
         />
         <div className="mt-6">
           <EmptyState
@@ -218,21 +272,27 @@ function LibraryContent() {
   const hasFilters = Boolean(search.trim() || tagFilter);
   const animationKey = `${activeTab}-${view}`;
 
+  const isSwitchingTab = Boolean(pendingTab && pendingTab !== activeTab);
+
   return (
     <div className="theme-anime -mx-4 pb-14 sm:mx-0 sm:w-full">
       <LibraryHero
         view={view}
         onViewChange={toggleView}
-        showViewToggle={activeTab !== 'dub_watch'}
+        showViewToggle={(pendingTab ?? activeTab) !== 'dub_watch'}
       />
 
       <StatusTabs
         items={tabItems}
-        activeKey={activeTab}
-        onChange={(tab) => router.replace(`/library?tab=${tab}`, { scroll: false })}
+        activeKey={pendingTab ?? activeTab}
+        onChange={handleTabChange}
       />
 
-      {activeTab === 'dub_watch' ? (
+      {isSwitchingTab ? (
+        <div className="mt-[26px]" aria-busy="true" aria-label="Loading library tab">
+          <AnimeRowSkeleton count={6} />
+        </div>
+      ) : activeTab === 'dub_watch' ? (
         sortedDubWatches.length === 0 ? (
           <div className="mt-[26px]">
             <LibraryEmptyState variant="dub_watch" />
@@ -303,7 +363,7 @@ function LibraryContent() {
           entry={editingEntry}
           onClose={() => setEditingEntry(null)}
           onSave={async (malId, patch) => {
-            await updateLibraryEntry(malId, patch);
+            return updateLibraryEntry(malId, patch);
           }}
         />
       )}
