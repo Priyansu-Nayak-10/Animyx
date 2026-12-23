@@ -61,15 +61,10 @@ export const ALLOWED_CHARACTER_AVATAR_HOSTS = new Set<string>([
 /**
  * Validates whether an avatar URL is permitted for `public.profiles.avatar_url`.
  * Accepts:
- *  - Local preset SVG paths (`/avatars/avatar-1.svg` .. `avatar-8.svg`) for legacy saved presets
  *  - This project's Supabase Storage `avatars` bucket URLs
  *  - Approved external character avatar hosts (`ALLOWED_CHARACTER_AVATAR_HOSTS`) over HTTPS
  */
 export function isAllowedAvatarUrl(url: string): boolean {
-  if (/^\/avatars\/avatar-[1-8]\.svg$/i.test(url)) {
-    return true;
-  }
-
   let parsed: URL;
   try {
     parsed = new URL(url);

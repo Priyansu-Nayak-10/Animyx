@@ -10,7 +10,6 @@ import {
 } from 'react';
 import dynamic from 'next/dynamic';
 import { Sparkles, Upload, X } from 'lucide-react';
-import { normalizeAvatarUrl } from '@/config/avatars';
 import type { CharacterAvatarEntry } from '@/config/characterAvatars';
 import { updateProfileAction } from '@/lib/actions/profile';
 import { createClient } from '@/lib/supabase/client';
@@ -84,7 +83,7 @@ export function EditProfileModal({
 
     const timer = window.setTimeout(() => {
       setUsername(initialUsername);
-      setAvatarUrl(normalizeAvatarUrl(initialAvatarUrl));
+      setAvatarUrl(initialAvatarUrl ?? null);
       setPendingBlob(null);
       setPendingPreviewUrl(null);
       setCropSrc(null);

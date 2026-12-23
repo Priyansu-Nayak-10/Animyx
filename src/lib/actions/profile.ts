@@ -1,7 +1,6 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { normalizeAvatarUrl } from '@/config/avatars';
 import { isAllowedAvatarUrl } from '@/config/characterAvatars';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
 
@@ -172,7 +171,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
         (user.user_metadata?.username as string | null) ??
         null,
       email: user.email ?? null,
-      avatarUrl: normalizeAvatarUrl((profileData?.avatar_url as string | null) ?? null),
+      avatarUrl: (profileData?.avatar_url as string | null) ?? null,
       memberSince: formatMemberSince(user.created_at),
       totalEntries,
       completedCount,
@@ -208,8 +207,8 @@ export async function updateProfileAction(input: {
 
   let cleanAvatar: string | null = null;
   if (typeof input.avatarUrl === 'string' && input.avatarUrl.trim()) {
-    const candidate = normalizeAvatarUrl(input.avatarUrl.trim());
-    if (candidate && isAllowedAvatarUrl(candidate)) {
+    const candidate = input.avatarUrl.trim();
+    if (isAllowedAvatarUrl(candidate)) {
       cleanAvatar = candidate;
     } else {
       return { error: 'Invalid avatar value' };

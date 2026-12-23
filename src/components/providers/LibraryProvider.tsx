@@ -15,7 +15,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { LogIn, X } from 'lucide-react';
 import { safeNext } from '@/lib/auth/safeNext';
-import { normalizeAvatarUrl } from '@/config/avatars';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
@@ -186,7 +185,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
         setProfileTimezone((resolvedProfile?.timezone as string | null) ?? null);
         setProfileUsername((resolvedProfile?.username as string | null) ?? null);
-        setProfileAvatarUrl(normalizeAvatarUrl((resolvedProfile?.avatar_url as string | null) ?? null));
+        setProfileAvatarUrl((resolvedProfile?.avatar_url as string | null) ?? null);
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
@@ -673,7 +672,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
             <p className="text-sm text-muted">
-              Create a free Animyx account or sign in to add anime to your library, follow upcoming releases, and build custom lists.
+              Create a free Animyx account or sign in to add anime to your library, follow upcoming releases, and track dubs.
             </p>
             <div className="mt-5 flex gap-3">
               {(() => {

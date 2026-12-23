@@ -45,7 +45,6 @@ const RAIL_ITEMS: NavItem[] = [
     icon: Compass,
     match: (p) =>
       p.startsWith('/explore') ||
-      p.startsWith('/discover') ||
       p.startsWith('/studios') ||
       p.startsWith('/anime/'),
   },
@@ -59,19 +58,19 @@ const RAIL_ITEMS: NavItem[] = [
     href: '/library',
     label: 'Library',
     icon: Bookmark,
-    match: (p) => p.startsWith('/library') || p.startsWith('/lists'),
+    match: (p) => p.startsWith('/library'),
   },
   {
     href: '/updates',
     label: 'Updates',
     icon: BellRing,
-    match: (p) => p.startsWith('/updates') || p.startsWith('/news'),
+    match: (p) => p.startsWith('/updates'),
   },
   {
     href: '/profile',
     label: 'Profile',
     icon: User,
-    match: (p) => p.startsWith('/profile') || p.startsWith('/settings'),
+    match: (p) => p.startsWith('/profile'),
   },
 ];
 

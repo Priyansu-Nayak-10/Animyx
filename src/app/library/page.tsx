@@ -75,7 +75,7 @@ function LibraryContent() {
 
   const rawTab = searchParams.get('tab');
   const activeTab: LibraryTab =
-    rawTab === 'dub_watch' || rawTab === 'lists'
+    rawTab === 'dub_watch'
       ? 'dub_watch'
       : rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab)
         ? (rawTab as Exclude<LibraryTab, 'dub_watch'>)

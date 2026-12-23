@@ -18,7 +18,7 @@ export function LibraryHero({
   return (
     <PageHero
       title="Library"
-      subtitle="Track anime, ratings, personal notes, and custom lists."
+      subtitle="Track anime, ratings, personal notes, tags, and dub watch."
       kanji="星"
       rightSlot={
         showViewToggle ? (

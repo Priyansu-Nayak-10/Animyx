@@ -21,7 +21,7 @@ export default function AboutPage() {
       <section className="space-y-3 rounded-2xl border border-border bg-card p-5 text-sm leading-relaxed text-muted">
         <h2 className="font-heading text-base font-bold text-text">What Animyx offers</h2>
         <ul className="list-disc space-y-1.5 pl-5">
-          <li>Personal library tracking with ratings, notes, and custom lists.</li>
+          <li>Personal library tracking with ratings, tags, notes, and stacked seasons.</li>
           <li>Weekly airing schedule in your local timezone alongside upcoming releases.</li>
           <li>
             Watch order timelines and English dub availability powered by{' '}

@@ -23,7 +23,7 @@ export default function TermsPage() {
         <p>
           The service is provided &ldquo;as is&rdquo; without uptime or data-retention guarantees.
           You are responsible for keeping backups of your library (via Profile → Settings → Export)
-          and for any content you store in your personal notes, custom lists, or uploaded avatar.
+          and for any content you store in your personal notes, tags, or uploaded avatar.
         </p>
         <p>
           You agree not to abuse, scrape, or automate high-volume requests against Animyx or its

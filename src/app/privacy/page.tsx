@@ -27,8 +27,8 @@ export default function PrivacyPage() {
             (stored in Supabase Auth, Postgres, and Supabase Storage).
           </li>
           <li>
-            <strong className="text-text">Library &amp; Lists:</strong> Anime statuses, ratings,
-            personal notes, tags, custom lists, release follows, and your last MyAnimeList import
+            <strong className="text-text">Library &amp; Follows:</strong> Anime statuses, ratings,
+            personal notes, tags, release follows, dub watch entries, and your last MyAnimeList import
             summary.
           </li>
           <li>
@@ -45,8 +45,8 @@ export default function PrivacyPage() {
           Animyx uses no third-party advertising or behavioral tracking scripts.
         </p>
         <p>
-          <strong className="text-text">Your rights:</strong> You can export your library, lists,
-          and follows (JSON or CSV), delete your library data, or permanently delete your account
+          <strong className="text-text">Your rights:</strong> You can export your library and
+          follows (JSON or CSV), delete your library data, or permanently delete your account
           and uploaded avatar files anytime from{' '}
           <Link href="/profile?tab=settings" className="text-accent hover:underline">
             Profile → Settings

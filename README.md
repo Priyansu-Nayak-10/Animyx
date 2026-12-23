@@ -1,6 +1,6 @@
 # Animyx
 
-Dark cinematic anime tracker & discovery web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Framer Motion**, **AniList GraphQL API**, and **Supabase**.
+Dark cinematic anime tracker & discovery web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Framer Motion**, **AniList GraphQL API**, and **Supabase** (`Home`, `Explore`, `Calendar`, `Library`, `Updates`, and `Profile`).
 
 ## Data Source & Rate Limiting
 
@@ -28,7 +28,7 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - *(Legacy fallback names `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` are also supported.)*
    - `DEBUG_LOGS` *(optional, default `false`)* — set to `'true'` for server-side AniList timing logs
 3. Apply migrations in **Supabase Dashboard -> SQL Editor** in numeric order:
-   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0017_series_refresh_cooldown.sql`
+   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0018_drop_legacy_list_tables.sql`
 4. Start the local dev server:
    ```bash
    npm run dev

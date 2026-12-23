@@ -199,12 +199,6 @@ export async function backfillMissingSnapshotsAction(anilistIds: number[]) {
         .eq('user_id', user.id)
         .eq('anilist_id', anilistId)
         .is('title', null),
-      supabase
-        .from('list_items')
-        .update(snap)
-        .eq('user_id', user.id)
-        .eq('anilist_id', anilistId)
-        .is('title', null),
     ]);
     updated.push({ anilist_id: anilistId, ...snap });
   }
@@ -239,20 +233,12 @@ export async function getBatchedAnimeCardsAction(
               format: item.format ?? null,
               year: item.year ?? null,
             };
-            return Promise.all([
-              supabase
-                .from('library_entries')
-                .update(patch)
-                .eq('user_id', user.id)
-                .eq('anilist_id', item.id)
-                .is('synopsis', null),
-              supabase
-                .from('list_items')
-                .update(patch)
-                .eq('user_id', user.id)
-                .eq('anilist_id', item.id)
-                .is('synopsis', null),
-            ]);
+            return supabase
+              .from('library_entries')
+              .update(patch)
+              .eq('user_id', user.id)
+              .eq('anilist_id', item.id)
+              .is('synopsis', null);
           }),
         );
       }

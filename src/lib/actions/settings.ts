@@ -297,11 +297,9 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const [libRes, followsRes, listsRes, listItemsRes] = await Promise.all([
+  const [libRes, followsRes] = await Promise.all([
     supabase.from('library_entries').select('*').eq('user_id', user.id),
     supabase.from('release_follows').select('*').eq('user_id', user.id),
-    supabase.from('lists').select('*').eq('user_id', user.id),
-    supabase.from('list_items').select('*').eq('user_id', user.id),
   ]);
 
   const dateStr = new Date().toISOString().slice(0, 10);
@@ -311,8 +309,6 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
       exportedAt: new Date().toISOString(),
       library: libRes.data ?? [],
       releaseFollows: followsRes.data ?? [],
-      lists: listsRes.data ?? [],
-      listItems: listItemsRes.data ?? [],
     };
     return {
       filename: `animyx-export-${dateStr}.json`,
@@ -337,13 +333,6 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
         mal_id?: number | null;
         title?: string | null;
         start_date?: string | null;
-      }>,
-      lists: (listsRes.data ?? []) as Array<{ id: string; name: string }>,
-      listItems: (listItemsRes.data ?? []) as Array<{
-        list_id: string;
-        anilist_id: number;
-        mal_id?: number | null;
-        title?: string | null;
       }>,
     }),
   };
@@ -382,7 +371,6 @@ export async function deleteUserDataAction(confirmationText: string) {
   const results = await Promise.all([
     supabase.from('library_entries').delete().eq('user_id', user.id),
     supabase.from('release_follows').delete().eq('user_id', user.id),
-    supabase.from('lists').delete().eq('user_id', user.id),
     supabase.from('alerts').delete().eq('user_id', user.id),
     admin.from('telegram_links').delete().eq('user_id', user.id),
     supabase

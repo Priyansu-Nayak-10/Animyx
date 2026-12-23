@@ -506,7 +506,7 @@ export function SettingsClient({
       }
       clearLocalUserData();
       setDeleteModalMode(null);
-      showToast('Your library, lists, and follows have been deleted.', 'info');
+      showToast('Your library and follows have been deleted.', 'info');
       onDataDeleted?.();
       router.refresh();
       return;
@@ -904,7 +904,7 @@ export function SettingsClient({
             <div>
               <h3 className="text-base font-bold text-[#f2f0fa]">Export</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
-                Download your library, release follows and custom lists, and keep a copy as a backup.
+                Download your library and release follows, and keep a copy as a backup.
               </p>
             </div>
 
@@ -939,7 +939,7 @@ export function SettingsClient({
             <div>
               <h3 className="text-sm font-bold text-[#f2f0fa]">Delete my data</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
-                Removes your library, lists and follows. Your account stays.
+                Removes your library and release follows. Your account stays.
               </p>
             </div>
             <button

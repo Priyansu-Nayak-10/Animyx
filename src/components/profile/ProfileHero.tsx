@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
-import { normalizeAvatarUrl } from '@/config/avatars';
 import { cn } from '@/lib/utils';
 
 interface ProfileHeroProps {
@@ -28,7 +27,7 @@ export function ProfileAvatarTile({
   textClass: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const resolvedUrl = normalizeAvatarUrl(avatarUrl);
+  const resolvedUrl = avatarUrl;
   const showImage = Boolean(resolvedUrl) && !imgFailed;
 
   return (
