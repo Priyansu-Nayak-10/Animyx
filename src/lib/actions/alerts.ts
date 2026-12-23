@@ -44,23 +44,6 @@ export async function createTelegramLinkAction() {
   };
 }
 
-export async function toggleTelegramSendAction(enabled: boolean) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'Not authenticated' };
-
-  const admin = createAdminClient();
-  const { error } = await admin
-    .from('telegram_links')
-    .update({ send_enabled: enabled })
-    .eq('user_id', user.id);
-
-  if (error) return { error: error.message };
-  return { ok: true };
-}
-
 export async function disconnectTelegramAction() {
   const supabase = await createClient();
   const {

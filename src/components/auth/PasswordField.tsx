@@ -4,7 +4,7 @@ import { forwardRef, useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export function computePasswordScore(password: string): {
+function computePasswordScore(password: string): {
   score: number;
   label: string;
 } {

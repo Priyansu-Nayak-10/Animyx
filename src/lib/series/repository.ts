@@ -143,7 +143,7 @@ export async function readSeriesForAnimeIds(anilistIds: number[]): Promise<ReadS
   return { ready: true, series, deferredIds };
 }
 
-export async function saveBuiltSeriesChain(
+async function saveBuiltSeriesChain(
   chain: BuiltSeriesChain,
 ): Promise<{ saved: boolean; error?: string }> {
   const admin = createAdminClient();

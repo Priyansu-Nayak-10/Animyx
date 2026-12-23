@@ -25,7 +25,7 @@ import {
   type DubWatchLabel,
 } from '@/components/library/libraryUtils';
 
-export type AnimeCardVariant = 'library' | 'browse' | 'upcoming';
+type AnimeCardVariant = 'library' | 'browse' | 'upcoming';
 
 interface AnimeCardProps {
   anime: Anime;

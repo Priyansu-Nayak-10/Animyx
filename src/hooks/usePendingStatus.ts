@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type PendingPhase = 'idle' | 'pending' | 'slow' | 'error';
 
-export const SLOW_THRESHOLD_MS = 8000;
-export const DEFAULT_TIMEOUT_MS = 15000;
+const SLOW_THRESHOLD_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 15000;
 
 interface PendingOptions {
   slowAfterMs?: number;

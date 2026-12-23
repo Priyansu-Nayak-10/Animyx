@@ -7,7 +7,6 @@ import type {
   AniListSeason,
   Anime,
   AnimeDetail,
-  AnimeRecommendation,
   AnimeStatus,
 } from './types';
 import type {
@@ -27,7 +26,6 @@ const ANILIST_REVALIDATE = {
   TRENDING_SEASON: 3600, // 1h
   SCHEDULE: 300, // 5m - keep near-future airing times fresh
   DETAIL: 86400, // 24h
-  RECOMMENDATIONS: 21600, // 6h
   SEARCH: 300, // 5m
   GENRES: 604800, // 7 days
   WATCH_CHECK: 300, // 5m
@@ -632,7 +630,7 @@ export async function getSeasonAnime(
   return (data.Page?.media ?? []).map(normalizeAnime);
 }
 
-export async function getSeasonNowAnime(limit = 12): Promise<Anime[]> {
+async function getSeasonNowAnime(limit = 12): Promise<Anime[]> {
   const { season, year } = getCurrentAnimeSeason();
   return getSeasonAnime(season, year, limit);
 }
@@ -945,7 +943,7 @@ export async function getUpcomingAnime(limit = 18): Promise<Anime[]> {
   return items;
 }
 
-export const DISCOVER_THEMES = [
+const DISCOVER_THEMES = [
   'Isekai',
   'School',
   'Shounen',
@@ -987,11 +985,6 @@ export async function getAnimeGenresAndThemes(): Promise<{
   const themes = DISCOVER_THEMES.filter((t) => validTags.has(t));
 
   return { genres, themes };
-}
-
-export async function getAnimeGenres(): Promise<string[]> {
-  const { genres } = await getAnimeGenresAndThemes();
-  return genres;
 }
 
 export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
@@ -1291,7 +1284,7 @@ export async function getAnimeByIds(
   return out;
 }
 
-export interface SequelRelationNode {
+interface SequelRelationNode {
   id: number;
   malId: number | null;
   title: string;
@@ -1721,62 +1714,6 @@ export async function getAnimeByMalIds(malIds: number[]): Promise<Anime[]> {
     out.push(...(data.Page?.media ?? []).map(normalizeAnime));
   }
   return out;
-}
-
-export async function getAnimeRecommendationsCached(id: number): Promise<AnimeRecommendation[]> {
-  const query = `
-    query AnimeRecommendations($id: Int) {
-      Media(id: $id, type: ANIME) {
-        recommendations(sort: RATING_DESC, page: 1, perPage: 12) {
-          nodes {
-            mediaRecommendation {
-              id
-              format
-              averageScore
-              title {
-                english
-                romaji
-              }
-              coverImage {
-                extraLarge
-                large
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
-  const data = await anilistQuery<{
-    Media: {
-      recommendations?: {
-        nodes?: Array<{
-          mediaRecommendation?: {
-            id: number;
-            format?: string | null;
-            averageScore?: number | null;
-            title?: { english?: string | null; romaji?: string | null } | null;
-            coverImage?: { extraLarge?: string | null; large?: string | null } | null;
-          } | null;
-        }> | null;
-      } | null;
-    } | null;
-  }>('AnimeRecommendations', query, { id }, ANILIST_REVALIDATE.RECOMMENDATIONS);
-
-  return (data.Media?.recommendations?.nodes ?? [])
-    .map((n) => n.mediaRecommendation)
-    .filter((m): m is NonNullable<typeof m> => Boolean(m))
-    .map((m) => ({
-      id: m.id,
-      title: m.title?.english || m.title?.romaji || 'Unknown',
-      image: m.coverImage?.extraLarge || m.coverImage?.large || '',
-      score:
-        typeof m.averageScore === 'number' && m.averageScore > 0
-          ? Math.round((m.averageScore / 10) * 10) / 10
-          : null,
-      format: m.format ?? null,
-    }));
 }
 
 export async function getBatchAnimeRecommendations(ids: number[]): Promise<Anime[]> {

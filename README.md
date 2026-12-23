@@ -4,8 +4,8 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
 
 ## Data Source & Rate Limiting
 
-- **Data source**: Server-only GraphQL client (`src/lib/anilist/client.ts`) calling `POST https://graphql.anilist.co` (no API key required). The browser never calls AniList directly; `/api/search`, `/api/discover`, and `/api/schedule` proxy search, explore filtering, and schedule requests, `/api/dubs` serves batched MyDubList (CC BY 4.0) English dub status lookups, and `/api/cron/check` and `/api/telegram/webhook` handle background alerts and Telegram callbacks.
-- **Rate-limit & caching**: Enforces at least `700ms` between request start times (~85 req/min) and max `3` concurrent in-flight requests, with a `9000ms` timeout, up to 2 retries (`500ms`, `1000ms`, honoring `Retry-After`), Next.js `unstable_cache` (1h trending/season/schedule, 24h detail, 5m search, 7d genres), and an in-memory stale-response fallback.
+- **Data source**: Server-only GraphQL client (`src/lib/anilist/client.ts`) calling `POST https://graphql.anilist.co` (no API key required). The browser never calls AniList directly; `/api/search`, `/api/discover`, and `/api/schedule` proxy search, explore filtering, and schedule requests, `/api/dubs` serves batched MyDubList (CC BY 4.0) English dub status lookups, `/api/series/refresh` refreshes ongoing series chains, and `/api/cron/check`, `/api/cron/digest`, `/api/cron/watchdog`, and `/api/telegram/webhook/[botEnv]` handle background alerts and Telegram callbacks.
+- **Rate-limit & caching**: Enforces at least `700ms` between request start times and max `2` concurrent in-flight requests, with a `9000ms` timeout, up to 2 retries (`500ms`, `1200ms` + jitter, honoring `Retry-After` up to 30s), Next.js `unstable_cache` (1h trending/season, 24h detail, 6h recommendations, 5m schedule/search/watch-check, 7d genres), and an in-memory stale-response fallback.
 - **Image hosts**: `next.config.ts` allows `s4.anilist.co` and `*.anilist.co`.
 - **Dev health check**: `GET /api/health/anilist` (development only) reports AniList reachability and latency.
 
@@ -21,17 +21,14 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - `NEXT_PUBLIC_APP_URL` (`http://localhost:3000` locally, your Vercel URL in prod)
    - `NEXT_PUBLIC_CONTACT_EMAIL` *(optional)* — public contact email shown on `/contact`
    - `SUPABASE_SERVICE_ROLE_KEY` (server-only)
-   - `CRON_SECRET` (random secret for `/api/cron/check`)
-   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`
+   - `CRON_SECRET` (shared secret for `/api/cron/*` and `/api/series/refresh`)
+   - `ADMIN_USER_IDS` (comma-separated Supabase admin user UUIDs, server-only)
+   - `TELEGRAM_PROD_BOT_TOKEN`, `TELEGRAM_PROD_BOT_USERNAME`, `TELEGRAM_PROD_WEBHOOK_SECRET`
+   - `TELEGRAM_DEV_BOT_TOKEN`, `TELEGRAM_DEV_BOT_USERNAME`, `TELEGRAM_DEV_WEBHOOK_SECRET`, `DEV_TELEGRAM_CHAT_ID`
+   - *(Legacy fallback names `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` are also supported.)*
    - `DEBUG_LOGS` *(optional, default `false`)* — set to `'true'` for server-side AniList timing logs
-3. Initialize the database in **Supabase Dashboard -> SQL Editor** in this exact order:
-   - *(Optional, destructive)* `supabase/reset.sql` — **Warning:** drops all Animyx tables, triggers, and data; run ONLY when wiping everything for a fresh start.
-   - `supabase/migrations/0001_init.sql`
-   - `supabase/migrations/0002_notifications.sql`
-   - `supabase/migrations/0003_synopsis_metadata.sql`
-   - `supabase/migrations/0004_indexes.sql`
-   - `supabase/migrations/0005_profile_redesign.sql`
-   - `supabase/migrations/0006_security_hardening.sql`
+3. Apply migrations in **Supabase Dashboard -> SQL Editor** in numeric order:
+   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0017_series_refresh_cooldown.sql`
 4. Start the local dev server:
    ```bash
    npm run dev
@@ -45,19 +42,16 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
   - **Redirect URLs**: Add `https://animyx-ani.vercel.app/auth/callback`, `https://animyx-ani.vercel.app/**`, `http://localhost:3000/auth/callback`, and `http://localhost:3000/**`.
 - **Supabase Dashboard → Authentication → Providers → Email**: Email confirmation can be ON (shows check-email screen) or OFF (signs in immediately).
 
-## Scheduling & Telegram Setup (Vercel + External Scheduler)
+## Scheduling & Telegram Setup (Vercel + GitHub Workflows / External Cron)
 
 1. Add all variables from `.env.example` in **Vercel -> Project Settings -> Environment Variables**.
-2. Register the Telegram webhook once after deploying:
+2. Register the Telegram webhook(s) once after deploying:
    ```bash
-   npm run telegram:set-webhook
+   npm run telegram:set-webhook:prod
+   npm run telegram:set-webhook:dev
    ```
-3. Set up two external cron jobs (e.g. **cron-job.org**) with header `Authorization: Bearer <CRON_SECRET>`:
-   - **Episodes & Release-Day Job** (every 30 minutes, `*/30 * * * *`):
-     `POST https://<your-app-domain>/api/cron/check?job=episodes`
-     *(DB-first: only queries AniList for anime whose `next_airing_at` has passed.)*
-   - **Daily Sync & Upcoming Date Job** (once daily, e.g. `0 6 * * *`):
-     `POST https://<your-app-domain>/api/cron/check?job=daily`
-     *(Refreshes `next_airing_at`, `FINISHED` status, and upcoming release dates.)*
-
-*(Manual trigger workflow `.github/workflows/check-alerts.yml` also remains available via `workflow_dispatch`.)*
+3. Scheduled jobs (via `.github/workflows/check-alerts.yml`, `digest.yml`, `watchdog.yml` or an external scheduler) call with header `Authorization: Bearer <CRON_SECRET>`:
+   - **Episodes & Release-Day Job** (`*/30 * * * *`): `POST https://<your-app-domain>/api/cron/check?job=episodes`
+   - **Daily Sync & Upcoming Date Job** (`0 6 * * *`): `POST https://<your-app-domain>/api/cron/check?job=daily`
+   - **Weekly Digest** (`digest.yml`) & **Watchdog** (`watchdog.yml`): `POST /api/cron/digest` and `POST /api/cron/watchdog`
+   - **Series Stacks Daily Refresh** (optional Supabase Cron / scheduler): `POST /api/series/refresh`

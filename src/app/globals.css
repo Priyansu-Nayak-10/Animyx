@@ -107,17 +107,6 @@
   animation: pulseDot 1.4s infinite;
 }
 
-@keyframes axXpShimmer {
-  to {
-    background-position: 140px 0;
-  }
-}
-
-.ax-xp-shimmer {
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent) -60px 0 / 60px 100% no-repeat;
-  animation: axXpShimmer 2.4s infinite;
-}
-
 /* Landing page key-visual utilities */
 .landing-atmosphere {
   background-image:
@@ -379,48 +368,6 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-
-.ax-stat-num {
-  background: linear-gradient(90deg, #ffffff, var(--ax-accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.ax-stat {
-  position: relative;
-  overflow: hidden;
-  background: var(--ax-card);
-  border: 1px solid var(--ax-line);
-  border-radius: 14px;
-  transition: transform 0.25s ease, border-color 0.25s ease;
-}
-
-.ax-stat::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: linear-gradient(var(--ax-violet), var(--ax-magenta));
-}
-
-.ax-stat::after {
-  content: "✦";
-  position: absolute;
-  right: 12px;
-  bottom: -14px;
-  font-size: 4.6rem;
-  color: var(--ax-violet);
-  opacity: 0.1;
-  pointer-events: none;
-}
-
-.ax-stat:hover {
-  transform: translateY(-3px);
-  border-color: rgba(192, 38, 211, 0.5);
 }
 
 @keyframes axUp {

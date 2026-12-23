@@ -22,16 +22,16 @@ export function isMainSeasonFormat(format: string | null | undefined): boolean {
   return Boolean(format && MAIN_SEASON_FORMATS.has(format));
 }
 
-export function isBridgeFormat(format: string | null | undefined): boolean {
+function isBridgeFormat(format: string | null | undefined): boolean {
   return Boolean(format && CHAIN_BRIDGE_FORMATS.has(format));
 }
 
-export function isReleasedStatus(rawStatus: string | null | undefined): boolean {
+function isReleasedStatus(rawStatus: string | null | undefined): boolean {
   if (!rawStatus) return false;
   return rawStatus !== 'NOT_YET_RELEASED';
 }
 
-export function computeStartDateKey(
+function computeStartDateKey(
   date: FuzzyDate | null | undefined,
   yearFallback: number | null | undefined,
 ): number | null {

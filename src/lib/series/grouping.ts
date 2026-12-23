@@ -6,7 +6,7 @@ import type {
   SeriesMemberRecord,
 } from './types';
 
-export type SeriesSortKey = 'updated' | 'title' | 'rating';
+type SeriesSortKey = 'updated' | 'title' | 'rating';
 
 export interface GroupCompletedOptions {
   search?: string;

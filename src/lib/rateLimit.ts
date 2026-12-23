@@ -14,7 +14,7 @@ const MAX_CACHE_ENTRIES = 300;
 const buckets = new Map<string, Bucket>();
 const responseCache = new Map<string, CacheEntry>();
 
-export function getClientIp(req: NextRequest): string {
+function getClientIp(req: NextRequest): string {
   const xff = req.headers.get('x-forwarded-for');
   if (xff) {
     const first = xff.split(',')[0]?.trim();

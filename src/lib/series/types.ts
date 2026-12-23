@@ -1,6 +1,6 @@
 import type { AniListMediaStatus, FuzzyDate } from '@/lib/anilist/types';
 
-export type SeriesChainStatus = 'complete' | 'incomplete' | 'oversized' | 'error';
+type SeriesChainStatus = 'complete' | 'incomplete' | 'oversized' | 'error';
 
 export const MAX_CHAIN_SIZE = 30;
 export const MAIN_SEASON_FORMATS = new Set(['TV', 'ONA']);

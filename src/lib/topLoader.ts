@@ -1,4 +1,4 @@
-export type TopLoaderPhase = 'idle' | 'loading' | 'slow' | 'error';
+type TopLoaderPhase = 'idle' | 'loading' | 'slow' | 'error';
 
 export interface TopLoaderSnapshot {
   phase: TopLoaderPhase;
