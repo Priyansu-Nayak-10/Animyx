@@ -3,13 +3,17 @@
 import { useEffect, useState } from 'react';
 import type { Anime, AnimeStatus } from '@/lib/anilist/types';
 import type { LibraryEntry } from '@/components/providers/LibraryProvider';
+import type { LibraryCardGroup } from '@/lib/series/types';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { StackedSeriesCard } from './StackedSeriesCard';
 
 interface LibraryGridProps {
   entries: LibraryEntry[];
+  groups?: LibraryCardGroup<LibraryEntry>[];
   enrichedMap: Record<number, Anime>;
   animationKey: string;
   onEdit: (entry: LibraryEntry) => void;
+  onOpenStack?: (group: LibraryCardGroup<LibraryEntry>) => void;
 }
 
 function entryToAnime(entry: LibraryEntry): Anime {
@@ -38,9 +42,11 @@ function entryToAnime(entry: LibraryEntry): Anime {
 
 export function LibraryGrid({
   entries,
+  groups,
   enrichedMap,
   animationKey,
   onEdit,
+  onOpenStack,
 }: LibraryGridProps) {
   const [nowSec, setNowSec] = useState<number | null>(null);
 
@@ -54,18 +60,46 @@ export function LibraryGrid({
       key={animationKey}
       className="mt-[26px] grid grid-cols-2 gap-x-3 gap-y-[22px] sm:grid-cols-[repeat(auto-fill,minmax(172px,1fr))] sm:gap-x-[18px] sm:gap-y-[26px]"
     >
-      {entries.map((entry, idx) => (
-        <AnimeCard
-          key={entry.anilist_id}
-          variant="library"
-          entry={entry}
-          anime={enrichedMap[entry.anilist_id] ?? entryToAnime(entry)}
-          index={idx}
-          nowSec={nowSec}
-          animateEntrance
-          onEdit={onEdit}
-        />
-      ))}
+      {groups
+        ? groups.map((group, idx) => {
+            if (group.kind === 'stack' && onOpenStack) {
+              return (
+                <StackedSeriesCard
+                  key={group.key}
+                  group={group}
+                  enrichedMap={enrichedMap}
+                  index={idx}
+                  animateEntrance
+                  onOpen={onOpenStack}
+                />
+              );
+            }
+            const entry = group.entries[0];
+            return (
+              <AnimeCard
+                key={entry.anilist_id}
+                variant="library"
+                entry={entry}
+                anime={enrichedMap[entry.anilist_id] ?? entryToAnime(entry)}
+                index={idx}
+                nowSec={nowSec}
+                animateEntrance
+                onEdit={onEdit}
+              />
+            );
+          })
+        : entries.map((entry, idx) => (
+            <AnimeCard
+              key={entry.anilist_id}
+              variant="library"
+              entry={entry}
+              anime={enrichedMap[entry.anilist_id] ?? entryToAnime(entry)}
+              index={idx}
+              nowSec={nowSec}
+              animateEntrance
+              onEdit={onEdit}
+            />
+          ))}
     </div>
   );
 }

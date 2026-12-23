@@ -7,14 +7,20 @@ import { cn } from '@/lib/utils';
 
 type ToastTone = 'info' | 'success' | 'error';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface ToastItem {
   id: string;
   message: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 interface ToastContextValue {
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: (message: string, tone?: ToastTone, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -27,10 +33,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showToast = useCallback(
-    (message: string, tone: ToastTone = 'info') => {
+    (message: string, tone: ToastTone = 'info', action?: ToastAction) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
-      window.setTimeout(() => dismiss(id), 3500);
+      setToasts((prev) => [...prev.slice(-3), { id, message, tone, action }]);
+      const durationMs = action ? 6000 : 3500;
+      window.setTimeout(() => dismiss(id), durationMs);
     },
     [dismiss],
   );
@@ -62,11 +69,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {toast.tone === 'error' && <AlertCircle className="h-4 w-4 shrink-0" />}
               {toast.tone === 'info' && <Info className="h-4 w-4 shrink-0 text-accent" />}
               <span className="flex-1 text-text">{toast.message}</span>
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.action?.onClick();
+                    dismiss(toast.id);
+                  }}
+                  className="shrink-0 rounded-lg bg-[linear-gradient(135deg,#7c3aed,#c026d3)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-95 cursor-pointer"
+                >
+                  {toast.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(toast.id)}
-                className="flex min-h-8 min-w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-text"
+                className="flex min-h-8 min-w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-text cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

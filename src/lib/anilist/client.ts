@@ -10,6 +10,11 @@ import type {
   AnimeRecommendation,
   AnimeStatus,
 } from './types';
+import type {
+  ChainNodeBrief,
+  ChainNodeWithRelations,
+  ChainRelationEdge,
+} from '@/lib/series/types';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const REQUEST_TIMEOUT_MS = 9000;
@@ -1417,6 +1422,135 @@ export async function getAnimeSequelRelationsByIds(
         });
       }
       out.push({ id: m.id, ...(sourceTitle ? { sourceTitle } : {}), sequels });
+    }
+  }
+  return out;
+}
+
+const CHAIN_NODE_FIELDS = `
+  id
+  type
+  format
+  status
+  episodes
+  seasonYear
+  startDate {
+    year
+    month
+    day
+  }
+  title {
+    english
+    romaji
+  }
+  coverImage {
+    extraLarge
+    large
+  }
+`;
+
+/**
+ * Fetches PREQUEL and SEQUEL relation edges for up to 50 anime IDs per AniList query.
+ * Preserves relationsComplete=false whenever AniList omits relations.edges so partial
+ * responses are never saved as final series chains.
+ */
+export async function getAnimeChainRelationsByIds(
+  ids: number[],
+  revalidateSeconds: number = ANILIST_REVALIDATE.DETAIL,
+): Promise<ChainNodeWithRelations[]> {
+  const unique = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0)));
+  if (unique.length === 0) return [];
+
+  const query = `
+    query AnimeChainRelations($ids: [Int], $perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(id_in: $ids, type: ANIME, isAdult: false) {
+          ${CHAIN_NODE_FIELDS}
+          relations {
+            edges {
+              relationType
+              node {
+                ${CHAIN_NODE_FIELDS}
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  type RawChainNode = {
+    id: number;
+    type?: string | null;
+    format?: string | null;
+    status?: AniListMediaStatus | null;
+    episodes?: number | null;
+    seasonYear?: number | null;
+    startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
+    title?: { english?: string | null; romaji?: string | null } | null;
+    coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+  };
+
+  type RawChainMedia = RawChainNode & {
+    relations?: {
+      edges?: Array<{
+        relationType?: string | null;
+        node?: RawChainNode | null;
+      }> | null;
+    } | null;
+  };
+
+  const toBrief = (raw: RawChainNode): ChainNodeBrief => ({
+    id: raw.id,
+    titleEnglish: raw.title?.english?.trim() || null,
+    titleRomaji: raw.title?.romaji?.trim() || null,
+    format: raw.format ?? null,
+    rawStatus: raw.status ?? null,
+    episodes: typeof raw.episodes === 'number' ? raw.episodes : null,
+    year: raw.startDate?.year ?? raw.seasonYear ?? null,
+    startDate: raw.startDate
+      ? {
+          year: raw.startDate.year ?? null,
+          month: raw.startDate.month ?? null,
+          day: raw.startDate.day ?? null,
+        }
+      : null,
+    imageUrl: raw.coverImage?.extraLarge || raw.coverImage?.large || null,
+  });
+
+  const out: ChainNodeWithRelations[] = [];
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const data = await anilistQuery<{ Page: { media: RawChainMedia[] } }>(
+      'AnimeChainRelations',
+      query,
+      { ids: chunk, perPage: chunk.length },
+      revalidateSeconds,
+    );
+
+    for (const m of data.Page?.media ?? []) {
+      const relationsComplete = Boolean(m.relations && Array.isArray(m.relations.edges));
+      const edges: ChainRelationEdge[] = [];
+      const seenEdgeKeys = new Set<string>();
+
+      if (relationsComplete) {
+        for (const edge of m.relations?.edges ?? []) {
+          const rel = edge.relationType;
+          const node = edge.node;
+          if (!node || node.type !== 'ANIME') continue;
+          if (rel !== 'PREQUEL' && rel !== 'SEQUEL') continue;
+          const key = `${rel}:${node.id}`;
+          if (seenEdgeKeys.has(key)) continue;
+          seenEdgeKeys.add(key);
+          edges.push({ relationType: rel, node: toBrief(node) });
+        }
+      }
+
+      out.push({
+        ...toBrief(m),
+        relationsComplete,
+        edges,
+      });
     }
   }
   return out;

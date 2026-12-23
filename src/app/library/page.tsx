@@ -1,16 +1,27 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState, useTransition } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Bookmark, X } from 'lucide-react';
+import { Bookmark, Layers, Loader2, RotateCw, X } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { getBatchedAnimeCardsAction } from '@/lib/actions/library';
+import {
+  buildMissingSeriesBatchAction,
+  getCompletedSeriesGroupsAction,
+  getUserStackStateAction,
+  refreshUserCompletedSeriesAction,
+  setSeriesOverrideAction,
+  setStackSeasonsPreferenceAction,
+} from '@/lib/actions/series';
+import { groupCompletedEntries } from '@/lib/series/grouping';
+import type { ClientSeriesInfo } from '@/lib/series/types';
 import { doneTopLoader, startTopLoader } from '@/lib/topLoader';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { useToast } from '@/components/ui/Toast';
 import { Button, IconButton } from '@/components/ui/primitives';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { DubWatchGrid } from '@/components/library/DubWatchGrid';
@@ -20,6 +31,8 @@ import { LibraryToolbar } from '@/components/library/LibraryToolbar';
 import { LibraryGrid } from '@/components/library/LibraryGrid';
 import { LibraryList } from '@/components/library/LibraryList';
 import { LibraryEmptyState } from '@/components/library/LibraryEmptyState';
+import { StackDetailModal } from '@/components/library/StackDetailModal';
+import { cn } from '@/lib/utils';
 import type { LibraryTab, SortKey } from '@/components/library/libraryUtils';
 
 const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch'>, { title: string; message: string }> = {
@@ -116,6 +129,7 @@ function LibraryContent() {
     });
   };
 
+  const { showToast } = useToast();
   const [view, setView] = useState<'list' | 'grid'>('grid');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('updated');
@@ -123,14 +137,56 @@ function LibraryContent() {
   const [editingEntry, setEditingEntry] = useState<LibraryEntry | null>(null);
   const [removingEntry, setRemovingEntry] = useState<LibraryEntry | null>(null);
   const [enrichedMap, setEnrichedMap] = useState<Record<number, Anime>>({});
+  const [seriesByAnimeId, setSeriesByAnimeId] = useState<Map<number, ClientSeriesInfo>>(
+    () => new Map(),
+  );
+  const [stackSeasons, setStackSeasons] = useState<boolean>(true);
+  const [excludedIds, setExcludedIds] = useState<Set<number>>(() => new Set());
+  const [openStackKey, setOpenStackKey] = useState<string | null>(null);
+  const [refreshingSeries, setRefreshingSeries] = useState(false);
+  const [refreshCooldownSec, setRefreshCooldownSec] = useState(0);
+  const requestedSeriesBuildRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     const saved = window.localStorage.getItem('animyx:library-view');
-    if (saved === 'grid' || saved === 'list') {
-      const raf = window.requestAnimationFrame(() => setView(saved));
+    const savedStack = window.localStorage.getItem('animyx:stack-seasons');
+    if (saved === 'grid' || saved === 'list' || savedStack === '0' || savedStack === '1') {
+      const raf = window.requestAnimationFrame(() => {
+        if (saved === 'grid' || saved === 'list') setView(saved);
+        if (savedStack === '0') setStackSeasons(false);
+        if (savedStack === '1') setStackSeasons(true);
+      });
       return () => window.cancelAnimationFrame(raf);
     }
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void getUserStackStateAction()
+      .then((res) => {
+        if (cancelled || !res.ready) return;
+        if (typeof res.stackSeasons === 'boolean') {
+          setStackSeasons(res.stackSeasons);
+          window.localStorage.setItem('animyx:stack-seasons', res.stackSeasons ? '1' : '0');
+        }
+        setExcludedIds(new Set(res.excludedIds));
+      })
+      .catch(() => {
+        // Keep localStorage fallback silently
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (refreshCooldownSec <= 0) return;
+    const id = window.setTimeout(() => {
+      setRefreshCooldownSec((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [refreshCooldownSec]);
 
   const toggleView = (next: 'list' | 'grid') => {
     setView(next);
@@ -175,6 +231,176 @@ function LibraryContent() {
     });
     return list;
   }, [allEntries, activeTab, search, tagFilter, sortBy]);
+
+  const completedEntries = useMemo(
+    () => allEntries.filter((e) => e.status === 'completed'),
+    [allEntries],
+  );
+
+  // Stage 1: Load saved series groups for Completed tab (Grid view shows seasons side by side).
+  // Never blocks initial card rendering or shows an error screen if migration 0016 isn't applied yet.
+  const completedIdsKey = useMemo(
+    () => completedEntries.map((e) => e.anilist_id).sort((a, b) => a - b).join(','),
+    [completedEntries],
+  );
+
+  useEffect(() => {
+    if (!user || activeTab !== 'completed' || !completedIdsKey) return;
+    let cancelled = false;
+    const ids = completedIdsKey.split(',').map(Number).filter(Boolean);
+
+    const mergeSeries = (items: ClientSeriesInfo[]) => {
+      if (items.length === 0) return;
+      setSeriesByAnimeId((prev) => {
+        const next = new Map(prev);
+        for (const s of items) {
+          for (const m of s.members) {
+            next.set(m.anilist_id, s);
+          }
+        }
+        return next;
+      });
+    };
+
+    void getCompletedSeriesGroupsAction(ids)
+      .then(async (res) => {
+        if (cancelled || !res.ready) return;
+        mergeSeries(res.series);
+
+        const knownIds = new Set<number>(res.deferredIds);
+        for (const s of res.series) {
+          for (const m of s.members) knownIds.add(m.anilist_id);
+        }
+
+        const missingIds = ids.filter(
+          (id) => !knownIds.has(id) && !requestedSeriesBuildRef.current.has(id),
+        );
+        if (missingIds.length === 0) return;
+
+        // Build missing groups in small background batches (12 seeds/call)
+        for (let i = 0; i < missingIds.length; i += 12) {
+          if (cancelled) break;
+          const batch = missingIds.slice(i, i + 12);
+          for (const id of batch) requestedSeriesBuildRef.current.add(id);
+          const built = await buildMissingSeriesBatchAction(batch);
+          if (cancelled || !built.ready) break;
+          mergeSeries(built.series);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: always keep showing normal cards
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, activeTab, completedIdsKey]);
+
+  const completedGrouped = useMemo(() => {
+    if (activeTab !== 'completed') return null;
+    return groupCompletedEntries(completedEntries, seriesByAnimeId, {
+      search,
+      tagFilter,
+      sortBy,
+      excludedIds,
+      stackEnabled: stackSeasons,
+    });
+  }, [activeTab, completedEntries, seriesByAnimeId, search, tagFilter, sortBy, excludedIds, stackSeasons]);
+
+  const activeOpenStack = useMemo(() => {
+    if (!openStackKey || !completedGrouped) return null;
+    const found = completedGrouped.groups.find(
+      (g) => g.key === openStackKey && g.kind === 'stack',
+    );
+    return found ?? null;
+  }, [openStackKey, completedGrouped]);
+
+  const handleToggleStackSeasons = useCallback(() => {
+    const next = !stackSeasons;
+    setStackSeasons(next);
+    if (!next) setOpenStackKey(null);
+    window.localStorage.setItem('animyx:stack-seasons', next ? '1' : '0');
+    void setStackSeasonsPreferenceAction(next);
+  }, [stackSeasons]);
+
+  const handleRemoveFromStack = useCallback(
+    async (entry: LibraryEntry) => {
+      const title = entry.title || `Anime #${entry.anilist_id}`;
+      setExcludedIds((prev) => new Set(prev).add(entry.anilist_id));
+
+      const res = await setSeriesOverrideAction(entry.anilist_id, true);
+      if (!res.ok) {
+        setExcludedIds((prev) => {
+          const rollback = new Set(prev);
+          rollback.delete(entry.anilist_id);
+          return rollback;
+        });
+        showToast('Could not remove from stack. Try again.', 'error');
+        return;
+      }
+
+      showToast(`Removed ${title} from stack`, 'info', {
+        label: 'Undo',
+        onClick: () => {
+          setExcludedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(entry.anilist_id);
+            return next;
+          });
+          void setSeriesOverrideAction(entry.anilist_id, false);
+        },
+      });
+    },
+    [showToast],
+  );
+
+  const handleRefreshSeries = useCallback(async () => {
+    if (refreshingSeries || refreshCooldownSec > 0 || completedEntries.length === 0) return;
+    setRefreshingSeries(true);
+
+    // Pick one seed per known series root + any ungrouped completed IDs (up to 20 seeds)
+    const seeds = new Set<number>();
+    for (const e of completedEntries) {
+      const s = seriesByAnimeId.get(e.anilist_id);
+      seeds.add(s ? s.rootAnilistId : e.anilist_id);
+    }
+
+    try {
+      const res = await refreshUserCompletedSeriesAction(Array.from(seeds));
+      if (res.cooldownRemainingSec > 0) {
+        setRefreshCooldownSec(res.cooldownRemainingSec);
+      }
+      if (!res.ok) {
+        if (res.cooldownRemainingSec > 0 && res.refreshed === 0) {
+          showToast('Series refresh is on cooldown. Try again shortly.', 'info');
+        } else {
+          showToast('AniList is busy right now. Showing saved stacks.', 'info');
+        }
+        return;
+      }
+      if (res.series.length > 0) {
+        setSeriesByAnimeId((prev) => {
+          const next = new Map(prev);
+          for (const s of res.series) {
+            for (const m of s.members) {
+              next.set(m.anilist_id, s);
+            }
+          }
+          return next;
+        });
+      }
+      showToast('Series stacks refreshed', 'success');
+    } catch {
+      showToast('AniList is busy right now. Showing saved stacks.', 'info');
+    } finally {
+      setRefreshingSeries(false);
+    }
+  }, [refreshingSeries, refreshCooldownSec, completedEntries, seriesByAnimeId, showToast]);
+
+  const gridEntries =
+    activeTab === 'completed' && completedGrouped
+      ? completedGrouped.orderedEntries
+      : filtered;
 
   const sortedDubWatches = useMemo(() => {
     const items = Array.from(dubWatches.values());
@@ -317,6 +543,74 @@ function LibraryContent() {
             allTags={allTags}
           />
 
+          {activeTab === 'completed' && view === 'grid' && completedGrouped && completedGrouped.animeCount > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-0.5">
+              <p className="text-xs font-medium text-[#a9a5c4] tabular-nums">
+                {completedGrouped.animeCount} anime · {completedGrouped.cardCount}{' '}
+                {completedGrouped.cardCount === 1 ? 'card' : 'cards'}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={refreshingSeries || refreshCooldownSec > 0}
+                  onClick={() => void handleRefreshSeries()}
+                  title={
+                    refreshCooldownSec > 0
+                      ? `Refresh available in ${Math.ceil(refreshCooldownSec / 60)}m`
+                      : 'Check AniList for new seasons'
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--ax-line)] bg-[var(--ax-card)] px-3 text-xs font-medium text-[#b9b5d6] transition-colors hover:border-[var(--ax-violet)] hover:text-white disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {refreshingSeries ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#c084fc]" aria-hidden="true" />
+                  ) : (
+                    <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {refreshingSeries
+                      ? 'Refreshing…'
+                      : refreshCooldownSec > 0
+                        ? `Refresh (${Math.ceil(refreshCooldownSec / 60)}m)`
+                        : 'Refresh'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={stackSeasons}
+                  onClick={handleToggleStackSeasons}
+                  className={cn(
+                    'flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer',
+                    stackSeasons
+                      ? 'border-[rgba(168,85,247,0.55)] bg-[rgba(124,58,237,0.16)] text-white'
+                      : 'border-[var(--ax-line)] bg-[var(--ax-card)] text-[var(--ax-muted)] hover:border-[var(--ax-violet)] hover:text-white',
+                  )}
+                >
+                  <Layers className="h-3.5 w-3.5 text-[#e879f9]" aria-hidden="true" />
+                  <span>Stack seasons</span>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'relative h-4 w-7 rounded-full transition-colors',
+                      stackSeasons
+                        ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)]'
+                        : 'bg-[#2a2940]',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'absolute top-[2px] h-3 w-3 rounded-full transition-all',
+                        stackSeasons ? 'left-[14px] bg-white' : 'left-[2px] bg-[#8f8ab5]',
+                      )}
+                    />
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {filtered.length === 0 ? (
             <div className="mt-[26px]">
               {hasFilters ? (
@@ -337,10 +631,12 @@ function LibraryContent() {
             </div>
           ) : view === 'grid' ? (
             <LibraryGrid
-              entries={filtered}
+              entries={gridEntries}
+              groups={activeTab === 'completed' ? completedGrouped?.groups : undefined}
               enrichedMap={enrichedMap}
-              animationKey={animationKey}
+              animationKey={`${animationKey}-${stackSeasons ? 'stacked' : 'flat'}`}
               onEdit={setEditingEntry}
+              onOpenStack={(group) => setOpenStackKey(group.key)}
             />
           ) : (
             <LibraryList
@@ -356,6 +652,15 @@ function LibraryContent() {
           )}
         </>
       )}
+
+      {/* Opened Series Stack Modal / Bottom Sheet */}
+      <StackDetailModal
+        group={activeOpenStack}
+        enrichedMap={enrichedMap}
+        onClose={() => setOpenStackKey(null)}
+        onEditEntry={(entry) => setEditingEntry(entry)}
+        onRemoveFromStack={(entry) => void handleRemoveFromStack(entry)}
+      />
 
       {/* Edit Notes / Tags Sheet */}
       {editingEntry && (
