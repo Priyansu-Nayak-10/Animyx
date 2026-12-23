@@ -30,6 +30,8 @@ export interface AnimeUpdateItem {
   headline: string;
   sourceLabel: string;
   updatedAt: number;
+  format?: string | null;
+  trailer?: { id: string; site?: string | null } | null;
 }
 
 export interface TopRatedEpisodeItem {
@@ -411,6 +413,8 @@ export async function getAnimeUpdates(): Promise<{
       headline,
       sourceLabel: 'listed on AniList',
       updatedAt,
+      format: m.format ?? null,
+      trailer: m.trailer?.id ? { id: m.trailer.id, site: m.trailer.site ?? null } : null,
     };
   });
 

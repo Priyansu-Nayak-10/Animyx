@@ -40,6 +40,8 @@ async function UpdatesSection() {
         updates={data.updates}
         topEpisodes={data.topEpisodes}
         serverNowSec={serverNowSec}
+        fromCache={fromCache}
+        updatedAt={updatedAt}
       />
     </div>
   );
