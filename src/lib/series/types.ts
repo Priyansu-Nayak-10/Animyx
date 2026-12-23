@@ -94,3 +94,14 @@ export interface LibraryCardGroup<T extends GroupableLibraryEntry> {
   /** Main seasons metadata when part of a complete series stack. */
   seriesMembers: SeriesMemberRecord[];
 }
+
+export interface SeriesExtraItem {
+  id: number;
+  title: string;
+  format: string | null;
+  relationLabel: string;
+  rawStatus: AniListMediaStatus | null;
+  episodes: number | null;
+  year: number | null;
+  imageUrl: string | null;
+}

@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Bookmark, Layers, Loader2, RotateCw, X } from 'lucide-react';
+import { Bookmark, Layers, Loader2, RotateCcw, RotateCw, X } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { getBatchedAnimeCardsAction } from '@/lib/actions/library';
 import {
@@ -14,10 +14,11 @@ import {
   setStackSeasonsPreferenceAction,
 } from '@/lib/actions/series';
 import { groupCompletedEntries } from '@/lib/series/grouping';
-import type { ClientSeriesInfo } from '@/lib/series/types';
+import type { ClientSeriesInfo, SeriesMemberRecord } from '@/lib/series/types';
 import { doneTopLoader, startTopLoader } from '@/lib/topLoader';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { LIBRARY_STATUSES, type LibraryStatus } from '@/components/ui/StatusBadge';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -171,6 +172,9 @@ function LibraryContent() {
           window.localStorage.setItem('animyx:stack-seasons', res.stackSeasons ? '1' : '0');
         }
         setExcludedIds(new Set(res.excludedIds));
+        if (res.cooldownRemainingSec > 0) {
+          setRefreshCooldownSec(res.cooldownRemainingSec);
+        }
       })
       .catch(() => {
         // Keep localStorage fallback silently
@@ -352,6 +356,71 @@ function LibraryContent() {
       });
     },
     [showToast],
+  );
+
+  const handleAddBackToStack = useCallback(
+    async (anilistId: number) => {
+      setExcludedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(anilistId);
+        return next;
+      });
+      const res = await setSeriesOverrideAction(anilistId, false);
+      if (!res.ok) {
+        setExcludedIds((prev) => new Set(prev).add(anilistId));
+        showToast('Could not add back to stack. Try again.', 'error');
+        return;
+      }
+      showToast('Added back to stack', 'success');
+    },
+    [showToast],
+  );
+
+  const handleMarkSeasonCompleted = useCallback(
+    async (member: SeriesMemberRecord) => {
+      const prev = entries.get(member.anilist_id);
+      const snapshot = {
+        title: member.title,
+        image_url: member.image_url,
+        format: member.format,
+        episodes_total: member.episodes,
+        airing_status: member.raw_status ?? 'Finished',
+        year: member.year,
+      };
+
+      const ok = await updateLibraryEntry(
+        member.anilist_id,
+        { status: 'completed' },
+        snapshot,
+      );
+      if (!ok) return;
+
+      showToast(`Marked ${member.title} as Completed`, 'success', {
+        label: 'Undo',
+        onClick: () => {
+          if (!prev) {
+            void removeLibraryEntry(member.anilist_id);
+          } else {
+            void updateLibraryEntry(
+              member.anilist_id,
+              {
+                status: prev.status,
+                rating: prev.rating,
+                tags: prev.tags,
+                notes: prev.notes,
+              },
+              snapshot,
+            );
+          }
+        },
+      });
+    },
+    [entries, updateLibraryEntry, removeLibraryEntry, showToast],
+  );
+
+  const excludedCompletedEntries = useMemo(
+    () => completedEntries.filter((e) => excludedIds.has(e.anilist_id)),
+    [completedEntries, excludedIds],
   );
 
   const handleRefreshSeries = useCallback(async () => {
@@ -551,6 +620,29 @@ function LibraryContent() {
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                {excludedCompletedEntries.length > 0 && (
+                  <Dropdown
+                    ariaLabel="Restore unstacked seasons"
+                    value=""
+                    searchable={excludedCompletedEntries.length > 8}
+                    onChange={(val) => {
+                      const id = Number(val);
+                      if (id > 0) void handleAddBackToStack(id);
+                    }}
+                    options={excludedCompletedEntries.map((e) => ({
+                      value: String(e.anilist_id),
+                      label: `Add back: ${e.title || `Anime #${e.anilist_id}`}`,
+                    }))}
+                    renderTrigger={() => (
+                      <span className="inline-flex items-center gap-1.5">
+                        <RotateCcw className="h-3.5 w-3.5 text-[#c084fc]" aria-hidden="true" />
+                        <span>Unstacked ({excludedCompletedEntries.length})</span>
+                      </span>
+                    )}
+                    triggerClassName="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--ax-line)] bg-[var(--ax-card)] px-3 text-xs font-medium text-[#e9d5ff] transition-colors hover:border-[var(--ax-violet)] cursor-pointer"
+                  />
+                )}
+
                 <button
                   type="button"
                   disabled={refreshingSeries || refreshCooldownSec > 0}
@@ -657,9 +749,13 @@ function LibraryContent() {
       <StackDetailModal
         group={activeOpenStack}
         enrichedMap={enrichedMap}
+        allEntries={entries}
+        excludedIds={excludedIds}
         onClose={() => setOpenStackKey(null)}
         onEditEntry={(entry) => setEditingEntry(entry)}
         onRemoveFromStack={(entry) => void handleRemoveFromStack(entry)}
+        onAddBackToStack={(anilistId) => void handleAddBackToStack(anilistId)}
+        onMarkCompleted={handleMarkSeasonCompleted}
       />
 
       {/* Edit Notes / Tags Sheet */}

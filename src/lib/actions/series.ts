@@ -1,15 +1,41 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getAnimeExtrasByIds } from '@/lib/anilist/client';
 import {
   buildAndPersistSeriesBatch,
   readSeriesForAnimeIds,
   refreshSeriesChainsBySeedIds,
 } from '@/lib/series/repository';
-import type { ClientSeriesInfo } from '@/lib/series/types';
+import type { ClientSeriesInfo, SeriesExtraItem } from '@/lib/series/types';
 
 const MANUAL_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
 const manualRefreshTimestamps = new Map<string, number>();
+
+/**
+ * Verifies that every requested anilist_id belongs to the authenticated user's
+ * own `library_entries` so users cannot probe or trigger AniList fetches for arbitrary IDs.
+ */
+async function filterUserOwnedAnimeIds(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  anilistIds: number[],
+): Promise<number[]> {
+  const unique = Array.from(
+    new Set(anilistIds.filter((id) => Number.isInteger(id) && id > 0)),
+  );
+  if (unique.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from('library_entries')
+    .select('anilist_id')
+    .eq('user_id', userId)
+    .in('anilist_id', unique);
+
+  if (error || !data) return [];
+  return data.map((row) => row.anilist_id as number);
+}
 
 export async function getCompletedSeriesGroupsAction(anilistIds: number[]): Promise<{
   ready: boolean;
@@ -23,7 +49,11 @@ export async function getCompletedSeriesGroupsAction(anilistIds: number[]): Prom
   if (!user) return { ready: false, series: [], deferredIds: [] };
 
   try {
-    return await readSeriesForAnimeIds(anilistIds);
+    const ownedIds = await filterUserOwnedAnimeIds(supabase, user.id, anilistIds);
+    if (ownedIds.length === 0) {
+      return { ready: true, series: [], deferredIds: [] };
+    }
+    return await readSeriesForAnimeIds(ownedIds);
   } catch {
     return { ready: false, series: [], deferredIds: [] };
   }
@@ -42,7 +72,11 @@ export async function buildMissingSeriesBatchAction(anilistIds: number[]): Promi
   if (!user) return { ok: false, ready: false, built: 0, series: [] };
 
   try {
-    return await buildAndPersistSeriesBatch(anilistIds);
+    const ownedIds = await filterUserOwnedAnimeIds(supabase, user.id, anilistIds);
+    if (ownedIds.length === 0) {
+      return { ok: true, ready: true, built: 0, series: [] };
+    }
+    return await buildAndPersistSeriesBatch(ownedIds);
   } catch {
     return { ok: false, ready: true, built: 0, series: [] };
   }
@@ -52,18 +86,21 @@ export async function getUserStackStateAction(): Promise<{
   ready: boolean;
   stackSeasons: boolean | null;
   excludedIds: number[];
+  cooldownRemainingSec: number;
 }> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ready: false, stackSeasons: null, excludedIds: [] };
+  if (!user) {
+    return { ready: false, stackSeasons: null, excludedIds: [], cooldownRemainingSec: 0 };
+  }
 
   try {
     const [prefRes, overridesRes] = await Promise.all([
       supabase
         .from('user_library_preferences')
-        .select('stack_seasons')
+        .select('*')
         .eq('user_id', user.id)
         .maybeSingle(),
       supabase
@@ -74,20 +111,32 @@ export async function getUserStackStateAction(): Promise<{
     ]);
 
     if (prefRes.error || overridesRes.error) {
-      return { ready: false, stackSeasons: null, excludedIds: [] };
+      return { ready: false, stackSeasons: null, excludedIds: [], cooldownRemainingSec: 0 };
     }
 
+    const prefRow = prefRes.data as {
+      stack_seasons?: boolean;
+      last_manual_series_refresh_at?: string | null;
+    } | null;
+
     const stackSeasons =
-      typeof prefRes.data?.stack_seasons === 'boolean'
-        ? prefRes.data.stack_seasons
-        : null;
+      typeof prefRow?.stack_seasons === 'boolean' ? prefRow.stack_seasons : null;
     const excludedIds = (overridesRes.data ?? [])
       .map((r) => r.anilist_id as number)
       .filter((id) => Number.isInteger(id) && id > 0);
 
-    return { ready: true, stackSeasons, excludedIds };
+    let cooldownRemainingSec = 0;
+    const lastRefreshIso = prefRow?.last_manual_series_refresh_at;
+    if (lastRefreshIso) {
+      const elapsed = Date.now() - Date.parse(lastRefreshIso);
+      if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+        cooldownRemainingSec = Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+      }
+    }
+
+    return { ready: true, stackSeasons, excludedIds, cooldownRemainingSec };
   } catch {
-    return { ready: false, stackSeasons: null, excludedIds: [] };
+    return { ready: false, stackSeasons: null, excludedIds: [], cooldownRemainingSec: 0 };
   }
 }
 
@@ -134,6 +183,11 @@ export async function setSeriesOverrideAction(
 
   try {
     if (excluded) {
+      const owned = await filterUserOwnedAnimeIds(supabase, user.id, [anilistId]);
+      if (owned.length === 0) {
+        return { ok: false, error: 'Anime not in library' };
+      }
+
       const { error } = await supabase
         .from('user_series_overrides')
         .upsert(
@@ -175,11 +229,56 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
     return { ok: false, ready: false, cooldownRemainingSec: 0, refreshed: 0, series: [] };
   }
 
+  // Only allow refreshing anime that belong to this user's own completed library
+  const { data: userCompleted } = await supabase
+    .from('library_entries')
+    .select('anilist_id')
+    .eq('user_id', user.id)
+    .eq('status', 'completed');
+
+  const ownedCompletedIds = new Set(
+    (userCompleted ?? []).map((r) => r.anilist_id as number),
+  );
+  if (ownedCompletedIds.size === 0) {
+    return { ok: true, ready: true, cooldownRemainingSec: 0, refreshed: 0, series: [] };
+  }
+
+  // Also map any requested root IDs back to an anime ID owned by this user
+  const ownedSet = Array.from(ownedCompletedIds);
+  const ownedSeries = await readSeriesForAnimeIds(ownedSet);
+  const allowedSeeds = new Set<number>(ownedSet);
+  for (const s of ownedSeries.series) {
+    allowedSeeds.add(s.rootAnilistId);
+  }
+  const verifiedSeeds = seedIds.filter((id) => allowedSeeds.has(id));
+  if (verifiedSeeds.length === 0) {
+    return { ok: true, ready: true, cooldownRemainingSec: 0, refreshed: 0, series: [] };
+  }
+
+  // Server-enforced cooldown: check DB column first (0017), fall back to process map
   const now = Date.now();
-  const lastAt = manualRefreshTimestamps.get(user.id) ?? 0;
-  const elapsed = now - lastAt;
-  if (elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
-    const remainingSec = Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+  let dbCooldownActive = false;
+  let dbCooldownRemainingSec = 0;
+
+  const { data: prefRow, error: prefErr } = await supabase
+    .from('user_library_preferences')
+    .select('last_manual_series_refresh_at')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (!prefErr && prefRow?.last_manual_series_refresh_at) {
+    const elapsed = now - Date.parse(prefRow.last_manual_series_refresh_at as string);
+    if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+      dbCooldownActive = true;
+      dbCooldownRemainingSec = Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+    }
+  }
+
+  const memElapsed = now - (manualRefreshTimestamps.get(user.id) ?? 0);
+  if (dbCooldownActive || memElapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+    const remainingSec = dbCooldownActive
+      ? dbCooldownRemainingSec
+      : Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - memElapsed) / 1000);
     return {
       ok: false,
       ready: true,
@@ -190,8 +289,21 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
   }
 
   manualRefreshTimestamps.set(user.id, now);
+  if (!prefErr) {
+    await supabase
+      .from('user_library_preferences')
+      .upsert(
+        {
+          user_id: user.id,
+          last_manual_series_refresh_at: new Date(now).toISOString(),
+          updated_at: new Date(now).toISOString(),
+        },
+        { onConflict: 'user_id' },
+      );
+  }
+
   try {
-    const res = await refreshSeriesChainsBySeedIds(seedIds);
+    const res = await refreshSeriesChainsBySeedIds(verifiedSeeds);
     return {
       ok: res.ok,
       ready: res.ready,
@@ -207,5 +319,52 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
       refreshed: 0,
       series: [],
     };
+  }
+}
+
+export async function getSeriesExtrasAction(rootAnilistId: number): Promise<{
+  ok: boolean;
+  items: SeriesExtraItem[];
+}> {
+  if (!Number.isInteger(rootAnilistId) || rootAnilistId <= 0) {
+    return { ok: false, items: [] };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, items: [] };
+
+  try {
+    const admin = createAdminClient();
+    const { data: members, error: memErr } = await admin
+      .from('anime_series_members')
+      .select('anilist_id, is_main_season')
+      .eq('series_root_id', rootAnilistId);
+
+    if (memErr || !members || members.length === 0) {
+      return { ok: false, items: [] };
+    }
+
+    const memberIds = members.map((m) => m.anilist_id as number);
+    // Verify the user actually owns at least one anime in this series
+    const owned = await filterUserOwnedAnimeIds(supabase, user.id, memberIds);
+    if (owned.length === 0) {
+      return { ok: false, items: [] };
+    }
+
+    const mainSeasonIds = members
+      .filter((m) => m.is_main_season)
+      .map((m) => m.anilist_id as number);
+
+    const items = await getAnimeExtrasByIds(
+      mainSeasonIds.length > 0 ? mainSeasonIds : memberIds,
+      mainSeasonIds,
+    );
+
+    return { ok: true, items };
+  } catch {
+    return { ok: false, items: [] };
   }
 }

@@ -100,14 +100,22 @@ describe('buildSeriesChains', () => {
       makeEntry(101, 'My Hero Academia', { updated_at: '2026-01-01T00:00:00Z' }),
       makeEntry(103, 'My Hero Academia Season 3', { updated_at: '2026-03-01T00:00:00Z' }),
     ];
-    const grouped = groupCompletedEntries(entries, toSeriesMap(s1s2Chains), {
+    const groupedOff = groupCompletedEntries(entries, toSeriesMap(s1s2Chains), {
       stackEnabled: false,
     });
-    expect(grouped.orderedEntries.map((e) => e.anilist_id)).toEqual([101, 102, 103]);
-    expect(grouped.animeCount).toBe(3);
-    expect(grouped.groups).toHaveLength(1);
-    expect(grouped.groups[0].title).toBe('My Hero Academia');
-    expect(grouped.groups[0].latestUpdatedAt).toBe('2026-03-01T00:00:00Z');
+    expect(groupedOff.orderedEntries.map((e) => e.anilist_id)).toEqual([101, 102, 103]);
+    expect(groupedOff.animeCount).toBe(3);
+    expect(groupedOff.cardCount).toBe(3);
+    expect(groupedOff.groups).toHaveLength(3);
+
+    const groupedOn = groupCompletedEntries(entries, toSeriesMap(s1s2Chains), {
+      stackEnabled: true,
+    });
+    expect(groupedOn.animeCount).toBe(3);
+    expect(groupedOn.cardCount).toBe(1);
+    expect(groupedOn.groups).toHaveLength(1);
+    expect(groupedOn.groups[0].title).toBe('My Hero Academia');
+    expect(groupedOn.groups[0].latestUpdatedAt).toBe('2026-03-01T00:00:00Z');
   });
 
   it('bridges Demon Slayer TV seasons through Mugen Train movie without merging the movie', async () => {
@@ -336,10 +344,14 @@ describe('groupCompletedEntries filtering, exclusions, and sorting', () => {
     const entries = [
       makeEntry(2, 'Alpha S2: Final Arc', { updated_at: '2026-02-01T00:00:00Z' }),
       makeEntry(1, 'Alpha S1', { updated_at: '2026-01-01T00:00:00Z' }),
+      makeEntry(99, 'Standalone Show', { updated_at: '2026-01-15T00:00:00Z' }),
     ];
     const grouped = groupCompletedEntries(entries, seriesMap, { stackEnabled: false });
-    expect(grouped.groups).toHaveLength(1);
-    expect(grouped.groups[0].kind).toBe('single');
-    expect(grouped.orderedEntries.map((e) => e.anilist_id)).toEqual([1, 2]);
+    expect(grouped.animeCount).toBe(3);
+    expect(grouped.cardCount).toBe(3);
+    expect(grouped.groups).toHaveLength(3);
+    expect(grouped.groups.every((g) => g.kind === 'single' && g.entries.length === 1)).toBe(true);
+    expect(grouped.groups.map((g) => g.entries[0].anilist_id)).toEqual([1, 2, 99]);
+    expect(grouped.orderedEntries.map((e) => e.anilist_id)).toEqual([1, 2, 99]);
   });
 });

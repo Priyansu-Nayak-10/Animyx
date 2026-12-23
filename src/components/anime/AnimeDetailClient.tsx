@@ -25,6 +25,7 @@ import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { WatchOrderSection } from '@/components/anime/WatchOrderSection';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { type LibraryStatus } from '@/components/ui/StatusBadge';
 import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
@@ -736,95 +737,13 @@ export function AnimeDetailClient({
               )}
 
               {/* Watch order (by release date) */}
-              {watchOrder.length > 1 && (
-                <section className={cardSurfaceClass}>
-                  <div className="mb-4 flex items-center justify-between gap-2.5">
-                    <h2 className={headingClass}>Watch order (by release date)</h2>
-                    <span className="text-xs font-medium text-[#7a76a0] tabular-nums">
-                      {watchOrder.length} entries
-                    </span>
-                  </div>
-                  <ol className="space-y-2.5">
-                    {watchOrder.map((item, idx) => {
-                      const isCurrent = item.id === anime.id;
-                      const releaseLabel = formatFuzzyRelease(item.startDate, item.year);
-                      const rowContent = (
-                        <div
-                          className={cn(
-                            'flex items-center gap-3 rounded-[14px] border p-2.5 transition-all',
-                            isCurrent
-                              ? 'border-[#a855f7] bg-[#17102b] shadow-[0_0_18px_rgba(192,38,211,0.28)]'
-                              : 'border-[rgba(196,181,253,0.12)] bg-[#0f0f18] hover:translate-x-1 hover:border-[rgba(124,58,237,0.5)]',
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
-                              isCurrent
-                                ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white'
-                                : 'bg-[#191927] text-[#a9a5c4]',
-                            )}
-                          >
-                            {idx + 1}
-                          </span>
-                          <div
-                            className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden bg-[#191927]"
-                            style={{
-                              clipPath:
-                                'polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%)',
-                            }}
-                          >
-                            {item.image && (
-                              <Image
-                                src={item.image}
-                                alt=""
-                                fill
-                                unoptimized
-                                sizes="40px"
-                                className="object-cover"
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[#f5f3ff]">
-                              {item.title}
-                            </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#a9a5c4]">
-                              <span
-                                className={cn(
-                                  'rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                                  isCurrent
-                                    ? 'bg-[#a855f7]/25 text-[#e9d5ff]'
-                                    : 'border border-[rgba(124,58,237,0.36)] bg-[rgba(124,58,237,0.16)] text-[#c4b5fd]',
-                                )}
-                              >
-                                {isCurrent ? 'Current' : item.relationLabel}
-                              </span>
-                              {item.format && <span>{item.format}</span>}
-                              {item.episodes && (
-                                <span className="tabular-nums">· {item.episodes} eps</span>
-                              )}
-                              <span className="tabular-nums">· {releaseLabel}</span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-
-                      return (
-                        <li key={item.id}>
-                          {isCurrent ? (
-                            <div aria-current="page">{rowContent}</div>
-                          ) : (
-                            <Link href={`/anime/${item.id}`} className="block">
-                              {rowContent}
-                            </Link>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </section>
-              )}
+              <WatchOrderSection
+                watchOrder={watchOrder}
+                currentAnimeId={anime.id}
+                cardSurfaceClass={cardSurfaceClass}
+                headingClass={headingClass}
+                formatFuzzyRelease={formatFuzzyRelease}
+              />
 
               {/* Recommended Row */}
               {anime.recommendations.length > 0 && (

@@ -14,6 +14,7 @@ import type {
   ChainNodeBrief,
   ChainNodeWithRelations,
   ChainRelationEdge,
+  SeriesExtraItem,
 } from '@/lib/series/types';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
@@ -1554,6 +1555,144 @@ export async function getAnimeChainRelationsByIds(
     }
   }
   return out;
+}
+
+const EXTRA_FORMATS = new Set(['MOVIE', 'OVA', 'SPECIAL', 'TV_SHORT']);
+const EXTRA_RELATIONS = new Set([
+  'PREQUEL',
+  'SEQUEL',
+  'SIDE_STORY',
+  'SUMMARY',
+  'SPIN_OFF',
+  'PARENT',
+]);
+
+/**
+ * Fetches related Movies, OVAs, Specials, TV Shorts, and Spin-offs for a series'
+ * main-season IDs using the existing AniList limiter and 24h cache.
+ * Excludes any IDs in `excludeIds` (e.g. main TV/ONA seasons already in the stack).
+ */
+export async function getAnimeExtrasByIds(
+  memberIds: number[],
+  excludeIds: number[] = [],
+): Promise<SeriesExtraItem[]> {
+  const unique = Array.from(
+    new Set(memberIds.filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 30);
+  if (unique.length === 0) return [];
+
+  const excluded = new Set(excludeIds);
+  const query = `
+    query AnimeSeriesExtras($ids: [Int], $perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        media(id_in: $ids, type: ANIME, isAdult: false) {
+          id
+          relations {
+            edges {
+              relationType
+              node {
+                ${CHAIN_NODE_FIELDS}
+                type
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  type RawExtraNode = {
+    id: number;
+    type?: string | null;
+    format?: string | null;
+    status?: AniListMediaStatus | null;
+    episodes?: number | null;
+    seasonYear?: number | null;
+    startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
+    title?: { english?: string | null; romaji?: string | null } | null;
+    coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+  };
+
+  const map = new Map<number, SeriesExtraItem & { sortKey: number }>();
+
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const data = await anilistQuery<{
+      Page: {
+        media: Array<{
+          id: number;
+          relations?: {
+            edges?: Array<{
+              relationType?: string | null;
+              node?: RawExtraNode | null;
+            }> | null;
+          } | null;
+        }>;
+      };
+    }>(
+      'AnimeSeriesExtras',
+      query,
+      { ids: chunk, perPage: chunk.length },
+      ANILIST_REVALIDATE.DETAIL,
+    );
+
+    for (const m of data.Page?.media ?? []) {
+      for (const edge of m.relations?.edges ?? []) {
+        const rel = edge.relationType ?? '';
+        const node = edge.node;
+        if (!node || node.type !== 'ANIME') continue;
+        if (excluded.has(node.id)) continue;
+        if (!EXTRA_RELATIONS.has(rel)) continue;
+
+        const isExtraFormat = Boolean(node.format && EXTRA_FORMATS.has(node.format));
+        const isSpinOffOrSide = rel === 'SPIN_OFF' || rel === 'SIDE_STORY' || rel === 'SUMMARY' || rel === 'PARENT';
+        if (!isExtraFormat && !isSpinOffOrSide) continue;
+
+        if (map.has(node.id)) continue;
+
+        const year = node.startDate?.year ?? node.seasonYear ?? null;
+        const month = node.startDate?.month ?? 13;
+        const day = node.startDate?.day ?? 32;
+        const sortKey = year ? year * 10_000 + month * 100 + day : Number.MAX_SAFE_INTEGER;
+
+        const relationLabel =
+          rel === 'SPIN_OFF'
+            ? 'Spin-off'
+            : rel === 'SIDE_STORY'
+              ? 'Side Story'
+              : rel === 'SUMMARY'
+                ? 'Summary'
+                : rel === 'PARENT'
+                  ? 'Parent Story'
+                  : node.format || 'Extra';
+
+        map.set(node.id, {
+          id: node.id,
+          title: node.title?.english?.trim() || node.title?.romaji?.trim() || `Anime #${node.id}`,
+          format: node.format ?? null,
+          relationLabel,
+          rawStatus: node.status ?? null,
+          episodes: typeof node.episodes === 'number' ? node.episodes : null,
+          year,
+          imageUrl: node.coverImage?.extraLarge || node.coverImage?.large || null,
+          sortKey,
+        });
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => (a.sortKey !== b.sortKey ? a.sortKey - b.sortKey : a.id - b.id))
+    .map((item) => ({
+      id: item.id,
+      title: item.title,
+      format: item.format,
+      relationLabel: item.relationLabel,
+      rawStatus: item.rawStatus,
+      episodes: item.episodes,
+      year: item.year,
+      imageUrl: item.imageUrl,
+    }));
 }
 
 export async function getAnimeByMalIds(malIds: number[]): Promise<Anime[]> {

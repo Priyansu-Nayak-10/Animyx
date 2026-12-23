@@ -61,22 +61,22 @@ export function StackedSeriesCard({
         aria-label={`Open ${group.title} stack (${watchedCount} of ${releasedTotal} seasons watched)`}
         className="flex h-full w-full flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
       >
-        {/* Poster with two offset stacked edges behind (up and right) */}
-        <div className="ax-poster-wrap relative w-full pt-1.5 pr-1.5">
-          {/* Back-most edge (up +8px, right +8px) */}
+        {/* Poster with two offset stacked edges behind (up and right), keeping front poster exact 2:3 & aligned with normal cards */}
+        <div className="ax-poster-wrap relative w-full">
+          {/* Back-most edge (up 6px, right 6px) */}
           <div
             aria-hidden="true"
-            className="ax-cut-poster pointer-events-none absolute top-0 right-0 bottom-2 left-2 border border-[rgba(196,181,253,0.16)] bg-[#171426]"
+            className="ax-cut-poster pointer-events-none absolute -top-[6px] -right-[6px] bottom-[6px] left-[6px] border border-[rgba(196,181,253,0.18)] bg-[#171426]"
           />
-          {/* Middle edge (up +4px, right +4px) */}
+          {/* Middle edge (up 3px, right 3px) */}
           <div
             aria-hidden="true"
-            className="ax-cut-poster pointer-events-none absolute top-[3px] right-[3px] bottom-1 left-1 border border-[rgba(168,85,247,0.32)] bg-[#1f1933]"
+            className="ax-cut-poster pointer-events-none absolute -top-[3px] -right-[3px] bottom-[3px] left-[3px] border border-[rgba(168,85,247,0.35)] bg-[#1f1933]"
           />
 
           {/* Main front poster */}
           <div
-            className="ax-poster-shine ax-cut-poster relative aspect-[2/3] w-full overflow-hidden border border-[rgba(196,181,253,0.16)]"
+            className="ax-poster-shine ax-cut-poster relative z-10 aspect-[2/3] w-full overflow-hidden border border-[rgba(196,181,253,0.16)]"
             style={{
               background: `radial-gradient(circle at 25% 18%, ${gradB}, transparent 58%), radial-gradient(circle at 85% 92%, ${gradC}, transparent 55%), linear-gradient(160deg, ${gradA}, #0a0a0f)`,
             }}

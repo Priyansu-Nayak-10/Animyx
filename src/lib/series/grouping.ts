@@ -143,7 +143,7 @@ export function groupCompletedEntries<T extends GroupableLibraryEntry>(
 
     if (ordered.length >= 2) {
       groups.push({
-        kind: stackEnabled ? 'stack' : 'single',
+        kind: 'stack',
         key: `series-${series.rootAnilistId}`,
         seriesRootId: series.rootAnilistId,
         title: series.title,
@@ -206,17 +206,39 @@ export function groupCompletedEntries<T extends GroupableLibraryEntry>(
     return a.title.localeCompare(b.title);
   });
 
+  // When stackEnabled is false, expand each multi-season group into individual single-entry
+  // cards while preserving the sorted order so seasons of a series remain side by side.
+  const finalGroups: LibraryCardGroup<T>[] = stackEnabled
+    ? groups
+    : groups.flatMap((g) => {
+        if (g.entries.length <= 1) return [g];
+        return g.entries.map((entry) => ({
+          kind: 'single' as const,
+          key: `entry-${entry.anilist_id}`,
+          seriesRootId: g.seriesRootId,
+          title: entry.title || `Anime #${entry.anilist_id}`,
+          entries: [entry],
+          latestUpdatedAt: entry.updated_at,
+          averageRating:
+            typeof entry.rating === 'number' && Number.isFinite(entry.rating) && entry.rating > 0
+              ? entry.rating
+              : null,
+          releasedSeasonCount: g.releasedSeasonCount,
+          seriesMembers: g.seriesMembers,
+        }));
+      });
+
   const orderedEntries: T[] = [];
-  for (const g of groups) {
+  for (const g of finalGroups) {
     for (const e of g.entries) {
       orderedEntries.push(e);
     }
   }
 
   return {
-    groups,
+    groups: finalGroups,
     orderedEntries,
     animeCount: filtered.length,
-    cardCount: groups.length,
+    cardCount: finalGroups.length,
   };
 }
