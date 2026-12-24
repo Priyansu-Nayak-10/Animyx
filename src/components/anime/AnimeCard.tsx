@@ -42,6 +42,7 @@ interface AnimeCardProps {
   dubWatchLabel?: DubWatchLabel;
   onRemoveDubWatch?: () => void;
   initialDubStatus?: DubStatus;
+  showHoverSynopsis?: boolean;
   footerSlot?: ReactNode;
 }
 
@@ -59,6 +60,7 @@ export function AnimeCard({
   dubWatchLabel,
   onRemoveDubWatch,
   initialDubStatus,
+  showHoverSynopsis = true,
   footerSlot,
 }: AnimeCardProps) {
   const { entries, follows, toggleFollow } = useLibrary();
@@ -320,55 +322,60 @@ export function AnimeCard({
           </span>
         ) : null}
 
-        {/* Hover / Keyboard Focus Synopsis Overlay (never sticks on touch tap) */}
+        {/* Hover / Keyboard Focus Overlay (synopsis shown only in grid layouts) */}
         <div
           className={cn(
-            'ax-cut-poster pointer-events-none absolute inset-0 z-20 flex flex-col justify-between bg-[#0a0a0f]/90 p-3 backdrop-blur-[3px] transition-opacity duration-200 motion-reduce:transition-none',
+            'ax-cut-poster pointer-events-none absolute inset-0 z-20 flex flex-col p-3 transition-opacity duration-200 motion-reduce:transition-none',
+            showHoverSynopsis
+              ? 'justify-between bg-[#0a0a0f]/90 backdrop-blur-[3px]'
+              : 'justify-end bg-gradient-to-t from-[#0a0a0f]/90 via-[#0a0a0f]/35 to-transparent',
             menuOpen
               ? 'opacity-100'
               : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
           )}
         >
-          <Link
-            href={`/anime/${anime.id}`}
-            tabIndex={-1}
-            aria-hidden="true"
-            className={cn(
-              'block flex-1 space-y-1.5 overflow-hidden focus-visible:outline-none',
-              menuOpen
-                ? 'pointer-events-auto'
-                : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
-            )}
-          >
-            <p
+          {showHoverSynopsis && (
+            <Link
+              href={`/anime/${anime.id}`}
+              tabIndex={-1}
+              aria-hidden="true"
               className={cn(
-                'font-semibold leading-snug text-[#f5f3ff] line-clamp-2 text-xs sm:text-[13px]',
-                hasTopRightBadge && 'pr-24',
+                'block flex-1 space-y-1.5 overflow-hidden focus-visible:outline-none',
+                menuOpen
+                  ? 'pointer-events-auto'
+                  : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
               )}
             >
-              {title}
-            </p>
-            {overlayMeta && (
-              <p className="truncate text-[11px] font-medium text-[#c4b5fd] tabular-nums">
-                {overlayMeta}
+              <p
+                className={cn(
+                  'font-semibold leading-snug text-[#f5f3ff] line-clamp-2 text-xs sm:text-[13px]',
+                  hasTopRightBadge && 'pr-24',
+                )}
+              >
+                {title}
               </p>
-            )}
-            {overlayGenres.length > 0 && (
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {overlayGenres.map((genre) => (
-                  <span
-                    key={genre}
-                    className="rounded-md border border-white/10 bg-[#191927]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#f5f3ff]/90"
-                  >
-                    {genre}
-                  </span>
-                ))}
-              </div>
-            )}
-            <p className="line-clamp-4 pt-0.5 text-[11px] leading-relaxed text-[#9a9ab0]">
-              {overlaySynopsis}
-            </p>
-          </Link>
+              {overlayMeta && (
+                <p className="truncate text-[11px] font-medium text-[#c4b5fd] tabular-nums">
+                  {overlayMeta}
+                </p>
+              )}
+              {overlayGenres.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {overlayGenres.map((genre) => (
+                    <span
+                      key={genre}
+                      className="rounded-md border border-white/10 bg-[#191927]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#f5f3ff]/90"
+                    >
+                      {genre}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="line-clamp-4 pt-0.5 text-[11px] leading-relaxed text-[#9a9ab0]">
+                {overlaySynopsis}
+              </p>
+            </Link>
+          )}
 
           <div
             className={cn(
