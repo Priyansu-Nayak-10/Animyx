@@ -31,6 +31,10 @@ function normalizeAiringState(
   return 'finished';
 }
 
+export function isUnreleasedAiringStatus(airingStatus?: string | null): boolean {
+  return normalizeAiringState(airingStatus) === 'unreleased';
+}
+
 /**
  * Returns the allowed library statuses for an anime based on its current airing status.
  * When `currentStatus` is provided, returns only the OTHER allowed statuses for the dropdown.
@@ -43,7 +47,7 @@ export function getAllowedStatuses(
   let allowed: ActiveLibraryStatus[];
 
   if (state === 'unreleased') {
-    allowed = ['plan_to_watch'];
+    allowed = [];
   } else if (state === 'airing') {
     allowed = ['plan_to_watch', 'watching'];
   } else {

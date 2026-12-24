@@ -19,10 +19,10 @@ describe('libraryStatus rules', () => {
     expect(getStatusLabel('completed')).toBe('Completed');
   });
 
-  it('restricts unreleased anime to Plan to Watch only', () => {
-    expect(getAllowedStatuses('NOT_YET_RELEASED')).toEqual(['plan_to_watch']);
-    expect(getAllowedStatuses('Not yet aired')).toEqual(['plan_to_watch']);
-    expect(isStatusAllowed('NOT_YET_RELEASED', 'plan_to_watch')).toBe(true);
+  it('rejects all library statuses for unreleased anime', () => {
+    expect(getAllowedStatuses('NOT_YET_RELEASED')).toEqual([]);
+    expect(getAllowedStatuses('Not yet aired')).toEqual([]);
+    expect(isStatusAllowed('NOT_YET_RELEASED', 'plan_to_watch')).toBe(false);
     expect(isStatusAllowed('NOT_YET_RELEASED', 'watching')).toBe(false);
     expect(isStatusAllowed('NOT_YET_RELEASED', 'completed')).toBe(false);
   });

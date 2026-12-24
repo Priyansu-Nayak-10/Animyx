@@ -25,6 +25,7 @@ import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { isUnreleasedAiringStatus } from '@/lib/libraryStatus';
 import { WatchOrderSection } from '@/components/anime/WatchOrderSection';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { type LibraryStatus } from '@/components/ui/StatusBadge';
@@ -440,12 +441,14 @@ export function AnimeDetailClient({
                 </button>
               )}
 
-              <AddToListMenu
-                anilistId={anime.id}
-                airingStatus={anime.rawStatus ?? anime.status}
-                snapshot={snapshot}
-                variant="primary"
-              />
+              {(!isUnreleasedAiringStatus(anime.rawStatus ?? anime.status) || entries.has(anime.id)) && (
+                <AddToListMenu
+                  anilistId={anime.id}
+                  airingStatus={anime.rawStatus ?? anime.status}
+                  snapshot={snapshot}
+                  variant="primary"
+                />
+              )}
 
               {showDubWatchButton && (
                 <button

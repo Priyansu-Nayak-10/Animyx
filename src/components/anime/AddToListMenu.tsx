@@ -7,8 +7,10 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
-  getAllowedStatuses,
+  ACTIVE_LIBRARY_STATUSES,
   getStatusLabel,
+  isStatusAllowed,
+  isUnreleasedAiringStatus,
   type LibraryStatus,
 } from '@/lib/libraryStatus';
 import { STATUS_META } from '@/components/library/libraryUtils';
@@ -67,12 +69,20 @@ export function AddToListMenu({
   }, [confirmRemoveOpen]);
 
   const effectiveAiringStatus = airingStatus ?? current?.airing_status ?? null;
-  const options = getAllowedStatuses(effectiveAiringStatus).map((status) => ({
-    value: status,
-    label: getStatusLabel(status),
-  }));
+  const isUnreleased = isUnreleasedAiringStatus(effectiveAiringStatus);
+  const options = isUnreleased
+    ? []
+    : ACTIVE_LIBRARY_STATUSES.map((s) => ({
+        value: s.value,
+        label: s.label,
+        disabled: !isStatusAllowed(effectiveAiringStatus, s.value),
+      }));
   const currentLabel = current ? getStatusLabel(current.status) : null;
   const title = snapshot?.title ?? current?.title ?? `Anime #${anilistId}`;
+
+  if (isUnreleased && !current) {
+    return null;
+  }
 
   const runAction = async (fn: () => Promise<void>) => {
     if (pendingRef.current) return;

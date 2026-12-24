@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  Bell,
   ExternalLink,
   Heart,
   LayoutGrid,
@@ -32,7 +33,8 @@ import {
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { PageHero } from '@/components/ui/PageHero';
 import { useToast } from '@/components/ui/Toast';
-import { getReleaseBadgeMeta } from '@/components/library/libraryUtils';
+import { getReleaseBadgeMeta, STATUS_META } from '@/components/library/libraryUtils';
+import { formatStartDateString } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 
 const LEADERBOARD_LIMIT = 16;
@@ -94,7 +96,7 @@ export function StudiosClient({
   creators: StudioOrCreatorItem[];
   embeddedKind?: 'studios' | 'creators';
 }) {
-  const { user, entries, openSignInPrompt } = useLibrary();
+  const { user, entries, follows, toggleFollow, openSignInPrompt } = useLibrary();
   const { showToast } = useToast();
 
   const [localKind, setLocalKind] = useState<'studios' | 'creators'>('studios');
@@ -115,6 +117,7 @@ export function StudiosClient({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState(1);
   const [modalWork, setModalWork] = useState<EntityWorkItem | null>(null);
+  const [openWorkMenuId, setOpenWorkMenuId] = useState<number | null>(null);
   const [loadedImageUrls, setLoadedImageUrls] = useState<Set<string>>(() => new Set());
   const [failedImageKeys, setFailedImageKeys] = useState<Set<string>>(() => new Set());
   const [failedWorkImageIds, setFailedWorkImageIds] = useState<Set<number>>(() => new Set());
@@ -1098,7 +1101,11 @@ export function StudiosClient({
                     )}
                   >
                     {visibleWorks.map((w) => {
+                      const entry = entries.get(w.id);
+                      const statusMeta = entry ? STATUS_META[entry.status] : null;
                       const upcoming = isUpcomingWork(w);
+                      const isFollowing = follows.has(w.id);
+                      const isMenuOpen = openWorkMenuId === w.id;
                       const releaseBadge = getReleaseBadgeMeta(w.status, w.rawStatus);
                       const yearOrUpcoming = upcoming ? 'Upcoming' : String(w.year);
                       const epText =
@@ -1162,15 +1169,20 @@ export function StudiosClient({
                                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#120E20] via-[#120E20]/45 to-transparent" />
                               </button>
 
-                              {/* Top-Left Rating + Release Badge (under rating if present) */}
-                              {(w.score || releaseBadge) && (
-                                <div className="pointer-events-none absolute top-2 left-2 flex flex-col items-start gap-1">
+                              {/* Top-Left Rating + Upcoming below it */}
+                              {(w.score || releaseBadge?.label === 'Upcoming') && (
+                                <div
+                                  className={cn(
+                                    'pointer-events-none absolute top-2 left-2 flex flex-col items-start gap-1 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
+                                    isMenuOpen && 'opacity-0',
+                                  )}
+                                >
                                   {w.score ? (
                                     <span className="rounded-full border border-amber-400/35 bg-[#08060F]/85 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 backdrop-blur-md">
                                       ★ {w.score.toFixed(1)}
                                     </span>
                                   ) : null}
-                                  {releaseBadge && (
+                                  {releaseBadge?.label === 'Upcoming' && (
                                     <span
                                       className="rounded-full px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] backdrop-blur-md"
                                       style={{
@@ -1179,55 +1191,133 @@ export function StudiosClient({
                                         border: `1px solid ${releaseBadge.border}`,
                                       }}
                                     >
-                                      {releaseBadge.label}
+                                      Upcoming
                                     </span>
                                   )}
                                 </div>
                               )}
 
-                              {/* Top-Right Shared Status Menu */}
-                              <div className="absolute top-2 right-2 z-20">
-                                <AddToListMenu
-                                  anilistId={w.id}
-                                  airingStatus={w.status}
-                                  snapshot={workSnapshot}
-                                  variant="badge"
-                                />
-                              </div>
+                              {/* Top-Right: Follow bell for unadded Upcoming, or non-clickable status label (hides on hover/focus) */}
+                              {!entry && upcoming ? (
+                                <button
+                                  type="button"
+                                  aria-label={isFollowing ? `Unfollow ${w.title}` : `Follow ${w.title}`}
+                                  aria-pressed={isFollowing}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    void toggleFollow(w.id, {
+                                      ...workSnapshot,
+                                      airing_status: w.status ?? 'Not yet aired',
+                                      start_date: formatStartDateString(w.startDate),
+                                    });
+                                  }}
+                                  className={cn(
+                                    'absolute top-2 right-2 z-20 inline-flex min-h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold backdrop-blur-md cursor-pointer',
+                                    isFollowing
+                                      ? 'border-accent bg-accent-tint text-accent'
+                                      : 'border-white/15 bg-[#08060F]/85 text-white hover:border-purple-400',
+                                  )}
+                                >
+                                  <Bell className={cn('h-3 w-3', isFollowing && 'fill-current')} aria-hidden="true" />
+                                  <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                                </button>
+                              ) : statusMeta ? (
+                                <span
+                                  className={cn(
+                                    'pointer-events-none absolute top-2 right-2 z-20 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
+                                    isMenuOpen && 'opacity-0',
+                                  )}
+                                  style={{
+                                    color: statusMeta.color,
+                                    backgroundColor: statusMeta.bg,
+                                    border: `1px solid ${statusMeta.border}`,
+                                  }}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              ) : null}
 
                               {/* Bottom-Left Format Pill */}
                               <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/15 bg-[#08060F]/85 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-200 backdrop-blur-md">
                                 {formatMediaFormat(w.format)}
                               </span>
+
+                              {/* Bottom-Right Airing Badge */}
+                              {releaseBadge?.label === 'Airing' && (
+                                <span
+                                  className="pointer-events-none absolute right-2 bottom-2 rounded-full px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] backdrop-blur-md"
+                                  style={{
+                                    color: releaseBadge.color,
+                                    backgroundColor: releaseBadge.bg,
+                                    border: `1px solid ${releaseBadge.border}`,
+                                  }}
+                                >
+                                  Airing
+                                </span>
+                              )}
+
+                              {/* Desktop Hover / Focus Overlay with wide "+" or Status button (non-Upcoming or already in library) */}
+                              {(!upcoming || entry) && (
+                                <div
+                                  className={cn(
+                                    'pointer-events-none absolute inset-0 z-10 flex items-end bg-[#08060F]/85 p-2.5 backdrop-blur-[2px] transition-opacity duration-200',
+                                    isMenuOpen
+                                      ? 'opacity-100 pointer-events-auto'
+                                      : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto',
+                                  )}
+                                >
+                                  <AddToListMenu
+                                    anilistId={w.id}
+                                    airingStatus={w.status}
+                                    snapshot={workSnapshot}
+                                    variant="card"
+                                    onOpenChange={(open) => setOpenWorkMenuId(open ? w.id : null)}
+                                  />
+                                </div>
+                              )}
                             </div>
 
                             {/* Compact Card Body */}
-                            <button
-                              type="button"
-                              onClick={() => setModalWork(w)}
-                              className="flex flex-1 flex-col justify-between gap-1.5 p-2.5 text-left cursor-pointer"
-                            >
-                              <h3
-                                title={w.title}
-                                className="line-clamp-2 text-xs leading-snug font-bold text-white transition-colors group-hover:text-[#C084FC]"
+                            <div className="flex flex-1 flex-col justify-between gap-1.5 p-2.5">
+                              <button
+                                type="button"
+                                onClick={() => setModalWork(w)}
+                                className="flex flex-1 flex-col justify-between gap-1.5 text-left cursor-pointer"
                               >
-                                {w.title}
-                              </h3>
+                                <h3
+                                  title={w.title}
+                                  className="line-clamp-2 text-xs leading-snug font-bold text-white transition-colors group-hover:text-[#C084FC]"
+                                >
+                                  {w.title}
+                                </h3>
 
-                              <div className="space-y-1">
-                                {roleLine && (
-                                  <span
-                                    title={roleLine}
-                                    className="block max-w-full truncate rounded-full border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 font-mono text-[9.5px] text-purple-200"
-                                  >
-                                    {roleLine}
-                                  </span>
-                                )}
-                                <div className="font-mono text-[10px] text-slate-400">
-                                  {epText ? `${epText} · ${yearOrUpcoming}` : yearOrUpcoming}
+                                <div className="space-y-1">
+                                  {roleLine && (
+                                    <span
+                                      title={roleLine}
+                                      className="block max-w-full truncate rounded-full border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 font-mono text-[9.5px] text-purple-200"
+                                    >
+                                      {roleLine}
+                                    </span>
+                                  )}
+                                  <div className="font-mono text-[10px] text-slate-400">
+                                    {epText ? `${epText} · ${yearOrUpcoming}` : yearOrUpcoming}
+                                  </div>
                                 </div>
-                              </div>
-                            </button>
+                              </button>
+
+                              {(!upcoming || entry) && (
+                                <div className="hidden justify-end pt-0.5 [@media(hover:none)]:flex">
+                                  <AddToListMenu
+                                    anilistId={w.id}
+                                    airingStatus={w.status}
+                                    snapshot={workSnapshot}
+                                    variant="compact"
+                                  />
+                                </div>
+                              )}
+                            </div>
                           </article>
                         );
                       }
@@ -1310,12 +1400,64 @@ export function StudiosClient({
                             </div>
                           </button>
 
-                          <AddToListMenu
-                            anilistId={w.id}
-                            airingStatus={w.status}
-                            snapshot={workSnapshot}
-                            variant="badge"
-                          />
+                          {!entry && upcoming ? (
+                            <button
+                              type="button"
+                              aria-label={isFollowing ? `Unfollow ${w.title}` : `Follow ${w.title}`}
+                              aria-pressed={isFollowing}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                void toggleFollow(w.id, {
+                                  ...workSnapshot,
+                                  airing_status: w.status ?? 'Not yet aired',
+                                  start_date: formatStartDateString(w.startDate),
+                                });
+                              }}
+                              className={cn(
+                                'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer',
+                                isFollowing
+                                  ? 'border-accent bg-accent-tint text-accent'
+                                  : 'border-white/15 bg-[#08060F] text-white hover:border-purple-400',
+                              )}
+                            >
+                              <Bell className={cn('h-3 w-3', isFollowing && 'fill-current')} aria-hidden="true" />
+                              <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                            </button>
+                          ) : (
+                            <div className="shrink-0">
+                              {/* Desktop: badge by default, replaced by interactive menu on hover/focus */}
+                              {statusMeta && (
+                                <span
+                                  className={cn(
+                                    'hidden rounded-full px-2.5 py-1 text-[11px] font-semibold [@media(hover:hover)]:inline-flex [@media(hover:hover)]:group-hover:hidden group-has-[:focus-visible]:hidden',
+                                    isMenuOpen && '[@media(hover:hover)]:hidden',
+                                  )}
+                                  style={{
+                                    color: statusMeta.color,
+                                    backgroundColor: statusMeta.bg,
+                                    border: `1px solid ${statusMeta.border}`,
+                                  }}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              )}
+                              <div
+                                className={cn(
+                                  '[@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:block group-has-[:focus-visible]:block',
+                                  isMenuOpen && '[@media(hover:hover)]:block',
+                                )}
+                              >
+                                <AddToListMenu
+                                  anilistId={w.id}
+                                  airingStatus={w.status}
+                                  snapshot={workSnapshot}
+                                  variant="badge"
+                                  onOpenChange={(open) => setOpenWorkMenuId(open ? w.id : null)}
+                                />
+                              </div>
+                            </div>
+                          )}
                         </article>
                       );
                     })}
@@ -1448,23 +1590,55 @@ export function StudiosClient({
 
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <div className="flex-1">
-                  <AddToListMenu
-                    anilistId={modalWork.id}
-                    airingStatus={modalWork.status}
-                    snapshot={{
-                      title: modalWork.title,
-                      image_url: modalWork.image || null,
-                      format: modalWork.format,
-                      episodes_total: modalWork.episodes,
-                      duration_minutes: modalWork.duration,
-                      score: modalWork.score,
-                      genres: modalWork.genres,
-                      airing_status: modalWork.status,
-                      year: modalWork.year,
-                    }}
-                    variant="primary"
-                    triggerClassName="w-full"
-                  />
+                  {isUpcomingWork(modalWork) && !entries.get(modalWork.id) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void toggleFollow(modalWork.id, {
+                          title: modalWork.title,
+                          image_url: modalWork.image || null,
+                          format: modalWork.format,
+                          episodes_total: modalWork.episodes,
+                          duration_minutes: modalWork.duration,
+                          score: modalWork.score,
+                          genres: modalWork.genres,
+                          airing_status: modalWork.status ?? 'Not yet aired',
+                          year: modalWork.year,
+                          start_date: formatStartDateString(modalWork.startDate),
+                        })
+                      }
+                      className={cn(
+                        'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors cursor-pointer',
+                        follows.has(modalWork.id)
+                          ? 'border border-[#a855f7] bg-[rgba(124,58,237,0.22)] text-[#e9d5ff]'
+                          : 'accent-gradient text-white shadow-lg shadow-accent-from/25 hover:opacity-95',
+                      )}
+                    >
+                      <Bell
+                        className={cn('h-4 w-4', follows.has(modalWork.id) && 'fill-current')}
+                        aria-hidden="true"
+                      />
+                      <span>{follows.has(modalWork.id) ? 'Following' : 'Follow'}</span>
+                    </button>
+                  ) : (
+                    <AddToListMenu
+                      anilistId={modalWork.id}
+                      airingStatus={modalWork.status}
+                      snapshot={{
+                        title: modalWork.title,
+                        image_url: modalWork.image || null,
+                        format: modalWork.format,
+                        episodes_total: modalWork.episodes,
+                        duration_minutes: modalWork.duration,
+                        score: modalWork.score,
+                        genres: modalWork.genres,
+                        airing_status: modalWork.status,
+                        year: modalWork.year,
+                      }}
+                      variant="primary"
+                      triggerClassName="w-full"
+                    />
+                  )}
                 </div>
 
                 <Link
