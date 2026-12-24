@@ -1,14 +1,12 @@
 import { cn } from '@/lib/utils';
 
 interface KanjiWatermarkProps {
-  char?: string;
   kanji?: string;
   className?: string;
 }
 
-export function KanjiWatermark({ char, kanji, className }: KanjiWatermarkProps) {
-  const glyph = char ?? kanji;
-  if (!glyph) return null;
+export function KanjiWatermark({ kanji, className }: KanjiWatermarkProps) {
+  if (!kanji) return null;
 
   return (
     <span
@@ -18,7 +16,7 @@ export function KanjiWatermark({ char, kanji, className }: KanjiWatermarkProps) 
         className,
       )}
     >
-      {glyph}
+      {kanji}
     </span>
   );
 }

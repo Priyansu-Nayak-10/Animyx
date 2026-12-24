@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Compass } from 'lucide-react';
+import { Compass, Loader2 } from 'lucide-react';
 import {
   getAnimeGenresAndThemesAction,
   getStudiosAndCreatorsAction,
@@ -20,7 +20,6 @@ import {
   pulseTopLoader,
   startTopLoader,
 } from '@/lib/topLoader';
-import { Loader2 } from 'lucide-react';
 import { DiscoverHero } from './DiscoverHero';
 import { FilterPanel, type DiscoverFilterValues } from './FilterPanel';
 import { Paginator } from './Paginator';

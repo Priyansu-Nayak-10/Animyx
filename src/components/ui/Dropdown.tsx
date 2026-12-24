@@ -36,12 +36,6 @@ interface BaseDropdownProps {
     selectedCount: number;
     selectedOption?: DropdownOption;
   }) => ReactNode;
-  footerAction?: {
-    label: string;
-    icon?: ReactNode;
-    danger?: boolean;
-    onClick: () => void;
-  };
   footerActions?: Array<{
     label: string;
     icon?: ReactNode;
@@ -82,7 +76,6 @@ export function Dropdown(props: DropdownProps) {
     triggerStyle,
     panelClassName,
     renderTrigger,
-    footerAction,
     footerActions,
     onOpenChange,
     align = 'left',
@@ -421,7 +414,7 @@ export function Dropdown(props: DropdownProps) {
         </div>
       )}
 
-      {(footerActions?.length ? footerActions : footerAction ? [footerAction] : []).map(
+      {(footerActions ?? []).map(
         (action, idx) => (
           <button
             key={action.label}

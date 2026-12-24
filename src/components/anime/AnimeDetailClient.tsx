@@ -1256,7 +1256,7 @@ export function AnimeDetailClient({
             </button>
             <iframe
               title={`${title} trailer`}
-              src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1`}
+              src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0`}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
               className="h-full w-full border-0"
