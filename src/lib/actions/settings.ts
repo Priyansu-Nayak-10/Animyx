@@ -380,6 +380,10 @@ export async function deleteUserDataAction(confirmationText: string) {
     supabase.from('library_entries').delete().eq('user_id', user.id),
     supabase.from('release_follows').delete().eq('user_id', user.id),
     supabase.from('entity_follows').delete().eq('user_id', user.id),
+    supabase.from('dub_watches').delete().eq('user_id', user.id),
+    supabase.from('user_sequel_watches').delete().eq('user_id', user.id),
+    supabase.from('user_series_overrides').delete().eq('user_id', user.id),
+    supabase.from('user_library_preferences').delete().eq('user_id', user.id),
     supabase.from('alerts').delete().eq('user_id', user.id),
     admin.from('telegram_links').delete().eq('user_id', user.id),
     supabase

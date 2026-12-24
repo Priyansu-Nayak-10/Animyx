@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
       "img-src 'self' data: blob: https://*.anilist.co https://s4.anilist.co https://*.supabase.co https://i.ytimg.com",
       "font-src 'self' data:",
       "connect-src 'self' https://*.supabase.co https://graphql.anilist.co",
-      'frame-src https://www.youtube-nocookie.com https://www.youtube.com',
+      'frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.dailymotion.com',
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

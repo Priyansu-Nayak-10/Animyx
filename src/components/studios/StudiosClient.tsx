@@ -552,7 +552,7 @@ export function StudiosClient({
       {/* Main Split Layout */}
       <div className="theme-anime flex flex-col items-start gap-6 lg:flex-row xl:gap-7">
         {/* Ranked Leaderboard: Swipeable strip on mobile, Sticky sidebar on desktop */}
-        <aside className="w-full shrink-0 self-start lg:sticky lg:top-[84px] lg:w-[300px] xl:w-[320px]">
+        <aside className="w-full shrink-0 self-start lg:sticky lg:top-5 lg:w-[300px] xl:w-[320px]">
           <div className="flex flex-col rounded-3xl border border-purple-300/15 bg-gradient-to-b from-[#151026]/90 to-[#110D1E]/95 p-4 shadow-[0_14px_36px_-10px_rgba(3,2,10,0.85)] sm:p-5 lg:max-h-[calc(100vh-112px)]">
             <div className="mb-3 flex shrink-0 items-center justify-between gap-2 border-b border-purple-400/15 pb-3">
               <h2 className="text-sm font-bold text-white sm:text-[15px]">

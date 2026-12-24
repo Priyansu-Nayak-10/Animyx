@@ -236,7 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[166px]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
           {/* TOP BAR (md and up) */}
-          <header className="sticky top-[14px] z-30 mb-[14px] hidden h-16 items-center justify-between gap-4 rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex lg:gap-6">
+          <header className="relative z-30 mb-[14px] hidden h-16 items-center justify-between gap-4 rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex lg:gap-6">
             {/* Faint screentone dots in right 380px (clipped to bar radius without clipping search dropdown) */}
             <div
               aria-hidden="true"
