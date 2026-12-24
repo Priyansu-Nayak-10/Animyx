@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   if (limited) return limited;
 
   try {
-    const res = await getUpcomingAnimePage(page, 20);
+    const res = await getUpcomingAnimePage(page, 18);
     setCachedApiResponse(cacheKey, res, 300_000);
     return NextResponse.json(res, {
       headers: {

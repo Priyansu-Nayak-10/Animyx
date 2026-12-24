@@ -904,7 +904,7 @@ function upcomingSortKey(anime: Anime): number {
 
 export async function getUpcomingAnimePage(
   page = 1,
-  perPage = 20,
+  perPage = 18,
 ): Promise<{ items: Anime[]; hasNextPage: boolean; currentPage: number }> {
   const safePage = Math.max(1, Math.trunc(page));
   const safePerPage = Math.max(1, Math.min(20, Math.trunc(perPage)));

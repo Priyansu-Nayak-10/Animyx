@@ -25,7 +25,7 @@ async function CalendarSection() {
 
   const [scheduleRes, upcomingRes, birthdaysRes] = await Promise.allSettled([
     getWeeklyAiringScheduleWithFallback(startUnix, endUnix),
-    getUpcomingAnimePage(1, 20),
+    getUpcomingAnimePage(1, 18),
     getCharacterBirthdays(),
   ]);
 
