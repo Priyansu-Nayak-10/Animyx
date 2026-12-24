@@ -3,7 +3,9 @@ export type DubStatus = 'full' | 'partial' | 'none';
 const MYDUBLIST_URL =
   'https://raw.githubusercontent.com/Joelis57/MyDubList/main/dubs/counts/dubbed_english.json';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_TIMEOUT_MS = 15_000;
+const FETCH_MAX_ATTEMPTS = 2;
+const FETCH_RETRY_DELAY_MS = 300;
 
 interface DubDataset {
   full: Set<number>;
@@ -41,6 +43,10 @@ function parseMyDubListJson(raw: unknown): DubDataset {
     }
   }
 
+  if (full.size === 0 && partial.size === 0) {
+    throw new Error('Empty MyDubList dataset');
+  }
+
   return {
     full,
     partial,
@@ -48,36 +54,55 @@ function parseMyDubListJson(raw: unknown): DubDataset {
   };
 }
 
-async function fetchDataset(): Promise<DubDataset> {
+function isDatasetValid(dataset: DubDataset): boolean {
+  return dataset.fetchedAt > 0 && (dataset.full.size > 0 || dataset.partial.size > 0);
+}
+
+async function fetchDatasetOnce(): Promise<DubDataset> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
     const res = await fetch(MYDUBLIST_URL, {
       signal: controller.signal,
-      next: { revalidate: 86400 },
+      cache: 'no-store',
     });
     if (!res.ok) {
       throw new Error(`MyDubList HTTP ${res.status}`);
     }
     const json: unknown = await res.json();
-    const parsed = parseMyDubListJson(json);
-    cachedDataset = parsed;
-    return parsed;
-  } catch (err) {
-    // Keep the last good copy if a refresh fails.
-    if (cachedDataset) {
-      return cachedDataset;
-    }
-    console.warn('MyDubList fetch failed with no cached fallback:', err);
-    return {
-      full: new Set<number>(),
-      partial: new Set<number>(),
-      fetchedAt: 0,
-    };
+    return parseMyDubListJson(json);
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function fetchDataset(): Promise<DubDataset> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= FETCH_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      const parsed = await fetchDatasetOnce();
+      cachedDataset = parsed;
+      return parsed;
+    } catch (err) {
+      lastError = err;
+      if (attempt < FETCH_MAX_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, FETCH_RETRY_DELAY_MS));
+      }
+    }
+  }
+
+  // Keep the last good copy if a refresh fails.
+  if (cachedDataset && isDatasetValid(cachedDataset)) {
+    return cachedDataset;
+  }
+  console.warn('MyDubList fetch failed with no cached fallback:', lastError);
+  return {
+    full: new Set<number>(),
+    partial: new Set<number>(),
+    fetchedAt: 0,
+  };
 }
 
 async function getDataset(): Promise<DubDataset> {
@@ -128,22 +153,32 @@ export async function getDubStatusMap(
   return result;
 }
 
-/**
- * Strict variant for cron checks: returns `null` if MyDubList could not be fetched
- * or returned an empty dataset, so a failed/empty fetch never counts as a change.
- */
-export async function getDubStatusMapForCron(
-  malIds: number[],
-): Promise<Record<number, DubStatus> | null> {
-  const dataset = await getDataset();
-  if (dataset.fetchedAt === 0 || (dataset.full.size === 0 && dataset.partial.size === 0)) {
-    return null;
-  }
+export interface DubStatusMapResult {
+  ok: boolean;
+  statuses: Record<number, DubStatus>;
+}
 
+/**
+ * Shared strict lookup used by `/api/dubs` and cron jobs.
+ * Returns `ok: false` when MyDubList could not be fetched or returned empty
+ * data, so callers never cache a failed/empty fetch as `'none'`.
+ */
+export async function getDubStatusMapStrict(
+  malIds: number[],
+): Promise<DubStatusMapResult> {
   const result: Record<number, DubStatus> = {};
   const validIds = Array.from(
     new Set(malIds.filter((id) => Number.isInteger(id) && id > 0)),
   );
+  if (validIds.length === 0) {
+    return { ok: true, statuses: result };
+  }
+
+  const dataset = await getDataset();
+  if (!isDatasetValid(dataset)) {
+    return { ok: false, statuses: {} };
+  }
+
   for (const id of validIds) {
     if (dataset.partial.has(id)) {
       result[id] = 'partial';
@@ -153,5 +188,21 @@ export async function getDubStatusMapForCron(
       result[id] = 'none';
     }
   }
-  return result;
+  return { ok: true, statuses: result };
+}
+
+/**
+ * Strict variant for cron checks: returns `null` if MyDubList could not be fetched
+ * or returned an empty dataset, so a failed/empty fetch never counts as a change.
+ */
+export async function getDubStatusMapForCron(
+  malIds: number[],
+): Promise<Record<number, DubStatus> | null> {
+  const res = await getDubStatusMapStrict(malIds);
+  return res.ok ? res.statuses : null;
+}
+
+export function __resetDubCacheForTests(): void {
+  cachedDataset = null;
+  inflightFetch = null;
 }

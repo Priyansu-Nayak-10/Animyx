@@ -23,7 +23,7 @@ export async function getHomeRecommendationsAction(
   try {
     const getCachedForUser = unstable_cache(
       async () => getBatchAnimeRecommendations(top10),
-      ['home-recommendations', user.id, ...top10.map(String)],
+      ['home-recommendations-v2', user.id, ...top10.map(String)],
       { revalidate: 3600 },
     );
     const allRecs = await getCachedForUser();

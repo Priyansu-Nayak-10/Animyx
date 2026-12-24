@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDubStatusMap } from '@/lib/dubs/mydublist';
+import { getDubStatusMapStrict } from '@/lib/dubs/mydublist';
 import { checkRateLimit } from '@/lib/rateLimit';
 
 const MAX_BATCH_IDS = 100;
@@ -18,9 +18,21 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ statuses: {} });
   }
 
-  const statuses = await getDubStatusMap(ids);
+  const result = await getDubStatusMapStrict(ids);
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: 'Dub data temporarily unavailable', statuses: {} },
+      {
+        status: 503,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      },
+    );
+  }
+
   return NextResponse.json(
-    { statuses },
+    { statuses: result.statuses },
     {
       headers: {
         'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
