@@ -33,6 +33,7 @@ export interface NotificationPrefs {
   notify_new_episode: boolean;
   notify_sequel: boolean;
   notify_dub: boolean;
+  notify_ptw_monthly: boolean;
 }
 
 export async function getSettingsInitialDataAction() {
@@ -46,7 +47,7 @@ export async function getSettingsInitialDataAction() {
     supabase
       .from('profiles')
       .select(
-        'username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_dub, last_import_result',
+        'username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_dub, notify_ptw_monthly, last_import_result',
       )
       .eq('id', user.id)
       .maybeSingle(),
@@ -64,13 +65,14 @@ export async function getSettingsInitialDataAction() {
     notify_new_episode?: boolean | null;
     notify_sequel?: boolean | null;
     notify_dub?: boolean | null;
+    notify_ptw_monthly?: boolean | null;
     last_import_result?: LastImportResult | null;
   } | null;
 
   if (profileRes.error) {
     const fallback = await supabase
       .from('profiles')
-      .select('username, timezone')
+      .select('username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_dub, last_import_result')
       .eq('id', user.id)
       .maybeSingle();
     profileRow = fallback.data as typeof profileRow;
@@ -86,6 +88,7 @@ export async function getSettingsInitialDataAction() {
         notify_new_episode: profileRow?.notify_new_episode ?? true,
         notify_sequel: profileRow?.notify_sequel ?? true,
         notify_dub: profileRow?.notify_dub ?? true,
+        notify_ptw_monthly: profileRow?.notify_ptw_monthly ?? true,
       },
       lastImportResult: profileRow?.last_import_result ?? null,
       isAdmin: isAdminUser(user),
@@ -108,6 +111,7 @@ export async function updateNotificationPrefsAction(prefs: NotificationPrefs) {
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
+  const nowIso = new Date().toISOString();
   const { error } = await supabase
     .from('profiles')
     .upsert(
@@ -116,12 +120,32 @@ export async function updateNotificationPrefsAction(prefs: NotificationPrefs) {
         notify_new_episode: Boolean(prefs.notify_new_episode),
         notify_sequel: Boolean(prefs.notify_sequel),
         notify_dub: Boolean(prefs.notify_dub),
-        updated_at: new Date().toISOString(),
+        notify_ptw_monthly: Boolean(prefs.notify_ptw_monthly),
+        updated_at: nowIso,
       },
       { onConflict: 'id' },
     );
 
-  if (error) return { error: error.message };
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (error.code === '42703' || msg.includes('does not exist') || msg.includes('could not find')) {
+      const { error: fallbackErr } = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: user.id,
+            notify_new_episode: Boolean(prefs.notify_new_episode),
+            notify_sequel: Boolean(prefs.notify_sequel),
+            notify_dub: Boolean(prefs.notify_dub),
+            updated_at: nowIso,
+          },
+          { onConflict: 'id' },
+        );
+      if (fallbackErr) return { error: fallbackErr.message };
+      return { notifications: prefs };
+    }
+    return { error: error.message };
+  }
   return { notifications: prefs };
 }
 

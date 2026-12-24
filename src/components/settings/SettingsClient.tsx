@@ -278,6 +278,7 @@ export function SettingsClient({
       notify_new_episode: true,
       notify_sequel: true,
       notify_dub: true,
+      notify_ptw_monthly: true,
     },
   );
   const [savingPrefKey, setSavingPrefKey] = useState<keyof NotificationPrefs | null>(null);
@@ -524,6 +525,7 @@ export function SettingsClient({
         notify_new_episode: true,
         notify_sequel: true,
         notify_dub: true,
+        notify_ptw_monthly: true,
       });
       setDeleteModalMode(null);
       showToast('Your library, follows, and notification data have been deleted.', 'info');
@@ -758,6 +760,7 @@ export function SettingsClient({
                     { key: 'notify_new_episode', label: 'New episode released' },
                     { key: 'notify_sequel', label: 'Sequel or new season announced' },
                     { key: 'notify_dub', label: 'English dub available' },
+                    { key: 'notify_ptw_monthly', label: 'Plan to Watch monthly reminder' },
                   ] as const
                 ).map((item) => {
                   const checked = prefs[item.key];

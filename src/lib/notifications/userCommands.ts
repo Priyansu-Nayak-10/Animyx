@@ -437,11 +437,21 @@ export async function buildSearchReply(query: string): Promise<UserCommandReply>
 
 export async function buildAlertsPrefsReply(userId: string): Promise<UserCommandReply> {
   const admin = createAdminClient();
-  const { data: profile } = await admin
+  const primary = await admin
     .from('profiles')
-    .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub')
+    .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub, notify_ptw_monthly')
     .eq('id', userId)
     .maybeSingle();
+
+  let profile = primary.data as Record<string, unknown> | null;
+  if (primary.error) {
+    const fallback = await admin
+      .from('profiles')
+      .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub')
+      .eq('id', userId)
+      .maybeSingle();
+    profile = fallback.data as Record<string, unknown> | null;
+  }
 
   const ep = profile?.notify_new_episode !== false;
   const fin =
@@ -450,6 +460,7 @@ export async function buildAlertsPrefsReply(userId: string): Promise<UserCommand
       : profile.notify_final_episode !== false;
   const seq = profile?.notify_sequel !== false;
   const dub = profile?.notify_dub !== false;
+  const ptw = profile?.notify_ptw_monthly !== false;
 
   const badge = (on: boolean) => (on ? '✅ ON' : '❌ OFF');
   return {
@@ -462,6 +473,9 @@ export async function buildAlertsPrefsReply(userId: string): Promise<UserCommand
       [
         { text: `Sequel: ${badge(seq)}`, callback_data: 't:seq' },
         { text: `Dub: ${badge(dub)}`, callback_data: 't:dub' },
+      ],
+      [
+        { text: `Plan to Watch (Monthly): ${badge(ptw)}`, callback_data: 't:ptw' },
       ],
     ],
   };

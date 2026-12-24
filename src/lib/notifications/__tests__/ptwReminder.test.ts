@@ -155,11 +155,54 @@ describe('Plan to Watch monthly reminder', () => {
     expect(res).toEqual({
       dryRun: false,
       checked: 0,
+      wouldSend: 0,
       sent: 0,
       deferred: 0,
       skipped: 0,
       failed: 0,
     });
     warnSpy.mockRestore();
+  });
+
+  it('dry-run counts wouldSend accurately across multiple users without sending', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const db = createMockDb({
+      profiles: [
+        { id: 'u1', timezone: 'UTC', notify_ptw_monthly: true, last_ptw_reminder_at: null },
+        { id: 'u2', timezone: 'UTC', notify_ptw_monthly: true, last_ptw_reminder_at: null },
+        { id: 'u3', timezone: 'UTC', notify_ptw_monthly: false, last_ptw_reminder_at: null },
+      ],
+      telegram_links: [
+        { user_id: 'u1', chat_id: 'c1', bot_env: 'prod', send_enabled: true },
+        { user_id: 'u2', chat_id: 'c2', bot_env: 'prod', send_enabled: true },
+        { user_id: 'u3', chat_id: 'c3', bot_env: 'prod', send_enabled: true },
+      ],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 1, status: 'plan_to_watch', title: 'Frieren' },
+        { user_id: 'u3', anilist_id: 2, status: 'plan_to_watch', title: 'Dandadan' },
+        // u2 has empty PTW
+      ],
+    });
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendAlert = vi.fn();
+
+    const res = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: true,
+      nowMs: () => nineAmUtcMs,
+      sendAlert,
+    });
+
+    expect(res).toEqual({
+      dryRun: true,
+      checked: 2,
+      wouldSend: 1,
+      sent: 0,
+      deferred: 0,
+      skipped: 1,
+      failed: 0,
+    });
+    expect(sendAlert).not.toHaveBeenCalled();
+    infoSpy.mockRestore();
   });
 });

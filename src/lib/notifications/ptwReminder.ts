@@ -67,6 +67,7 @@ export async function runPtwMonthlyReminder(
 ): Promise<{
   dryRun: boolean;
   checked: number;
+  wouldSend: number;
   sent: number;
   deferred: number;
   skipped: number;
@@ -83,7 +84,7 @@ export async function runPtwMonthlyReminder(
   if (profileErr) {
     if (isMissingColumnError(profileErr)) {
       console.warn('[ptw-reminder] Migration 0022 not applied yet; skipping');
-      return { dryRun, checked: 0, sent: 0, deferred: 0, skipped: 0, failed: 0 };
+      return { dryRun, checked: 0, wouldSend: 0, sent: 0, deferred: 0, skipped: 0, failed: 0 };
     }
     throw new Error(profileErr.message);
   }
@@ -97,7 +98,7 @@ export async function runPtwMonthlyReminder(
     if (dryRun) {
       console.info('[ptw-reminder] dry-run: checked=0, eligible=0');
     }
-    return { dryRun, checked: 0, sent: 0, deferred: 0, skipped: 0, failed: 0 };
+    return { dryRun, checked: 0, wouldSend: 0, sent: 0, deferred: 0, skipped: 0, failed: 0 };
   }
 
   const titlesByUser = new Map<string, string[]>();
@@ -134,7 +135,7 @@ export async function runPtwMonthlyReminder(
     console.info(
       `[ptw-reminder] dry-run: checked=${eligible.length}, wouldSend=${wouldSend}, skipped=${skipped}`,
     );
-    return { dryRun: true, checked: eligible.length, sent: 0, deferred: 0, skipped, failed: 0 };
+    return { dryRun: true, checked: eligible.length, wouldSend, sent: 0, deferred: 0, skipped, failed: 0 };
   }
 
   const appUrl = getAppBaseUrl();
@@ -291,5 +292,5 @@ export async function runPtwMonthlyReminder(
     }
   }
 
-  return { dryRun: false, checked: eligible.length, sent, deferred, skipped, failed };
+  return { dryRun: false, checked: eligible.length, wouldSend: sent + deferred, sent, deferred, skipped, failed };
 }

@@ -280,25 +280,35 @@ async function handleCallbackQuery(
     return;
   }
 
-  // Alert toggle callbacks: t:<ep|fin|seq|dub>
-  const toggleMatch = /^t:(ep|fin|seq|dub)$/.exec(data);
+  // Alert toggle callbacks: t:<ep|fin|seq|dub|ptw>
+  const toggleMatch = /^t:(ep|fin|seq|dub|ptw)$/.exec(data);
   if (toggleMatch) {
     const colMap: Record<string, string> = {
       ep: 'notify_new_episode',
       fin: 'notify_final_episode',
       seq: 'notify_sequel',
       dub: 'notify_dub',
+      ptw: 'notify_ptw_monthly',
     };
     const col = colMap[toggleMatch[1]];
-    const { data: prof } = await admin
+    const primary = await admin
       .from('profiles')
-      .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub')
+      .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub, notify_ptw_monthly')
       .eq('id', userId)
       .maybeSingle();
+    let prof = primary.data as Record<string, unknown> | null;
+    if (primary.error) {
+      const fallback = await admin
+        .from('profiles')
+        .select('notify_new_episode, notify_final_episode, notify_sequel, notify_dub')
+        .eq('id', userId)
+        .maybeSingle();
+      prof = fallback.data as Record<string, unknown> | null;
+    }
     const curVal =
       col === 'notify_final_episode' && prof?.notify_final_episode == null
         ? prof?.notify_new_episode !== false
-        : (prof as Record<string, unknown> | null)?.[col] !== false;
+        : prof?.[col] !== false;
     await admin
       .from('profiles')
       .update({ [col]: !curVal, updated_at: new Date().toISOString() })
