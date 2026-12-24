@@ -18,8 +18,11 @@ export interface StudioOrCreatorItem {
   subtitle: string;
   occupations: string[];
   works: EntityWorkItem[];
+  isFinished?: boolean;
   isCompleteList?: boolean;
   totalWorks?: number;
+  isStale?: boolean;
+  hasMoreToLoad?: boolean;
 }
 
 export interface RawEntityMediaNode {
@@ -88,7 +91,7 @@ export function toEntityWorkItem(
     malId: null,
     title,
     titleRomaji: m.title?.romaji || title,
-    image: m.coverImage?.extraLarge || m.coverImage?.large || '',
+    image: m.coverImage?.large || m.coverImage?.extraLarge || '',
     banner: null,
     synopsis: '',
     score:
@@ -210,7 +213,7 @@ export function sortEntityWorks(
   return copy;
 }
 
-const MAX_ENTITY_PAGES = 6;
+export const MAX_ENTITY_PAGES = 6;
 const ENTITY_PER_PAGE = 50;
 const ENTITY_REVALIDATE_SEC = 21600; // 6 hours
 
@@ -227,7 +230,7 @@ const STUDIO_MEDIA_QUERY = `
           id
           isAdult
           title { english romaji }
-          coverImage { large extraLarge }
+          coverImage { large }
           format
           episodes
           duration
@@ -264,7 +267,7 @@ const STAFF_CHARACTER_MEDIA_QUERY = `
             type
             isAdult
             title { english romaji }
-            coverImage { large extraLarge }
+            coverImage { large }
             format
             episodes
             duration
@@ -296,7 +299,7 @@ const STAFF_MEDIA_QUERY = `
           type
           isAdult
           title { english romaji }
-          coverImage { large extraLarge }
+          coverImage { large }
           format
           episodes
           duration
@@ -312,6 +315,134 @@ const STAFF_MEDIA_QUERY = `
     }
   }
 `;
+
+export type EntityWorksSource = 'studio' | 'character' | 'staff';
+
+export function mergeEntityWorkItems(
+  existing: EntityWorkItem[],
+  incoming: EntityWorkItem[],
+): EntityWorkItem[] {
+  const map = new Map<number, EntityWorkItem>();
+  for (const item of existing) {
+    map.set(item.id, {
+      ...item,
+      characterNames: [...item.characterNames],
+    });
+  }
+  for (const item of incoming) {
+    const prev = map.get(item.id);
+    if (!prev) {
+      map.set(item.id, {
+        ...item,
+        characterNames: [...item.characterNames],
+      });
+      continue;
+    }
+    for (const name of item.characterNames) {
+      const clean = name.trim();
+      if (
+        clean &&
+        !prev.characterNames.some((u) => u.toLowerCase() === clean.toLowerCase())
+      ) {
+        prev.characterNames.push(clean);
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+export async function fetchSingleEntityWorksPage(params: {
+  source: EntityWorksSource;
+  id: number;
+  page: number;
+}): Promise<{
+  works: EntityWorkItem[];
+  hasNextPage: boolean;
+  total: number;
+}> {
+  const { source, id, page } = params;
+
+  if (source === 'studio') {
+    const data = await anilistQuery<{
+      Studio?: {
+        media?: {
+          pageInfo?: { hasNextPage?: boolean; total?: number } | null;
+          nodes?: RawEntityMediaNode[] | null;
+        } | null;
+      } | null;
+    }>(
+      'StudioFullMedia',
+      STUDIO_MEDIA_QUERY,
+      { id, page, perPage: ENTITY_PER_PAGE },
+      ENTITY_REVALIDATE_SEC,
+      { retries: 0 },
+    );
+    const conn = data.Studio?.media;
+    const works = mergeEntityWorks((conn?.nodes ?? []).map((media) => ({ media })));
+    return {
+      works,
+      hasNextPage: Boolean(conn?.pageInfo?.hasNextPage),
+      total: conn?.pageInfo?.total ?? works.length,
+    };
+  }
+
+  if (source === 'character') {
+    const data = await anilistQuery<{
+      Staff?: {
+        characterMedia?: {
+          pageInfo?: { hasNextPage?: boolean; total?: number } | null;
+          edges?: Array<{
+            characters?: Array<{ name?: { full?: string | null } | null } | null> | null;
+            node?: RawEntityMediaNode | null;
+          }> | null;
+        } | null;
+      } | null;
+    }>(
+      'StaffCharacterMedia',
+      STAFF_CHARACTER_MEDIA_QUERY,
+      { id, page, perPage: ENTITY_PER_PAGE },
+      ENTITY_REVALIDATE_SEC,
+      { retries: 0 },
+    );
+    const conn = data.Staff?.characterMedia;
+    const rawItems: Array<{ media: RawEntityMediaNode; characterNames?: string[] }> = [];
+    for (const edge of conn?.edges ?? []) {
+      if (!edge.node) continue;
+      const charNames = (edge.characters ?? [])
+        .map((c) => c?.name?.full?.trim() || '')
+        .filter(Boolean);
+      rawItems.push({ media: edge.node, characterNames: charNames });
+    }
+    const works = mergeEntityWorks(rawItems);
+    return {
+      works,
+      hasNextPage: Boolean(conn?.pageInfo?.hasNextPage),
+      total: conn?.pageInfo?.total ?? works.length,
+    };
+  }
+
+  const data = await anilistQuery<{
+    Staff?: {
+      staffMedia?: {
+        pageInfo?: { hasNextPage?: boolean; total?: number } | null;
+        nodes?: RawEntityMediaNode[] | null;
+      } | null;
+    } | null;
+  }>(
+    'StaffProductionMedia',
+    STAFF_MEDIA_QUERY,
+    { id, page, perPage: ENTITY_PER_PAGE },
+    ENTITY_REVALIDATE_SEC,
+    { retries: 0 },
+  );
+  const conn = data.Staff?.staffMedia;
+  const works = mergeEntityWorks((conn?.nodes ?? []).map((media) => ({ media })));
+  return {
+    works,
+    hasNextPage: Boolean(conn?.pageInfo?.hasNextPage),
+    total: conn?.pageInfo?.total ?? works.length,
+  };
+}
 
 export async function fetchFullEntityWorks(params: {
   kind: 'studios' | 'creators';

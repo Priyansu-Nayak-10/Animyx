@@ -5,10 +5,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Heart,
-  LayoutGrid,
-  LayoutList,
   Loader2,
   Plus,
   RefreshCw,
@@ -37,7 +37,7 @@ import { getStatusLabel, type LibraryStatus } from '@/lib/libraryStatus';
 import { cn } from '@/lib/utils';
 
 const LEADERBOARD_LIMIT = 16;
-const WORKS_PAGE_SIZE = 8;
+const WORKS_PAGE_SIZE = 20;
 
 const CREATOR_FILTERS: Array<{ key: CreatorRoleFilter; label: string }> = [
   { key: 'all', label: 'All' },
@@ -54,9 +54,13 @@ const SORT_OPTIONS: Array<{ key: EntityWorkSort; label: string }> = [
 
 interface LoadedWorksEntry {
   works: EntityWorkItem[];
+  isFinished: boolean;
   isCompleteList: boolean;
   totalWorks: number;
-  fetched: boolean;
+  hasMoreToLoad: boolean;
+  isRefreshing: boolean;
+  isStale: boolean;
+  retryAfterMs?: number;
   error?: string;
 }
 
@@ -120,53 +124,65 @@ export function StudiosClient({
 
   const [query, setQuery] = useState('');
   const [creatorFilter, setCreatorFilter] = useState<CreatorRoleFilter>('all');
-  const [selectedId, setSelectedId] = useState<number | null>(
-    (kind === 'studios' ? studios[0]?.id : creators[0]?.id) ?? null,
-  );
+  const [selectedByKind, setSelectedByKind] = useState<{
+    studios: number | null;
+    creators: number | null;
+  }>(() => ({
+    studios: studios[0]?.id ?? null,
+    creators: creators[0]?.id ?? null,
+  }));
+  const selectedId = selectedByKind[kind];
   const [formatFilter, setFormatFilter] = useState<string>('All');
   const [sortBy, setSortBy] = useState<EntityWorkSort>('new');
-  const [cardLayout, setCardLayout] = useState<'grid' | 'compact'>('grid');
-  const [visibleCount, setVisibleCount] = useState(WORKS_PAGE_SIZE);
+  const [currentPage, setCurrentPage] = useState(1);
   const [modalWork, setModalWork] = useState<EntityWorkItem | null>(null);
+  const [loadedImageUrls, setLoadedImageUrls] = useState<Set<string>>(() => new Set());
+  const [failedImageKeys, setFailedImageKeys] = useState<Set<string>>(() => new Set());
+  const [failedWorkImageIds, setFailedWorkImageIds] = useState<Set<number>>(() => new Set());
 
-  // Per-entity full works cache (populated from SSR for #1, then on-demand via server action)
+  const prevKindRef = useRef(kind);
+  useEffect(() => {
+    if (prevKindRef.current === kind) return;
+    prevKindRef.current = kind;
+    setQuery('');
+    setCreatorFilter('all');
+    setFormatFilter('All');
+    setCurrentPage(1);
+  }, [kind]);
+
+  // Per-entity full works cache (populated from SSR for #1 when cached in DB, then stepped via server action)
   const [worksCache, setWorksCache] = useState<Record<string, LoadedWorksEntry>>(() => {
     const initial: Record<string, LoadedWorksEntry> = {};
     for (const s of studios) {
-      if (s.isCompleteList !== undefined || s.works.length > 0) {
+      if (s.isFinished !== undefined || s.works.length > 0) {
         initial[getEntityCacheKey('studios', s.id)] = {
           works: s.works,
+          isFinished: Boolean(s.isFinished),
           isCompleteList: Boolean(s.isCompleteList),
           totalWorks: s.totalWorks ?? s.works.length,
-          fetched: s.isCompleteList !== undefined,
+          hasMoreToLoad: s.hasMoreToLoad ?? !s.isFinished,
+          isRefreshing: Boolean(s.isStale),
+          isStale: Boolean(s.isStale),
         };
       }
     }
     for (const c of creators) {
-      if (c.isCompleteList !== undefined || c.works.length > 0) {
+      if (c.isFinished !== undefined || c.works.length > 0) {
         initial[getEntityCacheKey('creators', c.id)] = {
           works: c.works,
+          isFinished: Boolean(c.isFinished),
           isCompleteList: Boolean(c.isCompleteList),
           totalWorks: c.totalWorks ?? c.works.length,
-          fetched: c.isCompleteList !== undefined,
+          hasMoreToLoad: c.hasMoreToLoad ?? !c.isFinished,
+          isRefreshing: Boolean(c.isStale),
+          isStale: Boolean(c.isStale),
         };
       }
     }
     return initial;
   });
-  const fetchedKeysRef = useRef<Set<string>>(
-    new Set(
-      [
-        ...studios
-          .filter((s) => s.isCompleteList !== undefined)
-          .map((s) => getEntityCacheKey('studios', s.id)),
-        ...creators
-          .filter((c) => c.isCompleteList !== undefined)
-          .map((c) => getEntityCacheKey('creators', c.id)),
-      ],
-    ),
-  );
   const inFlightKeysRef = useRef<Set<string>>(new Set());
+  const stepTimerRef = useRef<number | null>(null);
   const [loadingEntityKey, setLoadingEntityKey] = useState<string | null>(null);
   const [followedKeys, setFollowedKeys] = useState<Set<string>>(new Set());
   const [followPending, setFollowPending] = useState(false);
@@ -251,13 +267,39 @@ export function StudiosClient({
   }, [filteredList, activeItem]);
 
   const activeKey = activeItem ? getEntityCacheKey(kind, activeItem.id) : null;
-  const activeLoaded = activeKey ? worksCache[activeKey] : undefined;
+  const activeLoaded: LoadedWorksEntry | undefined = useMemo(() => {
+    if (!activeKey || !activeItem) return undefined;
+    if (worksCache[activeKey]) return worksCache[activeKey];
+    if (activeItem.isFinished !== undefined || activeItem.works.length > 0) {
+      return {
+        works: activeItem.works,
+        isFinished: Boolean(activeItem.isFinished),
+        isCompleteList: Boolean(activeItem.isCompleteList),
+        totalWorks: activeItem.totalWorks ?? activeItem.works.length,
+        hasMoreToLoad: activeItem.hasMoreToLoad ?? !activeItem.isFinished,
+        isRefreshing: Boolean(activeItem.isStale),
+        isStale: Boolean(activeItem.isStale),
+      };
+    }
+    return undefined;
+  }, [activeKey, activeItem, worksCache]);
 
-  const loadEntityWorks = useCallback(
-    async (targetKind: 'studios' | 'creators', item: StudioOrCreatorItem, force = false) => {
+  const loadEntityWorksStep = useCallback(
+    async (targetKind: 'studios' | 'creators', item: StudioOrCreatorItem, clearError = false) => {
       const key = getEntityCacheKey(targetKind, item.id);
-      if (!force && (fetchedKeysRef.current.has(key) || inFlightKeysRef.current.has(key))) {
+      if (inFlightKeysRef.current.has(key)) {
         return;
+      }
+
+      if (clearError) {
+        setWorksCache((prev) =>
+          prev[key]
+            ? {
+                ...prev,
+                [key]: { ...prev[key], error: undefined, isRefreshing: true },
+              }
+            : prev,
+        );
       }
 
       inFlightKeysRef.current.add(key);
@@ -268,14 +310,17 @@ export function StudiosClient({
           id: item.id,
           occupations: item.occupations,
         });
-        fetchedKeysRef.current.add(key);
         setWorksCache((prev) => ({
           ...prev,
           [key]: {
             works: res.works.length > 0 ? res.works : prev[key]?.works ?? [],
+            isFinished: res.isFinished,
             isCompleteList: res.isCompleteList,
             totalWorks: res.totalWorks || prev[key]?.totalWorks || 0,
-            fetched: true,
+            hasMoreToLoad: res.hasMoreToLoad,
+            isRefreshing: res.isRefreshing,
+            isStale: res.isStale,
+            retryAfterMs: res.retryAfterMs,
             error: res.error,
           },
         }));
@@ -287,22 +332,33 @@ export function StudiosClient({
     [],
   );
 
-  // Automatically load full filmography/roles for the active item when needed
+  // Drive resumable page-by-page loading for the active studio/creator
   useEffect(() => {
-    if (!activeItem || !activeKey) return;
-    if (fetchedKeysRef.current.has(activeKey) || inFlightKeysRef.current.has(activeKey)) {
-      return;
+    if (stepTimerRef.current !== null) {
+      window.clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = null;
     }
+    if (!activeItem || !activeKey) return;
+    if (activeLoaded?.error) return;
+    const needsLoad = !activeLoaded || activeLoaded.hasMoreToLoad;
+    if (!needsLoad || inFlightKeysRef.current.has(activeKey)) return;
+
+    const delayMs = activeLoaded?.retryAfterMs ?? (activeLoaded ? 150 : 0);
     let cancelled = false;
-    void Promise.resolve().then(() => {
+    stepTimerRef.current = window.setTimeout(() => {
       if (!cancelled) {
-        void loadEntityWorks(kind, activeItem);
+        void loadEntityWorksStep(kind, activeItem);
       }
-    });
+    }, delayMs);
+
     return () => {
       cancelled = true;
+      if (stepTimerRef.current !== null) {
+        window.clearTimeout(stepTimerRef.current);
+        stepTimerRef.current = null;
+      }
     };
-  }, [activeItem, activeKey, kind, loadEntityWorks]);
+  }, [activeItem, activeKey, activeLoaded, kind, loadEntityWorksStep]);
 
   const activeWorks = useMemo(() => activeLoaded?.works ?? [], [activeLoaded]);
 
@@ -324,10 +380,13 @@ export function StudiosClient({
     return sortEntityWorks(byFormat, sortBy);
   }, [activeWorks, formatFilter, sortBy]);
 
-  const visibleWorks = useMemo(
-    () => filteredAndSortedWorks.slice(0, visibleCount),
-    [filteredAndSortedWorks, visibleCount],
-  );
+  const totalPages = Math.max(1, Math.ceil(filteredAndSortedWorks.length / WORKS_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const visibleWorks = useMemo(() => {
+    const start = (safePage - 1) * WORKS_PAGE_SIZE;
+    return filteredAndSortedWorks.slice(start, start + WORKS_PAGE_SIZE);
+  }, [filteredAndSortedWorks, safePage]);
 
   const completedCount = useMemo(() => {
     let count = 0;
@@ -355,12 +414,15 @@ export function StudiosClient({
 
   const maxFav = filteredList[0]?.favourites || 1;
   const isFollowed = Boolean(user && activeKey && followedKeys.has(activeKey));
+  const isFinished = Boolean(activeLoaded?.isFinished);
+  const isInitialIncomplete = !isFinished && !activeLoaded?.error;
+  const isPartialCap = isFinished && activeLoaded?.isCompleteList === false;
   const isLoadingActive = Boolean(activeKey && loadingEntityKey === activeKey && activeWorks.length === 0);
 
   const handleSelectEntity = (id: number) => {
-    setSelectedId(id);
+    setSelectedByKind((prev) => ({ ...prev, [kind]: id }));
     setFormatFilter('All');
-    setVisibleCount(WORKS_PAGE_SIZE);
+    setCurrentPage(1);
   };
 
   const handleSwitchKind = (next: 'studios' | 'creators') => {
@@ -368,17 +430,23 @@ export function StudiosClient({
     setQuery('');
     setCreatorFilter('all');
     setFormatFilter('All');
-    setVisibleCount(WORKS_PAGE_SIZE);
+    setCurrentPage(1);
     const nextPool = next === 'studios' ? studios : creators;
-    setSelectedId(nextPool[0]?.id ?? null);
+    setSelectedByKind((prev) => ({
+      ...prev,
+      [next]: prev[next] ?? nextPool[0]?.id ?? null,
+    }));
   };
 
   const handleCreatorFilterChange = (next: CreatorRoleFilter) => {
     setCreatorFilter(next);
     setFormatFilter('All');
-    setVisibleCount(WORKS_PAGE_SIZE);
+    setCurrentPage(1);
     const nextFiltered = pool.filter((item) => matchesCreatorFilter(item.occupations, next));
-    setSelectedId(nextFiltered[0]?.id ?? null);
+    setSelectedByKind((prev) => ({
+      ...prev,
+      [kind]: nextFiltered[0]?.id ?? null,
+    }));
   };
 
   const handleToggleFollow = async () => {
@@ -506,7 +574,10 @@ export function StudiosClient({
             ref={searchInputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder={kind === 'studios' ? 'Search studios...' : 'Search creators...'}
             aria-label={kind === 'studios' ? 'Search studios' : 'Search creators'}
             className="w-full bg-transparent pr-2 text-sm text-white placeholder-slate-400 focus:outline-none"
@@ -516,6 +587,7 @@ export function StudiosClient({
               type="button"
               onClick={() => {
                 setQuery('');
+                setCurrentPage(1);
                 searchInputRef.current?.focus();
               }}
               aria-label="Clear search"
@@ -699,15 +771,49 @@ export function StudiosClient({
                 <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
                   <div className="flex min-w-0 items-start gap-4 sm:items-center sm:gap-5">
                     <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-purple-300/40 bg-gradient-to-br from-[#A855F7]/30 via-[#7E22CE]/40 to-[#110D1E] shadow-[0_0_24px_rgba(168,85,247,0.3)] sm:h-20 sm:w-20">
-                      {activeItem.image ? (
-                        <Image
-                          src={activeItem.image}
-                          alt={activeItem.name}
-                          fill
-                          unoptimized
-                          sizes="80px"
-                          className="object-cover"
-                        />
+                      {activeItem.image &&
+                      !failedImageKeys.has(`${activeItem.id}:${activeItem.image}`) ? (
+                        <>
+                          {!loadedImageUrls.has(activeItem.image) && (
+                            <span
+                              aria-hidden="true"
+                              className="font-ax-display animate-pulse bg-gradient-to-br from-white to-[#F0ABFC] bg-clip-text text-2xl font-bold tracking-wider text-transparent sm:text-3xl"
+                            >
+                              {getMonogram(activeItem.name)}
+                            </span>
+                          )}
+                          <Image
+                            key={`${activeItem.id}:${activeItem.image}`}
+                            src={activeItem.image}
+                            alt={activeItem.name}
+                            fill
+                            unoptimized
+                            sizes="80px"
+                            onLoad={() => {
+                              const url = activeItem.image;
+                              if (!url) return;
+                              setLoadedImageUrls((prev) => {
+                                if (prev.has(url)) return prev;
+                                const next = new Set(prev);
+                                next.add(url);
+                                return next;
+                              });
+                            }}
+                            onError={() => {
+                              const errKey = `${activeItem.id}:${activeItem.image}`;
+                              setFailedImageKeys((prev) => {
+                                if (prev.has(errKey)) return prev;
+                                const next = new Set(prev);
+                                next.add(errKey);
+                                return next;
+                              });
+                            }}
+                            className={cn(
+                              'object-cover transition-opacity duration-200',
+                              loadedImageUrls.has(activeItem.image) ? 'opacity-100' : 'opacity-0',
+                            )}
+                          />
+                        </>
                       ) : (
                         <span className="font-ax-display bg-gradient-to-br from-white to-[#F0ABFC] bg-clip-text text-2xl font-bold tracking-wider text-transparent sm:text-3xl">
                           {getMonogram(activeItem.name)}
@@ -788,10 +894,12 @@ export function StudiosClient({
                     <>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          Works Listed
+                          {isPartialCap ? 'Works Listed (loaded)' : 'Works Listed'}
                         </span>
                         <span className="font-mono text-xs font-bold text-purple-200 sm:text-[13px]">
-                          {activeLoaded?.totalWorks || activeWorks.length}
+                          {isInitialIncomplete
+                            ? 'Loading…'
+                            : activeLoaded?.totalWorks || activeWorks.length}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
@@ -815,26 +923,28 @@ export function StudiosClient({
                     <>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          Avg Rating
+                          {isPartialCap ? 'Avg Rating (loaded)' : 'Avg Rating'}
                         </span>
                         <span className="font-mono text-xs font-bold text-amber-300 sm:text-[13px]">
-                          {avgScore ? `★ ${avgScore}` : 'NR'}
+                          {isInitialIncomplete ? 'Loading…' : avgScore ? `★ ${avgScore}` : 'NR'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          Catalog Count
+                          {isPartialCap ? 'Catalog (loaded)' : 'Catalog Count'}
                         </span>
                         <span className="font-mono text-xs font-bold text-purple-200 sm:text-[13px]">
-                          {activeLoaded?.totalWorks || activeWorks.length} works
+                          {isInitialIncomplete
+                            ? 'Loading…'
+                            : `${activeLoaded?.totalWorks || activeWorks.length} works`}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          Peak Hit
+                          {isPartialCap ? 'Peak Hit (loaded)' : 'Peak Hit'}
                         </span>
                         <span className="truncate font-mono text-xs font-bold text-emerald-300 sm:text-[13px]">
-                          {peakHit ?? '—'}
+                          {isInitialIncomplete ? 'Loading…' : peakHit ?? '—'}
                         </span>
                       </div>
                     </>
@@ -843,10 +953,11 @@ export function StudiosClient({
 
                 {/* Completed by you line below stats */}
                 <div className="relative z-10 mt-4 text-sm font-semibold text-emerald-300">
-                  {completedCount} of {activeWorks.length}{' '}
-                  {activeLoaded?.isCompleteList === false
-                    ? 'completed (loaded)'
-                    : 'completed by you'}
+                  {isInitialIncomplete
+                    ? 'Loading full stats…'
+                    : `${completedCount} of ${activeWorks.length} ${
+                        isPartialCap ? 'completed (loaded works)' : 'completed by you'
+                      }`}
                 </div>
               </section>
 
@@ -866,7 +977,7 @@ export function StudiosClient({
                         aria-pressed={active}
                         onClick={() => {
                           setFormatFilter(fmt);
-                          setVisibleCount(WORKS_PAGE_SIZE);
+                          setCurrentPage(1);
                         }}
                         className={cn(
                           'shrink-0 rounded-full border px-3 py-1 font-mono text-[11px] font-bold transition-all cursor-pointer',
@@ -881,7 +992,7 @@ export function StudiosClient({
                   })}
                 </div>
 
-                {/* Sort Pills + Grid/Compact Toggle */}
+                {/* Sort Pills */}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div
                     role="group"
@@ -897,7 +1008,7 @@ export function StudiosClient({
                           aria-pressed={active}
                           onClick={() => {
                             setSortBy(opt.key);
-                            setVisibleCount(WORKS_PAGE_SIZE);
+                            setCurrentPage(1);
                           }}
                           className={cn(
                             'rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer',
@@ -911,53 +1022,49 @@ export function StudiosClient({
                       );
                     })}
                   </div>
-
-                  <div
-                    role="group"
-                    aria-label="Card layout"
-                    className="inline-flex items-center rounded-xl border border-purple-400/20 bg-[#08060F] p-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setCardLayout('grid')}
-                      title="Poster Grid"
-                      aria-label="Poster Grid"
-                      aria-pressed={cardLayout === 'grid'}
-                      className={cn(
-                        'flex h-8 w-8 items-center justify-center rounded-lg border transition cursor-pointer',
-                        cardLayout === 'grid'
-                          ? 'border-purple-400/40 bg-purple-600/35 text-white'
-                          : 'border-transparent text-slate-400 hover:text-white',
-                      )}
-                    >
-                      <LayoutGrid className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCardLayout('compact')}
-                      title="Compact List"
-                      aria-label="Compact List"
-                      aria-pressed={cardLayout === 'compact'}
-                      className={cn(
-                        'flex h-8 w-8 items-center justify-center rounded-lg border transition cursor-pointer',
-                        cardLayout === 'compact'
-                          ? 'border-purple-400/40 bg-purple-600/35 text-white'
-                          : 'border-transparent text-slate-400 hover:text-white',
-                      )}
-                    >
-                      <LayoutList className="h-4 w-4" />
-                    </button>
-                  </div>
                 </div>
               </section>
 
-              {/* Catalog Grid / Loading / Error */}
+              {/* Incomplete-list or error status banner */}
+              {activeLoaded?.error ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-400/30 bg-[#1B1020] px-4 py-2.5 text-xs text-rose-200">
+                  <span>
+                    {activeLoaded.error}
+                    {activeWorks.length > 0
+                      ? ` Showing ${activeWorks.length} loaded works.`
+                      : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void loadEntityWorksStep(kind, activeItem, true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/40 bg-purple-500/20 px-3.5 py-1 text-xs font-semibold text-purple-100 transition hover:bg-purple-500/35 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              ) : isInitialIncomplete && activeWorks.length > 0 ? (
+                <div className="flex items-center gap-2 rounded-2xl border border-purple-400/20 bg-[#110D1E]/90 px-4 py-2 text-xs text-purple-200">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#C084FC]" />
+                  <span>
+                    Loading remaining works… Sort, filter, and search currently cover the{' '}
+                    {activeWorks.length} loaded works.
+                  </span>
+                </div>
+              ) : activeLoaded?.isRefreshing && activeLoaded.isStale ? (
+                <div className="flex items-center gap-2 rounded-2xl border border-purple-400/20 bg-[#110D1E]/90 px-4 py-2 text-xs text-slate-300">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#C084FC]" />
+                  <span>Refreshing catalog in the background…</span>
+                </div>
+              ) : null}
+
+              {/* Catalog List / Loading / Error */}
               {isLoadingActive ? (
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                   {Array.from({ length: 8 }).map((_, i) => (
                     <div
                       key={i}
-                      className="aspect-[2/3] animate-pulse rounded-2xl border border-purple-400/15 bg-[#151026]"
+                      className="h-[88px] animate-pulse rounded-2xl border border-purple-400/15 bg-[#151026]"
                     />
                   ))}
                 </div>
@@ -966,7 +1073,7 @@ export function StudiosClient({
                   <p className="text-sm font-semibold text-white">{activeLoaded.error}</p>
                   <button
                     type="button"
-                    onClick={() => void loadEntityWorks(kind, activeItem, true)}
+                    onClick={() => void loadEntityWorksStep(kind, activeItem, true)}
                     className="inline-flex items-center gap-2 rounded-full border border-purple-400/40 bg-purple-500/20 px-4 py-2 text-xs font-semibold text-purple-200 transition hover:bg-purple-500/35 cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
@@ -990,13 +1097,7 @@ export function StudiosClient({
                 </div>
               ) : (
                 <div className="space-y-5">
-                  <div
-                    className={cn(
-                      cardLayout === 'compact'
-                        ? 'grid grid-cols-1 gap-3.5 md:grid-cols-2'
-                        : 'grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4',
-                    )}
-                  >
+                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                     {visibleWorks.map((w) => {
                       const entry = entries.get(w.id);
                       const inLibrary = Boolean(entry);
@@ -1014,195 +1115,123 @@ export function StudiosClient({
                           ? `as ${w.characterNames.join(', ')}`
                           : null;
 
-                      if (cardLayout === 'compact') {
-                        return (
-                          <article
-                            key={w.id}
-                            className="ax-shine group flex items-center justify-between gap-3.5 rounded-2xl border border-purple-300/15 bg-gradient-to-br from-[#151026] to-[#100C1C] p-3 transition-all hover:-translate-y-0.5 hover:border-purple-400/50"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setModalWork(w)}
-                              className="flex min-w-0 flex-1 items-center gap-3.5 text-left cursor-pointer"
-                            >
-                              <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#08060F]">
-                                {w.image ? (
-                                  <Image
-                                    src={w.image}
-                                    alt={w.title}
-                                    fill
-                                    unoptimized
-                                    sizes="48px"
-                                    className="object-cover"
-                                  />
-                                ) : (
-                                  <span className="flex h-full w-full items-center justify-center font-ax-display text-xs text-white/50">
-                                    {w.title.slice(0, 2)}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="min-w-0 space-y-1">
-                                <h3
-                                  title={w.title}
-                                  className="truncate text-sm font-bold text-white transition-colors group-hover:text-[#C084FC]"
-                                >
-                                  {w.title}
-                                </h3>
-                                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-400">
-                                  <span>{formatMediaFormat(w.format)}</span>
-                                  {epText && <span>· {epText}</span>}
-                                  <span className={upcoming ? 'text-cyan-300 font-semibold' : ''}>
-                                    · {yearOrUpcoming}
-                                  </span>
-                                  {w.score ? (
-                                    <span className="font-bold text-amber-400">
-                                      ★ {w.score.toFixed(1)}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {entry && <LibraryStatusBadge status={entry.status} />}
-                                  {roleLine && (
-                                    <span
-                                      title={roleLine}
-                                      className="max-w-full truncate rounded border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 font-mono text-[9.5px] text-purple-200"
-                                    >
-                                      {roleLine}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={inLibrary || isAdding}
-                              onClick={() => void handleAddToLibrary(w)}
-                              className={cn(
-                                'shrink-0 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-bold transition cursor-pointer disabled:cursor-default',
-                                inLibrary
-                                  ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-300'
-                                  : 'border-purple-400/25 bg-[#08060F] text-slate-300 hover:border-purple-400/60 hover:text-white',
-                              )}
-                            >
-                              {inLibrary ? '✓ In Library' : isAdding ? 'Adding…' : '+ Library'}
-                            </button>
-                          </article>
-                        );
-                      }
-
                       return (
                         <article
                           key={w.id}
-                          className="ax-shine group flex flex-col overflow-hidden rounded-2xl border border-purple-300/15 bg-gradient-to-b from-[#151026] to-[#100C1C] transition-all duration-200 hover:-translate-y-1 hover:border-purple-400/55 hover:shadow-[0_20px_44px_-10px_rgba(3,2,10,0.92),0_0_24px_rgba(168,85,247,0.2)]"
+                          className="ax-shine group flex items-center justify-between gap-3.5 rounded-2xl border border-purple-300/15 bg-gradient-to-br from-[#151026] to-[#100C1C] p-3 transition-all hover:-translate-y-0.5 hover:border-purple-400/50"
                         >
-                          {/* 2:3 Poster Cover */}
-                          <div className="relative aspect-[2/3] w-full overflow-hidden bg-slate-950">
-                            <button
-                              type="button"
-                              onClick={() => setModalWork(w)}
-                              aria-label={`View details for ${w.title}`}
-                              className="relative block h-full w-full cursor-pointer text-left"
-                            >
-                              {w.image ? (
+                          <button
+                            type="button"
+                            onClick={() => setModalWork(w)}
+                            className="flex min-w-0 flex-1 items-center gap-3.5 text-left cursor-pointer"
+                          >
+                            <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#08060F]">
+                              {w.image && !failedWorkImageIds.has(w.id) ? (
                                 <Image
                                   src={w.image}
                                   alt={w.title}
                                   fill
                                   unoptimized
-                                  sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
-                                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                                  sizes="48px"
+                                  onError={() =>
+                                    setFailedWorkImageIds((prev) => {
+                                      if (prev.has(w.id)) return prev;
+                                      const next = new Set(prev);
+                                      next.add(w.id);
+                                      return next;
+                                    })
+                                  }
+                                  className="object-cover"
                                 />
                               ) : (
-                                <span className="flex h-full w-full items-center justify-center font-ax-display text-3xl text-white/40">
+                                <span className="flex h-full w-full items-center justify-center font-ax-display text-xs text-white/50">
                                   {w.title.slice(0, 2)}
                                 </span>
                               )}
-                              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#100C1C] via-[#100C1C]/60 to-transparent" />
-                            </button>
-
-                            {/* Rating or Upcoming Pill (Top-Left) */}
-                            {upcoming ? (
-                              <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-lg border border-cyan-400/45 bg-[#08060F]/85 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300 shadow-lg backdrop-blur-md">
-                                Upcoming
-                              </span>
-                            ) : w.score ? (
-                              <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-lg border border-amber-400/40 bg-[#08060F]/85 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300 shadow-lg backdrop-blur-md">
-                                ★ {w.score.toFixed(1)}
-                              </span>
-                            ) : null}
-
-                            {/* + Library / In Library Button (Top-Right) */}
-                            <button
-                              type="button"
-                              disabled={inLibrary || isAdding}
-                              onClick={() => void handleAddToLibrary(w)}
-                              className={cn(
-                                'absolute top-2.5 right-2.5 rounded-lg border px-2 py-1 font-mono text-[10px] font-bold backdrop-blur-md transition-all cursor-pointer disabled:cursor-default',
-                                inLibrary
-                                  ? 'border-emerald-300/70 bg-emerald-500/85 text-slate-950 opacity-100'
-                                  : 'border-purple-300/35 bg-[#08060F]/85 text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:bg-purple-600',
-                              )}
-                            >
-                              {inLibrary ? '✓ In Library' : isAdding ? '…' : '+ Library'}
-                            </button>
-
-                            {/* Library Status Badge (Bottom-Left) */}
-                            {entry && (
-                              <div className="pointer-events-none absolute bottom-2.5 left-2.5">
-                                <LibraryStatusBadge status={entry.status} />
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Card Footer */}
-                          <div className="flex flex-1 flex-col justify-between space-y-1.5 p-3.5">
-                            <div>
+                            </div>
+                            <div className="min-w-0 space-y-1">
                               <h3
                                 title={w.title}
-                                className="line-clamp-1 text-xs leading-snug font-bold text-white transition-colors group-hover:text-[#C084FC] sm:text-[13.5px]"
+                                className="truncate text-sm font-bold text-white transition-colors group-hover:text-[#C084FC]"
                               >
-                                <Link href={`/anime/${w.id}`} className="hover:underline">
-                                  {w.title}
-                                </Link>
+                                {w.title}
                               </h3>
-                              <div className="mt-1 font-mono text-[10.5px] text-slate-400">
-                                {formatMediaFormat(w.format)}
-                                {epText ? ` · ${epText}` : ''}
-                                {` · ${yearOrUpcoming}`}
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-400">
+                                <span>{formatMediaFormat(w.format)}</span>
+                                {epText && <span>· {epText}</span>}
+                                <span className={upcoming ? 'text-cyan-300 font-semibold' : ''}>
+                                  · {yearOrUpcoming}
+                                </span>
+                                {w.score ? (
+                                  <span className="font-bold text-amber-400">
+                                    ★ {w.score.toFixed(1)}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {entry && <LibraryStatusBadge status={entry.status} />}
+                                {roleLine && (
+                                  <span
+                                    title={roleLine}
+                                    className="max-w-full truncate rounded border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 font-mono text-[9.5px] text-purple-200"
+                                  >
+                                    {roleLine}
+                                  </span>
+                                )}
                               </div>
                             </div>
+                          </button>
 
-                            {roleLine && (
-                              <div className="pt-1">
-                                <span
-                                  title={roleLine}
-                                  className="block max-w-full truncate rounded-md border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-purple-200"
-                                >
-                                  {roleLine}
-                                </span>
-                              </div>
+                          <button
+                            type="button"
+                            disabled={inLibrary || isAdding}
+                            onClick={() => void handleAddToLibrary(w)}
+                            className={cn(
+                              'shrink-0 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-bold transition cursor-pointer disabled:cursor-default',
+                              inLibrary
+                                ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-300'
+                                : 'border-purple-400/25 bg-[#08060F] text-slate-300 hover:border-purple-400/60 hover:text-white',
                             )}
-                          </div>
+                          >
+                            {inLibrary ? '✓ In Library' : isAdding ? 'Adding…' : '+ Library'}
+                          </button>
                         </article>
                       );
                     })}
                   </div>
 
-                  {/* Load More Button */}
-                  {visibleCount < filteredAndSortedWorks.length && (
-                    <div className="flex justify-center pt-2">
+                  {/* Previous / Next Pagination */}
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between gap-3 pt-2">
                       <button
                         type="button"
-                        onClick={() => setVisibleCount((c) => c + WORKS_PAGE_SIZE)}
-                        className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[rgba(192,132,252,0.3)] bg-[#110D1E] px-5 text-[13px] font-semibold text-white transition hover:border-purple-400/60 hover:bg-[#19132E] cursor-pointer"
+                        disabled={safePage <= 1}
+                        onClick={() => {
+                          setCurrentPage((p) => Math.max(1, p - 1));
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[rgba(192,132,252,0.3)] bg-[#110D1E] px-4 text-[13px] font-semibold text-white transition hover:border-purple-400/60 hover:bg-[#19132E] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                       >
-                        {loadingEntityKey === activeKey && (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        )}
-                        <span>
-                          Load more ({filteredAndSortedWorks.length - visibleCount} left)
-                        </span>
+                        <ChevronLeft className="h-4 w-4" />
+                        <span>Previous</span>
+                      </button>
+
+                      <span className="font-mono text-xs text-slate-300">
+                        Page {safePage} of {totalPages}
+                        {isInitialIncomplete ? '+' : ''}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => {
+                          setCurrentPage((p) => Math.min(totalPages, p + 1));
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[rgba(192,132,252,0.3)] bg-[#110D1E] px-4 text-[13px] font-semibold text-white transition hover:border-purple-400/60 hover:bg-[#19132E] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="h-4 w-4" />
                       </button>
                     </div>
                   )}

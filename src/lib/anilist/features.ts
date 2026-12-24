@@ -1,7 +1,7 @@
 import { anilistQuery } from './client';
+import { readCachedEntityWorks } from './entityWorksCache';
 import { readPersistentCache, writePersistentCache } from './persistentCache';
 import {
-  fetchFullEntityWorks,
   mergeEntityWorks,
   type RawEntityMediaNode,
   type StudioOrCreatorItem,
@@ -202,7 +202,7 @@ export async function getStudiosAndCreators(): Promise<{
               id
               isAdult
               title { english romaji }
-              coverImage { large extraLarge }
+              coverImage { large }
               format
               episodes
               duration
@@ -301,29 +301,31 @@ export async function getStudiosAndCreators(): Promise<{
     });
   }
 
-  // Preload full works for the #1 studio and #1 creator so initial render is immediate
+  // Read Supabase cache for #1 studio and #1 creator without blocking SSR on AniList
   const [topStudioRes, topCreatorRes] = await Promise.allSettled([
     studios[0]
-      ? fetchFullEntityWorks({ kind: 'studios', id: studios[0].id })
+      ? readCachedEntityWorks('studios', studios[0].id)
       : Promise.resolve(null),
     creators[0]
-      ? fetchFullEntityWorks({
-          kind: 'creators',
-          id: creators[0].id,
-          occupations: creators[0].occupations,
-        })
+      ? readCachedEntityWorks('creators', creators[0].id)
       : Promise.resolve(null),
   ]);
 
   if (studios[0] && topStudioRes.status === 'fulfilled' && topStudioRes.value) {
     studios[0].works = topStudioRes.value.works;
+    studios[0].isFinished = topStudioRes.value.isFinished;
     studios[0].isCompleteList = topStudioRes.value.isCompleteList;
     studios[0].totalWorks = topStudioRes.value.totalWorks;
+    studios[0].isStale = topStudioRes.value.isStale;
+    studios[0].hasMoreToLoad = topStudioRes.value.hasMoreToLoad;
   }
   if (creators[0] && topCreatorRes.status === 'fulfilled' && topCreatorRes.value) {
     creators[0].works = topCreatorRes.value.works;
+    creators[0].isFinished = topCreatorRes.value.isFinished;
     creators[0].isCompleteList = topCreatorRes.value.isCompleteList;
     creators[0].totalWorks = topCreatorRes.value.totalWorks;
+    creators[0].isStale = topCreatorRes.value.isStale;
+    creators[0].hasMoreToLoad = topCreatorRes.value.hasMoreToLoad;
   }
 
   return { studios, creators };

@@ -50,26 +50,6 @@ async function ExploreSection({
   };
 
   const isShuffle = isDefaultShuffleView(initialValues);
-
-  const [discoverRes, metaRes, studiosRes] = await Promise.allSettled([
-    discoverAnime({
-      ...initialValues,
-      page,
-      seed,
-    }),
-    getAnimeGenresAndThemes(),
-    getStudiosAndCreators(),
-  ]);
-
-  if (discoverRes.status === 'rejected' && initialTab === 'anime') {
-    return (
-      <SectionError
-        title="Explore"
-        message="Can't reach the anime service right now"
-      />
-    );
-  }
-
   const fallbackResult = {
     mode: 'shuffle' as const,
     items: [],
@@ -79,10 +59,53 @@ async function ExploreSection({
     hasNextPage: false,
   };
 
+  if (initialTab === 'studios' || initialTab === 'creators') {
+    let studioData: { studios: Awaited<ReturnType<typeof getStudiosAndCreators>>['studios']; creators: Awaited<ReturnType<typeof getStudiosAndCreators>>['creators'] } = {
+      studios: [],
+      creators: [],
+    };
+    try {
+      studioData = await getStudiosAndCreators();
+    } catch {
+      // Handled gracefully by StudiosClient empty state
+    }
+
+    return (
+      <DiscoverClient
+        initialResult={fallbackResult}
+        genres={[]}
+        themes={[]}
+        initialValues={initialValues}
+        initialSeed={isShuffle ? seed : undefined}
+        initialTab={initialTab}
+        hasInitialAnime={false}
+        hasInitialStudios
+        studios={studioData.studios}
+        creators={studioData.creators}
+      />
+    );
+  }
+
+  const [discoverRes, metaRes] = await Promise.allSettled([
+    discoverAnime({
+      ...initialValues,
+      page,
+      seed,
+    }),
+    getAnimeGenresAndThemes(),
+  ]);
+
+  if (discoverRes.status === 'rejected') {
+    return (
+      <SectionError
+        title="Explore"
+        message="Can't reach the anime service right now"
+      />
+    );
+  }
+
   const meta =
     metaRes.status === 'fulfilled' ? metaRes.value : { genres: [], themes: [] };
-  const studioData =
-    studiosRes.status === 'fulfilled' ? studiosRes.value : { studios: [], creators: [] };
 
   return (
     <DiscoverClient
@@ -92,8 +115,10 @@ async function ExploreSection({
       initialValues={initialValues}
       initialSeed={isShuffle ? seed : undefined}
       initialTab={initialTab}
-      studios={studioData.studios}
-      creators={studioData.creators}
+      hasInitialAnime
+      hasInitialStudios={false}
+      studios={[]}
+      creators={[]}
     />
   );
 }

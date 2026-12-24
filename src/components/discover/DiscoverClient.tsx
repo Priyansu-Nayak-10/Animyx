@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass } from 'lucide-react';
+import {
+  getAnimeGenresAndThemesAction,
+  getStudiosAndCreatorsAction,
+} from '@/lib/actions/studios';
 import type { DiscoverResult } from '@/lib/anilist/discover';
 import type { StudioOrCreatorItem } from '@/lib/anilist/features';
 import { AnimeCard } from '@/components/anime/AnimeCard';
@@ -30,6 +34,8 @@ interface DiscoverClientProps {
   initialValues: DiscoverFilterValues;
   initialSeed?: string;
   initialTab?: ExploreTabKey;
+  hasInitialAnime?: boolean;
+  hasInitialStudios?: boolean;
   studios?: StudioOrCreatorItem[];
   creators?: StudioOrCreatorItem[];
 }
@@ -122,6 +128,8 @@ export function DiscoverClient({
   initialValues,
   initialSeed,
   initialTab = 'anime',
+  hasInitialAnime = true,
+  hasInitialStudios = true,
   studios = [],
   creators = [],
 }: DiscoverClientProps) {
@@ -130,6 +138,18 @@ export function DiscoverClient({
   const [page, setPage] = useState<number>(initialResult.currentPage);
   const [seed, setSeed] = useState<string | undefined>(initialSeed);
   const [result, setResult] = useState<DiscoverResult>(initialResult);
+  const [lazyGenres, setLazyGenres] = useState<string[]>([]);
+  const [lazyThemes, setLazyThemes] = useState<string[]>([]);
+  const [lazyStudios, setLazyStudios] = useState<StudioOrCreatorItem[] | null>(null);
+  const [lazyCreators, setLazyCreators] = useState<StudioOrCreatorItem[] | null>(null);
+  const [studiosLoading, setStudiosLoading] = useState<boolean>(false);
+  const studiosInFlightRef = useRef<boolean>(false);
+  const animeLoadedRef = useRef<boolean>(hasInitialAnime);
+  const genresList = genres.length > 0 ? genres : lazyGenres;
+  const themesList = themes.length > 0 ? themes : lazyThemes;
+  const studiosData = hasInitialStudios ? studios : (lazyStudios ?? studios);
+  const creatorsData = hasInitialStudios ? creators : (lazyCreators ?? creators);
+  const studiosLoaded = hasInitialStudios || lazyStudios !== null;
   const [loading, setLoading] = useState<boolean>(false);
   const [slowLoading, setSlowLoading] = useState<boolean>(false);
   const [errorState, setErrorState] = useState<{
@@ -185,7 +205,9 @@ export function DiscoverClient({
   const prevInitialKeyRef = useRef<string>(initialKey);
 
   useEffect(() => {
-    setCache(initialKey, initialResult);
+    if (hasInitialAnime) {
+      setCache(initialKey, initialResult);
+    }
     if (prevInitialKeyRef.current !== initialKey) {
       prevInitialKeyRef.current = initialKey;
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
@@ -197,10 +219,20 @@ export function DiscoverClient({
       setPage(initialResult.currentPage);
       setSeed(initialSeed);
       setResult(initialResult);
+      animeLoadedRef.current = hasInitialAnime;
       setLoading(false);
       setErrorState(null);
     }
-  }, [initialKey, initialResult, initialValues, initialSeed, initialTab, setCache, clearRequestTimers]);
+  }, [
+    initialKey,
+    initialResult,
+    initialValues,
+    initialSeed,
+    initialTab,
+    hasInitialAnime,
+    setCache,
+    clearRequestTimers,
+  ]);
 
   const runFetch = useCallback(
     (
@@ -351,21 +383,56 @@ export function DiscoverClient({
     runFetchRef.current = runFetch;
   }, [runFetch]);
 
+  const ensureStudiosLoaded = useCallback(async () => {
+    if (studiosLoaded || studiosInFlightRef.current) return;
+    studiosInFlightRef.current = true;
+    setStudiosLoading(true);
+    try {
+      const res = await getStudiosAndCreatorsAction();
+      setLazyStudios(res.studios);
+      setLazyCreators(res.creators);
+    } finally {
+      studiosInFlightRef.current = false;
+      setStudiosLoading(false);
+    }
+  }, [studiosLoaded]);
+
+  const ensureAnimeLoaded = useCallback(() => {
+    if (!animeLoadedRef.current) {
+      animeLoadedRef.current = true;
+      runFetch(values, page, seed, { debounceMs: 0, historyMode: 'none' });
+    }
+    if (genresList.length === 0) {
+      void getAnimeGenresAndThemesAction().then((meta) => {
+        if (meta.genres.length > 0) setLazyGenres(meta.genres);
+        if (meta.themes.length > 0) setLazyThemes(meta.themes);
+      });
+    }
+  }, [runFetch, values, page, seed, genresList.length]);
+
   // Handle browser Back / Forward
   useEffect(() => {
     const onPopState = () => {
       const parsed = parseValuesFromSearch(window.location.search);
       setActiveTab(parsed.tab);
       if (parsed.tab === 'anime') {
+        animeLoadedRef.current = true;
         runFetch(parsed.vals, parsed.page, parsed.seed, {
           debounceMs: 0,
           historyMode: 'none',
         });
+        if (genresList.length === 0) {
+          void getAnimeGenresAndThemesAction().then((meta) => {
+            if (meta.genres.length > 0) setLazyGenres(meta.genres);
+            if (meta.themes.length > 0) setLazyThemes(meta.themes);
+          });
+        }
       } else {
         clearRequestTimers();
         abortRef.current?.abort();
         setLoading(false);
         doneTopLoader('discover');
+        void ensureStudiosLoaded();
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -376,7 +443,7 @@ export function DiscoverClient({
       abortRef.current?.abort();
       doneTopLoader('discover');
     };
-  }, [runFetch, clearRequestTimers]);
+  }, [runFetch, clearRequestTimers, ensureStudiosLoaded, genresList.length]);
 
   const handleTabChange = (nextTab: ExploreTabKey) => {
     if (nextTab === activeTab) {
@@ -388,6 +455,12 @@ export function DiscoverClient({
     const sp = buildQueryParams(values, page, seed, nextTab);
     const qs = sp.toString();
     window.history.pushState(null, '', qs ? `/explore?${qs}` : '/explore');
+
+    if (nextTab === 'anime') {
+      ensureAnimeLoaded();
+    } else {
+      void ensureStudiosLoaded();
+    }
   };
 
   const isShuffle = computeIsShuffle(values);
@@ -518,8 +591,8 @@ export function DiscoverClient({
         {activeTab === 'anime' && (
           <FilterPanel
             values={values}
-            genres={genres}
-            themes={themes}
+            genres={genresList}
+            themes={themesList}
             isShuffle={isShuffle}
             onApplyFilter={handleFilterChange}
             onApplyGenresAndThemes={handleApplyGenresAndThemes}
@@ -530,12 +603,31 @@ export function DiscoverClient({
       </div>
 
       {activeTab === 'studios' || activeTab === 'creators' ? (
-        <StudiosClient
-          key={activeTab}
-          studios={studios}
-          creators={creators}
-          embeddedKind={activeTab}
-        />
+        studiosLoading && !studiosLoaded ? (
+          <div aria-busy="true" aria-label={`Loading ${activeTab}`} className="space-y-5">
+            <div className="h-12 w-full animate-pulse rounded-2xl border border-purple-400/15 bg-[#110D1E]" />
+            <div className="flex flex-col gap-6 lg:flex-row">
+              <div className="h-80 w-full shrink-0 animate-pulse rounded-3xl border border-purple-400/15 bg-[#110D1E] lg:w-[300px] xl:w-[320px]" />
+              <div className="flex-1 space-y-5">
+                <div className="h-56 w-full animate-pulse rounded-3xl border border-purple-400/15 bg-[#110D1E]" />
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-24 animate-pulse rounded-2xl border border-purple-400/15 bg-[#151026]"
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <StudiosClient
+            studios={studiosData}
+            creators={creatorsData}
+            embeddedKind={activeTab}
+          />
+        )
       ) : loading ? (
         <div className="space-y-4">
           {slowLoading && (

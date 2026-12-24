@@ -37,6 +37,7 @@ export class AniListError extends Error {
   readonly status?: number;
   readonly operationName: string;
   readonly isTimeout: boolean;
+  readonly retryAfterMs?: number;
   readonly graphqlErrors?: Array<{ message: string; status?: number }>;
 
   constructor(
@@ -45,6 +46,7 @@ export class AniListError extends Error {
       operationName: string;
       status?: number;
       isTimeout?: boolean;
+      retryAfterMs?: number;
       graphqlErrors?: Array<{ message: string; status?: number }>;
     },
   ) {
@@ -53,6 +55,7 @@ export class AniListError extends Error {
     this.operationName = opts.operationName;
     this.status = opts.status;
     this.isTimeout = Boolean(opts.isTimeout);
+    this.retryAfterMs = opts.retryAfterMs;
     this.graphqlErrors = opts.graphqlErrors;
   }
 }
@@ -206,18 +209,18 @@ async function executeAniListPost<T>(
       status === 429 ||
       (status !== undefined && status >= 500);
 
+    const retryAfterMs = res ? parseRetryAfterMs(res.headers.get('retry-after')) : null;
     lastError = new AniListError(
       timedOut
         ? `AniList request timed out after ${timeoutMs}ms (${operationName})`
         : status
           ? `AniList request failed (${status}) for ${operationName}`
           : `AniList network error${causeCode ? ` (${causeCode})` : ''} for ${operationName}`,
-      { operationName, status, isTimeout: timedOut },
+      { operationName, status, isTimeout: timedOut, retryAfterMs: retryAfterMs ?? undefined },
     );
 
     if (retriable && attempt < retries) {
       retriesUsed += 1;
-      const retryAfterMs = res ? parseRetryAfterMs(res.headers.get('retry-after')) : null;
       const baseDelay = RETRY_DELAYS_MS[attempt] ?? 1200;
       const jitter = Math.floor(Math.random() * 250);
       const delayMs = retryAfterMs ?? baseDelay + jitter;
