@@ -1,5 +1,7 @@
 export * from './library';
 export * from './follows';
+export * from './entityFollows';
+export * from './studios';
 export * from './recommendations';
 export * from './dubWatch';
 export * from './alerts';

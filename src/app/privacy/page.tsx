@@ -28,8 +28,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-text">Library &amp; Follows:</strong> Anime statuses, ratings,
-            personal notes, tags, release follows, dub watch entries, and your last MyAnimeList import
-            summary.
+            personal notes, tags, release follows, followed studios and creators, dub watch entries,
+            and your last MyAnimeList import summary.
           </li>
           <li>
             <strong className="text-text">Telegram Alerts (optional):</strong> If you connect

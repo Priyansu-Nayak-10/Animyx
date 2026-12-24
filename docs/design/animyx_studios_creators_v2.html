@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANIMYX — Explore Studios &amp; Creators</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Google Fonts: Space Grotesk, Inter, JetBrains Mono & Oswald -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Oswald:wght@600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Oswald', 'Space Grotesk', 'sans-serif'],
+            heading: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#08060F',
+            surface: '#110D1E',
+            surfaceElevated: '#151026',
+            violetGlow: '#A855F7',
+            magentaGlow: '#D946EF',
+            softLavender: '#C084FC',
+            amberRate: '#F59E0B',
+            emeraldOk: '#34D399',
+            cyanTag: '#38BDF8',
+          },
+          boxShadow: {
+            'violet-glow': '0 0 24px rgba(168, 85, 247, 0.42), 0 0 12px rgba(217, 70, 239, 0.22)',
+            'card-ambient': '0 14px 36px -10px rgba(3, 2, 10, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+            'card-hover': '0 20px 44px -10px rgba(3, 2, 10, 0.92), 0 0 26px rgba(168, 85, 247, 0.22)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body {
+      background-color: #08060F;
+      color: #F8FAFC;
+      overflow-x: hidden;
+    }
+
+    /* Deep Obsidian-Plum Atmospheric Canvas */
+    .bg-animyx-canvas {
+      background-image:
+        radial-gradient(circle at 14% 8%, rgba(168, 85, 247, 0.13) 0%, transparent 40%),
+        radial-gradient(circle at 86% 14%, rgba(217, 70, 239, 0.09) 0%, transparent 42%),
+        radial-gradient(circle at 50% 92%, rgba(126, 34, 206, 0.08) 0%, transparent 46%);
+    }
+
+    /* Diagonal Manga Speedlines */
+    .manga-speedlines {
+      background-image: repeating-linear-gradient(
+        118deg,
+        rgba(192, 132, 252, 0.045) 0px,
+        rgba(192, 132, 252, 0.045) 1px,
+        transparent 1px,
+        transparent 22px
+      );
+    }
+
+    /* Ben-Day Halftone Dots Top-Right */
+    .halftone-tr {
+      background-image: radial-gradient(rgba(217, 70, 239, 0.36) 1.35px, transparent 1.35px);
+      background-size: 11px 11px;
+      mask-image: radial-gradient(circle at 100% 0%, black 0%, rgba(0, 0, 0, 0.45) 48%, transparent 78%);
+      -webkit-mask-image: radial-gradient(circle at 100% 0%, black 0%, rgba(0, 0, 0, 0.45) 48%, transparent 78%);
+    }
+
+    /* Glass Card Surface */
+    .animyx-card {
+      background: linear-gradient(160deg, rgba(21, 16, 38, 0.92) 0%, rgba(17, 13, 30, 0.96) 100%);
+      border: 1px solid rgba(192, 132, 252, 0.14);
+      box-shadow: 0 14px 36px -10px rgba(3, 2, 10, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    /* Anime Poster Card Hover */
+    .poster-card {
+      background: linear-gradient(165deg, #151026 0%, #100C1C 100%);
+      border: 1px solid rgba(192, 132, 252, 0.14);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.24s ease,
+                  box-shadow 0.24s ease;
+    }
+    .poster-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(168, 85, 247, 0.55);
+      box-shadow: 0 20px 44px -10px rgba(3, 2, 10, 0.92), 0 0 24px rgba(168, 85, 247, 0.2);
+    }
+    .poster-card:hover .poster-art {
+      transform: scale(1.05);
+    }
+    .poster-art {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Active Leaderboard Pill */
+    .lb-item-active {
+      background: linear-gradient(90deg, rgba(168, 85, 247, 0.24) 0%, rgba(217, 70, 239, 0.08) 100%);
+      border-color: rgba(192, 132, 252, 0.45);
+      box-shadow: inset 3px 0 0 #D946EF, 0 8px 20px -8px rgba(168, 85, 247, 0.35);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.55); opacity: 0.4; }
+    }
+    .pulse-dot { animation: pulseDot 2s ease-in-out infinite; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #08060F; }
+    ::-webkit-scrollbar-thumb { background: #261E40; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #A855F7; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-animyx-canvas min-h-screen flex flex-col antialiased selection:bg-violetGlow/35 selection:text-purple-100">
+
+  <!-- ===================================================================== -->
+  <!-- 1. TOP NAVIGATION & MODE BAR (px-4 sm:px-[32px])                      -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 w-full bg-[#08060F]/85 backdrop-blur-xl border-b border-purple-400/15">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-[32px] h-[72px] flex items-center justify-between gap-4">
+
+      <!-- Left: ANIMYX Brand Mark + Live Sync Indicator -->
+      <a href="#top" onclick="event.preventDefault(); window.scrollTo({top: 0, behavior: 'smooth'})" class="flex items-center gap-3 shrink-0 group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#A855F7] via-[#7E22CE] to-[#4C1D95] border border-purple-300/45 shadow-[0_0_20px_rgba(168,85,247,0.45)] flex items-center justify-center group-hover:scale-105 transition-transform">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none">
+            <path d="M4.5 18.5L10.5 5.5H13.5L19.5 18.5H16.2L14.9 15.5H9.1L7.8 18.5H4.5Z" fill="currentColor"/>
+            <path d="M10.2 13H13.8L12 8.8L10.2 13Z" fill="#581C87"/>
+            <path d="M5.5 6.5L18.5 17.5" stroke="#F0ABFC" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="flex flex-col leading-none">
+          <span class="font-heading font-bold text-lg tracking-wider uppercase">
+            <span class="text-white">ANIM</span><span class="bg-gradient-to-r from-[#A855F7] to-[#D946EF] bg-clip-text text-transparent">YX</span>
+          </span>
+          <span class="hidden sm:inline-flex items-center gap-1.5 font-mono text-[9.5px] text-emerald-300/90 mt-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+            <span>AniList Sync Active</span>
+          </span>
+        </div>
+      </a>
+
+      <!-- Center: Segmented Mode Switcher (Anime | Studios | Creators) -->
+      <nav aria-label="Explore Sections" class="inline-flex items-center p-1 rounded-2xl bg-[#110D1E] border border-purple-400/20 shadow-inner">
+        <button
+          id="mode-tab-anime"
+          onclick="setExploreMode('anime')"
+          class="px-3.5 sm:px-5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-all"
+        >
+          Anime
+        </button>
+        <button
+          id="mode-tab-studios"
+          onclick="setExploreMode('studios')"
+          class="px-3.5 sm:px-5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-[#A855F7] to-[#D946EF] text-white shadow-violet-glow transition-all"
+        >
+          Studios
+        </button>
+        <button
+          id="mode-tab-creators"
+          onclick="setExploreMode('creators')"
+          class="px-3.5 sm:px-5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-all"
+        >
+          Creators
+        </button>
+      </nav>
+
+      <!-- Right: Quick Saved Library Counter -->
+      <div class="hidden md:flex items-center gap-2 shrink-0">
+        <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#110D1E] border border-purple-400/20 text-xs font-mono text-slate-300">
+          <svg class="w-3.5 h-3.5 text-[#C084FC]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+          </svg>
+          <span>Saved:</span>
+          <strong id="header-saved-count" class="text-white">0</strong>
+        </span>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN CONTAINER (max-w-[1440px] px-4 sm:px-[32px])                     -->
+  <!-- ===================================================================== -->
+  <div id="top" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-[32px] pt-6 pb-16 space-y-6">
+
+    <!-- Global Live Search Bar with "/" Shortcut Hint & Clear Button -->
+    <div id="search-bar-wrapper" class="relative w-full">
+      <div class="flex items-center h-12 px-4 rounded-2xl bg-[#110D1E]/95 hover:bg-[#151026] border border-purple-400/20 focus-within:border-[#A855F7]/70 focus-within:shadow-[0_0_24px_rgba(168,85,247,0.18)] transition-all">
+        <svg class="w-4 h-4 text-[#C084FC] shrink-0 mr-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+        </svg>
+        <input
+          id="leaderboard-search"
+          type="text"
+          oninput="handleLeaderboardSearch(this.value)"
+          placeholder="Search studios..."
+          class="w-full bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none pr-2"
+        />
+        <button
+          id="clear-search-btn"
+          onclick="clearLeaderboardSearch()"
+          aria-label="Clear search"
+          class="hidden w-6 h-6 rounded-full bg-white/10 hover:bg-purple-500/30 text-slate-300 hover:text-white items-center justify-center text-xs mr-2 shrink-0 transition"
+        >
+          ✕
+        </button>
+        <kbd
+          id="search-kbd-hint"
+          onclick="document.getElementById('leaderboard-search').focus()"
+          class="hidden sm:inline-flex items-center justify-center px-2 h-6 rounded-md bg-[#08060F] border border-purple-400/25 font-mono text-[11px] font-semibold text-slate-400 cursor-pointer shrink-0 select-none"
+        >
+          /
+        </kbd>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- ANIME TEASER NOTICE (Shown when "Anime" tab is clicked)           -->
+    <!-- ================================================================= -->
+    <section id="anime-teaser-view" class="hidden animyx-card rounded-3xl p-10 sm:p-16 text-center space-y-5 relative overflow-hidden">
+      <div aria-hidden="true" class="manga-speedlines absolute inset-0 pointer-events-none"></div>
+      <div class="relative z-10 max-w-xl mx-auto space-y-4">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-400/35 font-mono text-[11px] font-bold uppercase tracking-wider text-[#C084FC]">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#D946EF] pulse-dot"></span>
+          Explore Directory
+        </span>
+        <h2 class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-white">
+          Browse All <span class="bg-gradient-to-r from-[#A855F7] to-[#D946EF] bg-clip-text text-transparent">Anime</span>
+        </h2>
+        <p class="text-sm sm:text-base text-slate-400 leading-relaxed">
+          This interactive showcase focuses on the upgraded <strong class="text-white">Studios</strong> and <strong class="text-white">Creators</strong> sub-sections. Switch back to either tab above to explore rankings, filmographies, and creator roles.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button onclick="setExploreMode('studios')" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] text-white font-heading font-bold text-sm shadow-violet-glow transition hover:opacity-95">
+            Open Studios
+          </button>
+          <button onclick="setExploreMode('creators')" class="px-6 py-2.5 rounded-xl bg-[#08060F] hover:bg-[#19132B] border border-purple-400/30 text-white font-semibold text-sm transition">
+            Open Creators
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- STUDIOS & CREATORS SPLIT LAYOUT                                   -->
+    <!-- ================================================================= -->
+    <div id="split-explore-view" class="flex flex-col lg:flex-row gap-6 xl:gap-7 items-start">
+
+      <!-- 2. LEFT STICKY LEADERBOARD SIDEBAR (1–16) -->
+      <aside class="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:sticky lg:top-[88px] self-start">
+        <div class="animyx-card rounded-3xl p-4 sm:p-5 flex flex-col max-h-[420px] lg:max-h-[calc(100vh-116px)]">
+          <div class="flex items-center justify-between gap-2 pb-3.5 mb-2 border-b border-purple-400/15 shrink-0">
+            <h2 id="leaderboard-heading" class="font-heading text-sm sm:text-[15px] font-bold text-white">
+              Most loved studios
+            </h2>
+            <span id="leaderboard-count" class="px-2 py-0.5 rounded-md bg-purple-500/15 border border-purple-400/30 font-mono text-[10px] font-bold text-[#C084FC]">
+              16
+            </span>
+          </div>
+
+          <!-- Scrollable Ranked List -->
+          <div id="leaderboard-list" class="flex-1 overflow-y-auto space-y-1 pr-1">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+      </aside>
+
+      <!-- 3. RIGHT MAIN CONTENT: HERO SPOTLIGHT + CONTROLS + POSTER GRID -->
+      <main class="flex-1 min-w-0 w-full space-y-6">
+
+        <!-- Upgraded Manga-Textured Hero Spotlight Card -->
+        <section id="hero-spotlight" class="relative rounded-3xl bg-gradient-to-br from-[#231242] via-[#151026] to-[#1D0F30] border border-purple-400/25 p-6 sm:p-8 overflow-hidden shadow-card-ambient">
+          <div aria-hidden="true" class="manga-speedlines absolute inset-0 pointer-events-none"></div>
+          <div aria-hidden="true" class="halftone-tr absolute top-0 right-0 w-72 h-full pointer-events-none"></div>
+          <div id="hero-kanji" aria-hidden="true" class="select-none pointer-events-none absolute -bottom-8 right-6 sm:right-12 font-heading font-bold text-[150px] sm:text-[190px] leading-none text-purple-300/[0.06]">
+            京
+          </div>
+
+          <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div class="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
+              <!-- Avatar / Monogram Frame -->
+              <div id="hero-avatar" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#A855F7]/30 via-[#7E22CE]/40 to-[#110D1E] border border-purple-300/40 shadow-[0_0_24px_rgba(168,85,247,0.3)] flex items-center justify-center shrink-0">
+                <!-- Populated by JS -->
+              </div>
+
+              <div class="min-w-0 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="hero-role-pill" class="px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/35 font-mono text-[10px] font-bold uppercase tracking-wider text-[#C084FC]">
+                    Animation Studio
+                  </span>
+                  <span id="hero-rank-badge" class="px-2 py-0.5 rounded-md bg-[#08060F]/80 border border-amber-400/35 font-mono text-[10px] font-bold text-amber-300">
+                    #1 MOST LOVED
+                  </span>
+                </div>
+
+                <h1 id="hero-title" class="font-display font-bold text-3xl sm:text-4xl xl:text-[46px] uppercase tracking-tight leading-none">
+                  <!-- Populated by JS -->
+                </h1>
+
+                <p id="hero-subtitle" class="text-xs sm:text-sm text-slate-300/85 truncate">
+                  <!-- Populated by JS -->
+                </p>
+              </div>
+            </div>
+
+            <!-- Interactive Follow Button -->
+            <div class="shrink-0">
+              <button
+                id="hero-follow-btn"
+                onclick="toggleFollowEntity()"
+                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] hover:from-[#C084FC] hover:to-[#E879F9] text-white font-heading font-bold text-sm shadow-violet-glow active:scale-[0.98] transition-all"
+              >
+                <svg id="hero-follow-heart" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                </svg>
+                <span id="hero-follow-label">Follow Studio</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3 Compact Stat Chips -->
+          <div id="hero-stats" class="relative z-10 mt-6 pt-5 border-t border-purple-400/15 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- 4. Upgraded Controls & Filter Strip -->
+        <section class="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#110D1E]/90 border border-purple-400/15">
+          <!-- Format Filter Pills -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <span class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1 hidden sm:inline">Format:</span>
+            <div id="format-pills" class="flex items-center gap-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Sort Pills + Grid/Compact Toggle -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div id="sort-pills" class="inline-flex items-center p-0.5 rounded-xl bg-[#08060F] border border-purple-400/20">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- Grid / Compact Toggle -->
+            <div class="inline-flex items-center p-0.5 rounded-xl bg-[#08060F] border border-purple-400/20">
+              <button
+                id="layout-grid-btn"
+                onclick="setCardLayout('grid')"
+                title="Poster Grid"
+                class="w-8 h-8 rounded-lg flex items-center justify-center bg-purple-600/35 text-white border border-purple-400/40 transition"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+                </svg>
+              </button>
+              <button
+                id="layout-compact-btn"
+                onclick="setCardLayout('compact')"
+                title="Compact List"
+                class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white border border-transparent transition"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Anime Catalog Grid -->
+        <section>
+          <div id="catalog-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+            <!-- Populated dynamically by JS -->
+          </div>
+          <!-- Optional "More Known Works" Notice for Sparse Creators -->
+          <div id="creator-extra-notice" class="hidden mt-5 rounded-2xl animyx-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/35 flex items-center justify-center text-[#C084FC] shrink-0">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="font-heading text-sm font-bold text-white">More known works indexed on AniList</h3>
+                <p id="creator-extra-desc" class="text-xs text-slate-400 mt-0.5">
+                  Showing featured AniList entries. Full filmography includes iconic lead &amp; supporting roles.
+                </p>
+              </div>
+            </div>
+            <button onclick="showToast('Full AniList filmography sync requested!')" class="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/40 text-xs font-mono font-bold text-purple-200 shrink-0 transition">
+              Expand Full List ↗
+            </button>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- 6. Clean Animyx Footer -->
+    <footer class="pt-12 mt-8 border-t border-purple-400/15">
+      <div class="flex flex-col md:flex-row md:items-start justify-between gap-10 pb-8">
+        <div class="space-y-3 max-w-sm">
+          <div class="inline-flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#A855F7] to-[#6B21A8] border border-purple-300/35 flex items-center justify-center">
+              <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none">
+                <path d="M4.5 18.5L10.5 5.5H13.5L19.5 18.5H16.2L14.9 15.5H9.1L7.8 18.5H4.5Z" fill="currentColor"/>
+              </svg>
+            </div>
+            <span class="font-heading font-bold text-lg tracking-wider uppercase">
+              <span class="text-white">ANIM</span><span class="text-[#C084FC]">YX</span>
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+            Track anime, explore seasonal releases, and follow your favorites.
+          </p>
+          <div>
+            <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#110D1E] border border-purple-400/20 font-mono text-[10px] font-semibold text-emerald-300">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34D399]"></span>
+              <span>AniList Sync Active</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-10 sm:gap-16">
+          <div>
+            <h4 class="font-mono text-[11px] font-bold tracking-[0.16em] uppercase text-slate-200 mb-3">BROWSE</h4>
+            <ul class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm text-slate-400">
+              <li><a href="#home" onclick="event.preventDefault(); showToast('Home')" class="hover:text-[#C084FC] transition-colors">Home</a></li>
+              <li><a href="#explore" onclick="event.preventDefault(); setExploreMode('studios')" class="text-white font-semibold hover:text-[#C084FC] transition-colors">Explore</a></li>
+              <li><a href="#calendar" onclick="event.preventDefault(); showToast('Calendar')" class="hover:text-[#C084FC] transition-colors">Calendar</a></li>
+              <li><a href="#library" onclick="event.preventDefault(); showToast('Library')" class="hover:text-[#C084FC] transition-colors">Library</a></li>
+              <li><a href="#updates" onclick="event.preventDefault(); showToast('Updates')" class="hover:text-[#C084FC] transition-colors">Updates</a></li>
+              <li><a href="#profile" onclick="event.preventDefault(); showToast('Profile')" class="hover:text-[#C084FC] transition-colors">Profile</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4 class="font-mono text-[11px] font-bold tracking-[0.16em] uppercase text-slate-200 mb-3">ANIMYX</h4>
+            <ul class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm text-slate-400">
+              <li><a href="#about" onclick="event.preventDefault(); showToast('About Animyx')" class="hover:text-[#C084FC] transition-colors">About</a></li>
+              <li><a href="#contact" onclick="event.preventDefault(); showToast('Contact')" class="hover:text-[#C084FC] transition-colors">Contact</a></li>
+              <li><a href="#privacy" onclick="event.preventDefault(); showToast('Privacy Policy')" class="hover:text-[#C084FC] transition-colors">Privacy</a></li>
+              <li><a href="#terms" onclick="event.preventDefault(); showToast('Terms of Service')" class="hover:text-[#C084FC] transition-colors">Terms</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="pt-5 border-t border-purple-400/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+        <div>© 2026 Animyx. Data from AniList. No streaming.</div>
+        <div>Dub data © MyDubList (CC BY 4.0)</div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 7. INTERACTIVE ANIME DETAIL MODAL                                     -->
+  <!-- ===================================================================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div onclick="closeDetailModal()" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-lg rounded-3xl bg-[#151026] border border-purple-400/35 overflow-hidden shadow-[0_28px_70px_rgba(0,0,0,0.92)]">
+      <div id="modal-art-header" class="relative h-48 w-full flex items-end p-5 overflow-hidden">
+        <!-- Populated by JS -->
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="modal-meta-pills" class="flex flex-wrap items-center gap-1.5"></div>
+          <span id="modal-rating-badge" class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 font-mono text-xs font-bold text-amber-300"></span>
+        </div>
+
+        <div>
+          <h3 id="modal-title" class="font-heading text-xl font-bold text-white leading-snug"></h3>
+          <p id="modal-role-note" class="text-xs font-mono text-[#C084FC] mt-1 hidden"></p>
+        </div>
+
+        <!-- Mini Rating Bar -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between font-mono text-[10px] text-slate-400">
+            <span>Community Score</span>
+            <span id="modal-score-pct">87%</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-[#08060F] overflow-hidden">
+            <div id="modal-score-bar" class="h-full rounded-full bg-gradient-to-r from-[#A855F7] via-[#D946EF] to-amber-400" style="width: 87%;"></div>
+          </div>
+        </div>
+
+        <p id="modal-synopsis" class="text-xs sm:text-sm text-slate-300/90 leading-relaxed bg-[#0B0816] border border-purple-400/15 rounded-xl p-3.5">
+          An acclaimed title indexed via AniList. Add it to your Animyx library to track episodes, receive Telegram alerts, and stay updated on sequels.
+        </p>
+
+        <div class="flex items-center gap-3 pt-1">
+          <button
+            id="modal-save-btn"
+            onclick="toggleSaveFromModal()"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] hover:from-[#C084FC] hover:to-[#E879F9] text-white font-heading font-bold text-sm shadow-violet-glow transition-all"
+          >
+            + Add to Library
+          </button>
+          <button
+            onclick="closeDetailModal()"
+            class="py-2.5 px-5 rounded-xl bg-[#0D0A18] hover:bg-[#1B1530] border border-purple-400/20 text-sm font-semibold text-slate-200 transition"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // DATASETS — EXACT 16 STUDIOS & 16 CREATORS FROM SCREENSHOTS
+    // =========================================================================
+    const STUDIOS = [
+      { rank: 1, id: 'kyoani', name: 'Kyoto Animation', favs: 23700, favLabel: '23.7K', kanji: '京', monogram: 'KA', subtitle: 'Animation Studio · Founded 1981 · Uji, Kyoto', avgRating: '8.1', catalogCount: '12 featured', peakHit: 'A Silent Voice (8.8)' },
+      { rank: 2, id: 'madhouse', name: 'MADHOUSE', favs: 20200, favLabel: '20.2K', kanji: '狂', monogram: 'MH', subtitle: 'Animation Studio · Founded 1972 · Tokyo', avgRating: '8.4', catalogCount: '4 featured', peakHit: 'Frieren (9.1)' },
+      { rank: 3, id: 'mappa', name: 'MAPPA', favs: 18800, favLabel: '18.8K', kanji: '地', monogram: 'MP', subtitle: 'Animation Studio · Founded 2011 · Suginami, Tokyo', avgRating: '8.3', catalogCount: '4 featured', peakHit: 'Jujutsu Kaisen (8.6)' },
+      { rank: 4, id: 'ufotable', name: 'ufotable', favs: 15200, favLabel: '15.2K', kanji: '鬼', monogram: 'UF', subtitle: 'Animation Studio · Founded 2000 · Nakano, Tokyo', avgRating: '8.5', catalogCount: '3 featured', peakHit: 'Demon Slayer (8.7)' },
+      { rank: 5, id: 'bones', name: 'bones', favs: 14500, favLabel: '14.5K', kanji: '骨', monogram: 'BN', subtitle: 'Animation Studio · Founded 1998 · Suginami, Tokyo', avgRating: '8.4', catalogCount: '3 featured', peakHit: 'FMAB (9.0)' },
+      { rank: 6, id: 'ghibli', name: 'Studio Ghibli', favs: 13500, favLabel: '13.5K', kanji: '森', monogram: 'SG', subtitle: 'Animation Studio · Founded 1985 · Koganei, Tokyo', avgRating: '8.6', catalogCount: '3 featured', peakHit: 'Spirited Away (8.8)' },
+      { rank: 7, id: 'wit', name: 'WIT STUDIO', favs: 12900, favLabel: '12.9K', kanji: '巨', monogram: 'WS', subtitle: 'Animation Studio · Founded 2012 · Musashino, Tokyo', avgRating: '8.5', catalogCount: '3 featured', peakHit: 'Vinland Saga (8.8)' },
+      { rank: 8, id: 'a1', name: 'A-1 Pictures', favs: 12400, favLabel: '12.4K', kanji: '星', monogram: 'A1', subtitle: 'Animation Studio · Founded 2005 · Suginami, Tokyo', avgRating: '8.0', catalogCount: '3 featured', peakHit: 'Solo Leveling (8.3)' },
+      { rank: 9, id: 'shaft', name: 'Shaft', favs: 12200, favLabel: '12.2K', kanji: '物', monogram: 'SH', subtitle: 'Animation Studio · Founded 1975 · Suginami, Tokyo', avgRating: '8.2', catalogCount: '2 featured', peakHit: 'Monogatari Series (8.6)' },
+      { rank: 10, id: 'trigger', name: 'TRIGGER', favs: 9700, favLabel: '9.7K', kanji: '閃', monogram: 'TR', subtitle: 'Animation Studio · Founded 2011 · Nakano, Tokyo', avgRating: '8.2', catalogCount: '2 featured', peakHit: 'Edgerunners (8.6)' },
+      { rank: 11, id: 'cloverworks', name: 'CloverWorks', favs: 9300, favLabel: '9.3K', kanji: '葉', monogram: 'CW', subtitle: 'Animation Studio · Founded 2018 · Suginami, Tokyo', avgRating: '8.2', catalogCount: '2 featured', peakHit: 'Bocchi the Rock! (8.8)' },
+      { rank: 12, id: 'ig', name: 'Production I.G', favs: 6400, favLabel: '6.4K', kanji: '殻', monogram: 'IG', subtitle: 'Animation Studio · Founded 1987 · Musashino, Tokyo', avgRating: '8.3', catalogCount: '2 featured', peakHit: 'Haikyuu!! (8.6)' },
+      { rank: 13, id: 'david', name: 'david production', favs: 4700, favLabel: '4.7K', kanji: '奇', monogram: 'DP', subtitle: 'Animation Studio · Founded 2007 · Nishitokyo', avgRating: '8.3', catalogCount: '2 featured', peakHit: 'JoJo Part 5 (8.6)' },
+      { rank: 14, id: 'whitefox', name: 'WHITE FOX', favs: 4600, favLabel: '4.6K', kanji: '白', monogram: 'WF', subtitle: 'Animation Studio · Founded 2007 · Suginami, Tokyo', avgRating: '8.4', catalogCount: '2 featured', peakHit: 'Steins;Gate (9.0)' },
+      { rank: 15, id: 'jcstaff', name: 'J.C.STAFF', favs: 4100, favLabel: '4.1K', kanji: '杖', monogram: 'JC', subtitle: 'Animation Studio · Founded 1986 · Musashino, Tokyo', avgRating: '7.9', catalogCount: '2 featured', peakHit: 'Toradora! (8.1)' },
+      { rank: 16, id: 'toei', name: 'Toei Animation', favs: 4100, favLabel: '4.1K', kanji: '東', monogram: 'TA', subtitle: 'Animation Studio · Founded 1948 · Nerima, Tokyo', avgRating: '8.2', catalogCount: '2 featured', peakHit: 'One Piece (8.7)' }
+    ];
+
+    const CREATORS = [
+      { rank: 1, id: 'tsuda', name: 'Kenjirou Tsuda', jp: '津田健次郎', favs: 20300, favLabel: '20.3K', kanji: '声', monogram: 'KT', role: 'Voice Actor', topRole: 'Narrator / Main', worksCount: '2 featured' },
+      { rank: 2, id: 'kamiya', name: 'Hiroshi Kamiya', jp: '神谷浩史', favs: 19200, favLabel: '19.2K', kanji: '声', monogram: 'HK', role: 'Voice Actor', topRole: 'Lead (Levi / Araragi)', worksCount: '2 featured' },
+      { rank: 3, id: 'hayami', name: 'Saori Hayami', jp: '早見沙織', favs: 18200, favLabel: '18.2K', kanji: '声', monogram: 'SH', role: 'Voice Actor', topRole: 'Main (Yor / Shinobu)', worksCount: '2 featured' },
+      { rank: 4, id: 'hanazawa', name: 'Kana Hanazawa', jp: '花澤香菜', favs: 17400, favLabel: '17.4K', kanji: '声', monogram: 'KH', role: 'Voice Actor', topRole: 'Main (Mitsuri / Nadeko)', worksCount: '2 featured' },
+      { rank: 5, id: 'miyano', name: 'Mamoru Miyano', jp: '宮野真守', favs: 16800, favLabel: '16.8K', kanji: '声', monogram: 'MM', role: 'Voice Actor', topRole: 'Lead (Light / Okabe)', worksCount: '2 featured' },
+      { rank: 6, id: 'takahashi', name: 'Rie Takahashi', jp: '高橋李依', favs: 16600, favLabel: '16.6K', kanji: '声', monogram: 'RT', role: 'Voice Actor', topRole: 'Lead (Megumin / Ai)', worksCount: '2 featured' },
+      { rank: 7, id: 'kaji', name: 'Yuuki Kaji', jp: '梶裕貴', favs: 15800, favLabel: '15.8K', kanji: '声', monogram: 'YK', role: 'Voice Actor', topRole: 'Lead (Eren / Todoroki)', worksCount: '2 featured' },
+      { rank: 8, id: 'araki', name: 'Hirohiko Araki', jp: '荒木飛呂彦', favs: 15700, favLabel: '15.7K', kanji: '漫', monogram: 'HA', role: 'Manga Author', topRole: 'Creator (JoJo Series)', worksCount: '2 featured' },
+      { rank: 9, id: 'fujimoto', name: 'Tatsuki Fujimoto', jp: '藤本タツキ', favs: 15000, favLabel: '15.0K', kanji: '漫', monogram: 'TF', role: 'Manga Author', topRole: 'Creator (Chainsaw Man)', worksCount: '2 featured' },
+      { rank: 10, id: 'oda', name: 'Eiichirou Oda', jp: '尾田栄一郎', favs: 13100, favLabel: '13.1K', kanji: '海', monogram: 'EO', role: 'Manga Author', topRole: 'Creator (ONE PIECE)', worksCount: '2 featured' },
+      { rank: 11, id: 'yuuki', name: 'Aoi Yuuki', jp: '悠木碧', favs: 12300, favLabel: '12.3K', kanji: '声', monogram: 'AY', role: 'Voice Actor', topRole: 'Lead (Maomao / Tanya)', worksCount: '2 featured' },
+      { rank: 12, id: 'miyazaki', name: 'Hayao Miyazaki', jp: '宮崎駿', favs: 12300, favLabel: '12.3K', kanji: '監', monogram: 'HM', role: 'Director', topRole: 'Director (Ghibli Films)', worksCount: '2 featured' },
+      { rank: 13, id: 'okamoto', name: 'Nobuhiko Okamoto', jp: '岡本信彦', favs: 11000, favLabel: '11.0K', kanji: '声', monogram: 'NO', role: 'Voice Actor', topRole: 'Lead (Bakugo / Himmel)', worksCount: '2 featured' },
+      { rank: 14, id: 'koyasu', name: 'Takehiko Koyasu', jp: '子安武人', favs: 10700, favLabel: '10.7K', kanji: '声', monogram: 'TK', role: 'Voice Actor', topRole: 'Main (DIO / Zeke)', worksCount: '2 featured' },
+      { rank: 15, id: 'nakamura', name: 'Yuuichi Nakamura', jp: '中村悠一', favs: 10000, favLabel: '10.0K', kanji: '声', monogram: 'YN', role: 'Voice Actor', topRole: 'Main (Gojo / Hawks)', worksCount: '2 featured' },
+      { rank: 16, id: 'ono', name: 'Daisuke Ono', jp: '小野大輔', favs: 9400, favLabel: '9.4K', kanji: '声', monogram: 'DO', role: 'Voice Actor', topRole: 'Lead (Jotaro / Erwin)', worksCount: '2 featured' }
+    ];
+
+    // Exact Kyoto Animation catalog + sample titles for other studios
+    const STUDIO_WORKS = {
+      kyoani: [
+        { id: 've-movie', title: 'Violet Evergarden: the Movie', format: 'MOVIE', eps: 1, year: 2020, rating: 8.7, pop: 96, gradient: 'from-sky-400 via-indigo-500 to-purple-900', glyph: 'VE' },
+        { id: 've-tv', title: 'Violet Evergarden', format: 'TV', eps: 13, year: 2018, rating: 8.5, pop: 98, gradient: 'from-cyan-400 via-blue-600 to-indigo-950', glyph: '手紙' },
+        { id: 'dragon-maid', title: "Miss Kobayashi's Dragon Maid", format: 'TV', eps: 13, year: 2017, rating: 7.7, pop: 90, gradient: 'from-amber-400 via-orange-500 to-rose-700', glyph: '龍' },
+        { id: 'silent-voice', title: 'A Silent Voice', format: 'MOVIE', eps: 1, year: 2016, rating: 8.8, pop: 99, gradient: 'from-pink-300 via-sky-400 to-indigo-700', glyph: '聲' },
+        { id: 'beyond-boundary', title: 'Beyond the Boundary', format: 'TV', eps: 12, year: 2013, rating: 7.4, pop: 82, gradient: 'from-fuchsia-400 via-purple-600 to-slate-900', glyph: '境界' },
+        { id: 'chunibyo', title: 'Love, Chunibyo & Other Delusions', format: 'TV', eps: 12, year: 2012, rating: 7.6, pop: 84, gradient: 'from-blue-500 via-indigo-600 to-violet-950', glyph: '中二' },
+        { id: 'hyouka', title: 'Hyouka', format: 'TV', eps: 22, year: 2012, rating: 7.9, pop: 89, gradient: 'from-rose-300 via-emerald-500 to-teal-900', glyph: '氷菓' },
+        { id: 'nichijou', title: 'Nichijou – My Ordinary Life', format: 'TV', eps: 26, year: 2011, rating: 8.3, pop: 88, gradient: 'from-amber-300 via-sky-400 to-blue-800', glyph: '日常' },
+        { id: 'kon', title: 'K-On!', format: 'TV', eps: 13, year: 2009, rating: 7.8, pop: 86, gradient: 'from-amber-500 via-rose-500 to-purple-900', glyph: 'けい' },
+        { id: 'clannad-as', title: 'Clannad: After Story', format: 'TV', eps: 24, year: 2008, rating: 8.8, pop: 94, gradient: 'from-amber-300 via-indigo-600 to-slate-950', glyph: '団子' },
+        { id: 'clannad', title: 'Clannad', format: 'TV', eps: 23, year: 2007, rating: 7.7, pop: 85, gradient: 'from-pink-400 via-purple-500 to-indigo-900', glyph: '春' },
+        { id: 'haruhi', title: 'The Melancholy of Haruhi Suzumiya', format: 'TV', eps: 14, year: 2006, rating: 7.6, pop: 83, gradient: 'from-yellow-400 via-blue-500 to-purple-900', glyph: '涼宮' }
+      ],
+      madhouse: [
+        { id: 'frieren', title: "Frieren: Beyond Journey's End", format: 'TV', eps: 28, year: 2023, rating: 9.1, pop: 99, gradient: 'from-emerald-300 via-sky-500 to-indigo-900', glyph: '葬送' },
+        { id: 'death-note', title: 'Death Note', format: 'TV', eps: 37, year: 2006, rating: 8.6, pop: 98, gradient: 'from-slate-500 via-zinc-800 to-red-950', glyph: '死' },
+        { id: 'hxh', title: 'Hunter x Hunter (2011)', format: 'TV', eps: 148, year: 2011, rating: 9.0, pop: 97, gradient: 'from-emerald-400 via-teal-600 to-slate-900', glyph: 'HxH' },
+        { id: 'opm', title: 'One Punch Man', format: 'TV', eps: 12, year: 2015, rating: 8.4, pop: 95, gradient: 'from-amber-400 via-red-600 to-zinc-950', glyph: '一撃' }
+      ],
+      mappa: [
+        { id: 'jjk', title: 'Jujutsu Kaisen', format: 'TV', eps: 24, year: 2020, rating: 8.6, pop: 99, gradient: 'from-indigo-500 via-purple-700 to-rose-900', glyph: '呪術' },
+        { id: 'csm', title: 'Chainsaw Man', format: 'TV', eps: 12, year: 2022, rating: 8.4, pop: 96, gradient: 'from-orange-500 via-red-700 to-zinc-950', glyph: '鋸' },
+        { id: 'aot-final', title: 'Attack on Titan: Final Season', format: 'TV', eps: 16, year: 2020, rating: 8.8, pop: 97, gradient: 'from-stone-500 via-amber-800 to-slate-950', glyph: '進撃' },
+        { id: 'hell-paradise', title: "Hell's Paradise", format: 'TV', eps: 13, year: 2023, rating: 8.1, pop: 89, gradient: 'from-pink-400 via-emerald-600 to-slate-900', glyph: '地獄' }
+      ]
+    };
+
+    // Exact Kenjirou Tsuda titles from screenshot + sample creator works
+    const CREATOR_WORKS = {
+      tsuda: [
+        { id: 'gendai-goyaku', title: 'Gendai Goyaku', format: 'TV', eps: 12, year: 2024, rating: null, pop: 74, roleTag: 'Voice · Narrator / Main', gradient: 'from-stone-200 via-amber-200 to-slate-400', glyph: '誤訳', darkText: true },
+        { id: 'touken-2', title: 'Touken Ranbu: Hanamaru 2', format: 'TV', eps: 12, year: 2018, rating: 6.9, pop: 78, roleTag: 'Voice · Nihongou', gradient: 'from-amber-700 via-stone-700 to-indigo-950', glyph: '刀剣' }
+      ]
+    };
+
+    // Fallback generator for other studios/creators when clicked
+    function getWorksForEntity(mode, entity) {
+      if (mode === 'studios') {
+        if (STUDIO_WORKS[entity.id]) return STUDIO_WORKS[entity.id];
+        return [
+          { id: `${entity.id}-1`, title: `${entity.name} Showcase Film`, format: 'MOVIE', eps: 1, year: 2024, rating: 8.4, pop: 92, gradient: 'from-purple-500 via-indigo-700 to-slate-950', glyph: entity.kanji },
+          { id: `${entity.id}-2`, title: `${entity.name} Chronicles`, format: 'TV', eps: 12, year: 2023, rating: 8.1, pop: 87, gradient: 'from-fuchsia-500 via-purple-700 to-slate-900', glyph: entity.monogram },
+          { id: `${entity.id}-3`, title: `${entity.name} Specials`, format: 'OVA', eps: 2, year: 2021, rating: 7.8, pop: 79, gradient: 'from-sky-500 via-indigo-600 to-purple-950', glyph: 'OVA' }
+        ];
+      } else {
+        if (CREATOR_WORKS[entity.id]) return CREATOR_WORKS[entity.id];
+        return [
+          { id: `${entity.id}-c1`, title: `${entity.name} Featured Series`, format: 'TV', eps: 12, year: 2025, rating: 8.5, pop: 93, roleTag: entity.topRole, gradient: 'from-violet-500 via-fuchsia-600 to-slate-950', glyph: entity.kanji },
+          { id: `${entity.id}-c2`, title: `${entity.name} Anthology Movie`, format: 'MOVIE', eps: 1, year: 2022, rating: 8.2, pop: 86, roleTag: entity.role, gradient: 'from-cyan-500 via-indigo-700 to-slate-950', glyph: entity.monogram }
+        ];
+      }
+    }
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    let state = {
+      mode: 'studios', // 'anime' | 'studios' | 'creators'
+      selectedStudioId: 'kyoani',
+      selectedCreatorId: 'tsuda',
+      searchQuery: '',
+      formatFilter: 'All', // 'All' | 'TV' | 'MOVIE' | 'OVA'
+      sortBy: 'newest',    // 'newest' | 'rating' | 'popular'
+      cardLayout: 'grid',  // 'grid' | 'compact'
+      followedIds: new Set(),
+      savedWorkIds: new Set(),
+      modalWork: null
+    };
+
+    function getActiveList() {
+      return state.mode === 'creators' ? CREATORS : STUDIOS;
+    }
+
+    function getSelectedEntity() {
+      const list = getActiveList();
+      const targetId = state.mode === 'creators' ? state.selectedCreatorId : state.selectedStudioId;
+      return list.find(e => e.id === targetId) || list[0];
+    }
+
+    // =========================================================================
+    // RENDERERS
+    // =========================================================================
+    function setExploreMode(mode) {
+      state.mode = mode;
+      state.formatFilter = 'All';
+      state.searchQuery = '';
+      document.getElementById('leaderboard-search').value = '';
+      updateSearchClearUI('');
+
+      // Update Mode Tabs
+      ['anime', 'studios', 'creators'].forEach(m => {
+        const btn = document.getElementById(`mode-tab-${m}`);
+        if (m === mode) {
+          btn.className = 'px-3.5 sm:px-5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-[#A855F7] to-[#D946EF] text-white shadow-violet-glow transition-all';
+        } else {
+          btn.className = 'px-3.5 sm:px-5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-all';
+        }
+      });
+
+      const animeTeaser = document.getElementById('anime-teaser-view');
+      const splitView = document.getElementById('split-explore-view');
+      const searchWrapper = document.getElementById('search-bar-wrapper');
+
+      if (mode === 'anime') {
+        animeTeaser.classList.remove('hidden');
+        splitView.classList.add('hidden');
+        searchWrapper.classList.add('hidden');
+      } else {
+        animeTeaser.classList.add('hidden');
+        splitView.classList.remove('hidden');
+        searchWrapper.classList.remove('hidden');
+        document.getElementById('leaderboard-search').placeholder = mode === 'creators' ? 'Search creators...' : 'Search studios...';
+        document.getElementById('leaderboard-heading').textContent = mode === 'creators' ? 'Most loved creators' : 'Most loved studios';
+        renderAll();
+      }
+    }
+
+    function renderLeaderboard() {
+      const list = getActiveList();
+      const maxFav = list[0].favs;
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = list.filter(e => e.name.toLowerCase().includes(q) || (e.jp && e.jp.includes(q)));
+      const activeId = getSelectedEntity().id;
+
+      document.getElementById('leaderboard-count').textContent = filtered.length;
+
+      const container = document.getElementById('leaderboard-list');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="py-8 text-center text-xs text-slate-400">No matches for "${state.searchQuery}"</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isActive = item.id === activeId;
+        const pct = Math.max(10, Math.round((item.favs / maxFav) * 100));
+        return `
+          <button
+            onclick="selectEntity('${item.id}')"
+            class="w-full text-left px-2.5 py-2 rounded-xl border transition-all group ${
+              isActive
+                ? 'lb-item-active text-white'
+                : 'border-transparent hover:bg-white/[0.04] text-slate-300 hover:text-white'
+            }"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="font-display font-bold text-base w-5 text-center shrink-0 ${
+                  isActive
+                    ? 'text-[#F0ABFC]'
+                    : 'bg-gradient-to-b from-[#C084FC] to-[#A855F7] bg-clip-text text-transparent'
+                }">
+                  ${item.rank}
+                </span>
+                <span class="text-xs sm:text-[13px] font-semibold truncate">${item.name}</span>
+              </div>
+              <span class="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold shrink-0 ${
+                isActive ? 'text-fuchsia-200' : 'text-purple-300/80 group-hover:text-fuchsia-300'
+              }">
+                <svg class="w-2.5 h-2.5 fill-current text-[#D946EF]" viewBox="0 0 24 24">
+                  <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+                ${item.favLabel}
+              </span>
+            </div>
+            <!-- Inline mini popularity progress bar -->
+            <div class="mt-1.5 ml-7 h-[2.5px] rounded-full bg-white/[0.06] overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-[#A855F7] to-[#D946EF] transition-all duration-300" style="width: ${pct}%;"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderHeroSpotlight() {
+      const entity = getSelectedEntity();
+      const isCreator = state.mode === 'creators';
+      const isFollowed = state.followedIds.has(entity.id);
+
+      document.getElementById('hero-kanji').textContent = entity.kanji;
+
+      // Split title for two-tone gradient effect
+      const parts = entity.name.toUpperCase().split(' ');
+      const firstPart = parts.slice(0, -1).join(' ');
+      const lastPart = parts.slice(-1).join(' ');
+      const titleHtml = parts.length > 1
+        ? `<span class="text-white">${firstPart}</span> <span class="bg-gradient-to-r from-[#C084FC] via-[#A855F7] to-[#D946EF] bg-clip-text text-transparent">${lastPart}</span>`
+        : `<span class="bg-gradient-to-r from-white to-[#D946EF] bg-clip-text text-transparent">${entity.name.toUpperCase()}</span>`;
+
+      document.getElementById('hero-title').innerHTML = titleHtml;
+      document.getElementById('hero-rank-badge').textContent = `#${entity.rank} MOST LOVED`;
+      document.getElementById('hero-role-pill').textContent = isCreator ? entity.role : 'Animation Studio';
+      document.getElementById('hero-subtitle').textContent = isCreator
+        ? `${entity.jp} · ${entity.role} · ${entity.favLabel} favorites on AniList`
+        : entity.subtitle;
+
+      document.getElementById('hero-avatar').innerHTML = `
+        <span class="font-display font-bold text-2xl sm:text-3xl tracking-wider bg-gradient-to-br from-white to-[#F0ABFC] bg-clip-text text-transparent">
+          ${entity.monogram}
+        </span>
+      `;
+
+      // Follow button state
+      const followBtn = document.getElementById('hero-follow-btn');
+      const followHeart = document.getElementById('hero-follow-heart');
+      const followLabel = document.getElementById('hero-follow-label');
+      if (isFollowed) {
+        followBtn.className = 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-heading font-bold text-sm transition-all';
+        followHeart.classList.add('fill-current');
+        followLabel.textContent = isCreator ? 'Following Creator' : 'Following Studio';
+      } else {
+        followBtn.className = 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] hover:from-[#C084FC] hover:to-[#E879F9] text-white font-heading font-bold text-sm shadow-violet-glow active:scale-[0.98] transition-all';
+        followHeart.classList.remove('fill-current');
+        followLabel.textContent = isCreator ? 'Follow Creator' : 'Follow Studio';
+      }
+
+      // 3 Compact Stat Chips
+      const stats = isCreator
+        ? [
+            { label: 'Works Listed', value: entity.worksCount, accent: 'text-purple-200' },
+            { label: 'Top Role', value: entity.topRole, accent: 'text-cyan-300' },
+            { label: 'Favorites', value: entity.favLabel, accent: 'text-fuchsia-300' }
+          ]
+        : [
+            { label: 'Avg Rating', value: `★ ${entity.avgRating}`, accent: 'text-amber-300' },
+            { label: 'Catalog Count', value: entity.catalogCount, accent: 'text-purple-200' },
+            { label: 'Peak Hit', value: entity.peakHit, accent: 'text-emerald-300' }
+          ];
+
+      document.getElementById('hero-stats').innerHTML = stats.map(s => `
+        <div class="px-4 py-2.5 rounded-2xl bg-[#08060F]/75 border border-purple-400/15 flex items-center justify-between gap-2">
+          <span class="font-mono text-[10px] uppercase tracking-wider text-slate-400">${s.label}</span>
+          <span class="font-mono text-xs sm:text-[13px] font-bold ${s.accent} truncate">${s.value}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderControlStrip() {
+      const formats = ['All', 'TV', 'MOVIE', 'OVA'];
+      document.getElementById('format-pills').innerHTML = formats.map(f => {
+        const active = state.formatFilter === f;
+        return `
+          <button
+            onclick="setFormatFilter('${f}')"
+            class="px-3 py-1 rounded-full font-mono text-[11px] font-bold transition-all ${
+              active
+                ? 'bg-purple-500/25 border border-purple-400/55 text-white'
+                : 'bg-transparent border border-transparent text-slate-400 hover:text-white hover:bg-white/5'
+            }"
+          >
+            ${f}
+          </button>
+        `;
+      }).join('');
+
+      const sorts = [
+        { key: 'newest', label: 'Newest' },
+        { key: 'rating', label: 'Top rated' },
+        { key: 'popular', label: 'Most popular' }
+      ];
+      document.getElementById('sort-pills').innerHTML = sorts.map(s => {
+        const active = state.sortBy === s.key;
+        return `
+          <button
+            onclick="setSortBy('${s.key}')"
+            class="px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+              active
+                ? 'bg-gradient-to-r from-[#A855F7] to-[#D946EF] text-white shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }"
+          >
+            ${s.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderCatalog() {
+      const entity = getSelectedEntity();
+      const rawWorks = getWorksForEntity(state.mode, entity);
+      let works = rawWorks.filter(w => state.formatFilter === 'All' || w.format === state.formatFilter);
+
+      works.sort((a, b) => {
+        if (state.sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
+        if (state.sortBy === 'popular') return (b.pop || 0) - (a.pop || 0);
+        return (b.year || 0) - (a.year || 0);
+      });
+
+      const grid = document.getElementById('catalog-grid');
+      const isCompact = state.cardLayout === 'compact';
+
+      if (isCompact) {
+        grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-3.5';
+      } else {
+        grid.className = 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4';
+      }
+
+      if (works.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full animyx-card rounded-2xl p-10 text-center space-y-2">
+            <div class="font-heading text-base font-bold text-white">No ${state.formatFilter} entries listed</div>
+            <button onclick="setFormatFilter('All')" class="px-4 py-1.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-xs font-mono font-bold text-purple-200">
+              Show All Formats
+            </button>
+          </div>
+        `;
+      } else {
+        grid.innerHTML = works.map(w => {
+          const isSaved = state.savedWorkIds.has(w.id);
+          const epText = w.eps === 1 ? '1 ep' : `${w.eps} eps`;
+
+          if (isCompact) {
+            return `
+              <article onclick="openDetailModal('${w.id}')" class="poster-card group cursor-pointer rounded-2xl p-3 flex items-center justify-between gap-3.5">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <div class="w-12 h-16 rounded-xl bg-gradient-to-br ${w.gradient} border border-white/15 shrink-0 flex items-center justify-center">
+                    <span class="font-display font-bold text-xs ${w.darkText ? 'text-slate-900' : 'text-white'}">${w.glyph}</span>
+                  </div>
+                  <div class="min-w-0 space-y-1">
+                    <h3 class="font-heading font-bold text-sm text-white group-hover:text-[#C084FC] truncate transition-colors">${w.title}</h3>
+                    <div class="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-400">
+                      <span>${w.format} · ${epText}</span>
+                      ${w.rating ? `<span class="text-amber-400 font-bold">★ ${w.rating.toFixed(1)}</span>` : ''}
+                    </div>
+                    ${w.roleTag ? `<span class="inline-block px-2 py-0.5 rounded bg-purple-500/15 border border-purple-400/30 font-mono text-[9.5px] text-purple-200">${w.roleTag}</span>` : ''}
+                  </div>
+                </div>
+                <button
+                  onclick="event.stopPropagation(); toggleSaveWork('${w.id}')"
+                  class="px-2.5 py-1.5 rounded-lg border font-mono text-[10px] font-bold shrink-0 transition ${
+                    isSaved
+                      ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
+                      : 'bg-[#08060F] border-purple-400/25 text-slate-300 hover:border-purple-400/60 hover:text-white'
+                  }"
+                >
+                  ${isSaved ? '✓ Saved' : '+ List'}
+                </button>
+              </article>
+            `;
+          }
+
+          return `
+            <article onclick="openDetailModal('${w.id}')" class="poster-card group cursor-pointer rounded-2xl overflow-hidden flex flex-col">
+              <!-- Stylized 2:3 Poster Cover -->
+              <div class="relative aspect-[2/3] w-full overflow-hidden bg-slate-950">
+                <div class="poster-art w-full h-full bg-gradient-to-br ${w.gradient} relative flex items-center justify-center p-4">
+                  <div class="absolute inset-0 bg-[radial-gradient(circle_at_30%_22%,rgba(255,255,255,0.28),transparent_58%)]"></div>
+                  <div class="absolute inset-0 manga-speedlines opacity-40"></div>
+                  <span class="relative z-10 font-display font-bold text-3xl sm:text-4xl tracking-tight ${w.darkText ? 'text-slate-900/90' : 'text-white/95 drop-shadow-[0_4px_16px_rgba(0,0,0,0.65)]'}">
+                    ${w.glyph}
+                  </span>
+                </div>
+
+                <!-- Bottom Vignette -->
+                <div class="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#100C1C] via-[#100C1C]/60 to-transparent pointer-events-none"></div>
+
+                <!-- Floating Amber Rating Pill (Top-Left) -->
+                ${w.rating ? `
+                  <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-[#08060F]/85 backdrop-blur-md border border-amber-400/40 font-mono text-[11px] font-bold text-amber-300 shadow-lg">
+                    ★ ${w.rating.toFixed(1)}
+                  </span>
+                ` : ''}
+
+                <!-- Hover Quick-Add Button (Top-Right) -->
+                <button
+                  onclick="event.stopPropagation(); toggleSaveWork('${w.id}')"
+                  class="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg backdrop-blur-md border font-mono text-[10px] font-bold transition-all ${
+                    isSaved
+                      ? 'bg-emerald-500/85 border-emerald-300 text-slate-950 opacity-100'
+                      : 'bg-[#08060F]/85 border-purple-300/35 text-white opacity-0 group-hover:opacity-100 hover:bg-purple-600'
+                  }"
+                >
+                  ${isSaved ? '✓ Saved' : '+ List'}
+                </button>
+
+                <!-- SUB Badge (Bottom-Left) -->
+                <span class="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded bg-[#08060F]/85 border border-white/15 font-mono text-[9.5px] font-bold text-white uppercase">
+                  SUB
+                </span>
+              </div>
+
+              <!-- Card Footer -->
+              <div class="p-3.5 space-y-1.5 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3 class="font-heading font-bold text-xs sm:text-[13.5px] leading-snug text-white group-hover:text-[#C084FC] transition-colors line-clamp-2">
+                    ${w.title}
+                  </h3>
+                  <div class="font-mono text-[10.5px] text-slate-400 mt-1">
+                    ${w.format} · ${epText}
+                  </div>
+                </div>
+                ${w.roleTag ? `
+                  <div class="pt-1.5">
+                    <span class="inline-block px-2 py-0.5 rounded-md bg-purple-500/15 border border-purple-400/30 font-mono text-[9.5px] font-semibold text-purple-200 truncate max-w-full">
+                      ${w.roleTag}
+                    </span>
+                  </div>
+                ` : ''}
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      // Show extra balanced notice card for sparse Creators view
+      const notice = document.getElementById('creator-extra-notice');
+      if (state.mode === 'creators' && works.length <= 3) {
+        notice.classList.remove('hidden');
+        document.getElementById('creator-extra-desc').textContent = `Showing featured AniList credits for ${entity.name}. Full catalog includes iconic voice, directing, or manga credits.`;
+      } else {
+        notice.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      renderLeaderboard();
+      renderHeroSpotlight();
+      renderControlStrip();
+      renderCatalog();
+    }
+
+    // =========================================================================
+    // INTERACTIONS
+    // =========================================================================
+    function selectEntity(id) {
+      if (state.mode === 'creators') {
+        state.selectedCreatorId = id;
+      } else {
+        state.selectedStudioId = id;
+      }
+      renderAll();
+    }
+
+    function handleLeaderboardSearch(val) {
+      state.searchQuery = val;
+      updateSearchClearUI(val);
+      renderLeaderboard();
+    }
+
+    function updateSearchClearUI(val) {
+      const clearBtn = document.getElementById('clear-search-btn');
+      const kbd = document.getElementById('search-kbd-hint');
+      if (val.trim().length > 0) {
+        clearBtn.classList.remove('hidden');
+        clearBtn.classList.add('flex');
+        kbd.classList.add('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+        clearBtn.classList.remove('flex');
+        kbd.classList.remove('hidden');
+      }
+    }
+
+    function clearLeaderboardSearch() {
+      const input = document.getElementById('leaderboard-search');
+      input.value = '';
+      handleLeaderboardSearch('');
+      input.focus();
+    }
+
+    function setFormatFilter(f) {
+      state.formatFilter = f;
+      renderControlStrip();
+      renderCatalog();
+    }
+
+    function setSortBy(s) {
+      state.sortBy = s;
+      renderControlStrip();
+      renderCatalog();
+    }
+
+    function setCardLayout(layout) {
+      state.cardLayout = layout;
+      const gridBtn = document.getElementById('layout-grid-btn');
+      const compactBtn = document.getElementById('layout-compact-btn');
+      if (layout === 'grid') {
+        gridBtn.className = 'w-8 h-8 rounded-lg flex items-center justify-center bg-purple-600/35 text-white border border-purple-400/40 transition';
+        compactBtn.className = 'w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white border border-transparent transition';
+      } else {
+        compactBtn.className = 'w-8 h-8 rounded-lg flex items-center justify-center bg-purple-600/35 text-white border border-purple-400/40 transition';
+        gridBtn.className = 'w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white border border-transparent transition';
+      }
+      renderCatalog();
+    }
+
+    function toggleFollowEntity() {
+      const entity = getSelectedEntity();
+      if (state.followedIds.has(entity.id)) {
+        state.followedIds.delete(entity.id);
+        showToast(`Unfollowed ${entity.name}`);
+      } else {
+        state.followedIds.add(entity.id);
+        showToast(`Now following ${entity.name}!`);
+      }
+      renderHeroSpotlight();
+    }
+
+    function toggleSaveWork(workId) {
+      if (state.savedWorkIds.has(workId)) {
+        state.savedWorkIds.delete(workId);
+        showToast('Removed from your Library');
+      } else {
+        state.savedWorkIds.add(workId);
+        showToast('Added to your Animyx Library!');
+      }
+      document.getElementById('header-saved-count').textContent = state.savedWorkIds.size;
+      renderCatalog();
+      if (state.modalWork && state.modalWork.id === workId) {
+        updateModalSaveBtn(workId);
+      }
+    }
+
+    // Detail Modal
+    function openDetailModal(workId) {
+      const entity = getSelectedEntity();
+      const work = getWorksForEntity(state.mode, entity).find(w => w.id === workId);
+      if (!work) return;
+      state.modalWork = work;
+
+      const header = document.getElementById('modal-art-header');
+      header.className = `relative h-48 w-full flex items-end p-5 overflow-hidden bg-gradient-to-br ${work.gradient}`;
+      header.innerHTML = `
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(255,255,255,0.28),transparent_60%)]"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#151026] via-[#151026]/40 to-transparent"></div>
+        <span class="relative z-10 font-display font-bold text-4xl ${work.darkText ? 'text-slate-900' : 'text-white drop-shadow-xl'}">${work.glyph}</span>
+        <button onclick="closeDetailModal()" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-md transition">✕</button>
+      `;
+
+      document.getElementById('modal-meta-pills').innerHTML = `
+        <span class="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-400/35 font-mono text-[10px] font-bold text-purple-200">${work.format}</span>
+        <span class="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] text-slate-200">${work.eps === 1 ? '1 ep' : `${work.eps} eps`}</span>
+        <span class="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] text-slate-200">${work.year}</span>
+      `;
+
+      const ratingEl = document.getElementById('modal-rating-badge');
+      const scorePct = work.rating ? Math.round((work.rating / 10) * 100) : 75;
+      ratingEl.textContent = work.rating ? `★ ${work.rating.toFixed(1)}` : 'NR';
+      document.getElementById('modal-score-pct').textContent = `${scorePct}%`;
+      document.getElementById('modal-score-bar').style.width = `${scorePct}%`;
+
+      document.getElementById('modal-title').textContent = work.title;
+      const roleNote = document.getElementById('modal-role-note');
+      if (work.roleTag) {
+        roleNote.textContent = work.roleTag;
+        roleNote.classList.remove('hidden');
+      } else {
+        roleNote.classList.add('hidden');
+      }
+
+      updateModalSaveBtn(work.id);
+
+      const modal = document.getElementById('detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function updateModalSaveBtn(workId) {
+      const btn = document.getElementById('modal-save-btn');
+      if (state.savedWorkIds.has(workId)) {
+        btn.textContent = '✓ Saved in Library';
+        btn.className = 'flex-1 py-2.5 px-4 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-heading font-bold text-sm transition-all';
+      } else {
+        btn.textContent = '+ Add to Library';
+        btn.className = 'flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] hover:from-[#C084FC] hover:to-[#E879F9] text-white font-heading font-bold text-sm shadow-violet-glow transition-all';
+      }
+    }
+
+    function toggleSaveFromModal() {
+      if (state.modalWork) toggleSaveWork(state.modalWork.id);
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detail-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#151026]/95 backdrop-blur-md border border-purple-400/40 shadow-2xl text-xs font-medium text-purple-100 transform transition-all duration-300 translate-y-3 opacity-0';
+      toast.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#D946EF]"></span><span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => toast.classList.remove('translate-y-3', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('translate-y-3', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    // Keyboard shortcut: "/" to focus search
+    document.addEventListener('keydown', (e) => {
+      const input = document.getElementById('leaderboard-search');
+      if (e.key === '/' && document.activeElement !== input && state.mode !== 'anime') {
+        e.preventDefault();
+        input.focus();
+      } else if (e.key === 'Escape') {
+        closeDetailModal();
+      }
+    });
+
+    // Init
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+    });
+  </script>
+<style>
+#role-row{display:flex;flex-wrap:wrap;gap:8px}
+#role-row button,#more-btn{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(192,132,252,.3);background:#110D1E;color:#fff;font-size:13px;font-weight:600}
+#role-row button[aria-pressed="true"]{background:linear-gradient(90deg,#A855F7,#D946EF)}
+#more-btn{display:block;margin:20px auto 0}
+.st{display:inline-block;margin:6px;padding:3px 10px;border-radius:999px;background:#08060F;color:#34D399;font-size:11px;font-weight:700;align-self:flex-start}
+@media (max-width:1023px){#leaderboard-list{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden}#leaderboard-list>*{flex:0 0 220px;margin:0!important}}
+</style>
+<script>
+(function(){
+  let role='All', limit=8;
+  const kinds={'All':null,'Voice actors':['声'],'Manga creators':['漫','海'],'Directors':['監']};
+  const baseList=getActiveList, baseCat=renderCatalog, baseAll=renderAll, baseSel=selectEntity;
+  getActiveList=function(){const l=baseList();return state.mode==='creators'&&kinds[role]?l.filter(e=>kinds[role].includes(e.kanji)):l};
+  renderCatalog=function(){
+    baseCat();
+    const grid=document.getElementById('catalog-grid'), cards=[...grid.querySelectorAll('article')];
+    let done=0;
+    cards.forEach((c,i)=>{
+      const s=i%4===0?'Completed':i%4===2?'Watching':'';
+      if(s==='Completed')done++;
+      if(s)c.insertAdjacentHTML('afterbegin','<span class="st">'+s+' (sample)</span>');
+      c.querySelectorAll('button').forEach(b=>{if(b.textContent.trim()==='+ List')b.textContent=s?'In Library':'+ Library';if(s)b.disabled=true});
+      c.hidden=i>=limit; if(i>=limit)c.style.display='none';
+    });
+    let m=document.getElementById('more-btn');
+    if(!m){m=document.createElement('button');m.id='more-btn';grid.after(m);m.onclick=()=>{limit+=8;renderCatalog()}}
+    m.style.display=cards.length>limit?'block':'none'; m.textContent='Load more ('+(cards.length-limit)+' left)';
+    let d=document.getElementById('done-chip');
+    if(!d){d=document.createElement('div');d.id='done-chip';d.className='relative z-10 mt-4 text-sm font-semibold text-emerald-300';document.getElementById('hero-stats').after(d)}
+    d.textContent=done+' of '+cards.length+' completed by you (sample data)';
+    document.getElementById('creator-extra-notice').style.display='none';
+  };
+  renderAll=function(){
+    let row=document.getElementById('role-row');
+    if(!row){row=document.createElement('div');row.id='role-row';document.getElementById('search-bar-wrapper').after(row)}
+    row.style.display=state.mode==='creators'?'flex':'none';
+    row.innerHTML='';
+    Object.keys(kinds).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.setAttribute('aria-pressed',k===role);b.onclick=()=>{role=k;limit=8;const f=getActiveList()[0];if(f)baseSel(f.id);renderAll()};row.appendChild(b)});
+    baseAll();
+  };
+  selectEntity=function(id){limit=8;baseSel(id)};
+  const baseMode=setExploreMode;
+  setExploreMode=function(m){role='All';limit=8;baseMode(m);if(m!=='anime')renderAll()};
+})();
+</script>
+</body>
+</html>

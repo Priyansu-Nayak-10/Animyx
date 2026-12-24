@@ -1,6 +1,13 @@
 import { anilistQuery } from './client';
 import { readPersistentCache, writePersistentCache } from './persistentCache';
-import type { AniListMediaStatus, Anime } from './types';
+import {
+  fetchFullEntityWorks,
+  mergeEntityWorks,
+  type RawEntityMediaNode,
+  type StudioOrCreatorItem,
+} from './studios';
+
+export type { StudioOrCreatorItem } from './studios';
 
 export interface CharacterBirthdayItem {
   id: number;
@@ -11,14 +18,6 @@ export interface CharacterBirthdayItem {
   day: number;
   mediaId: number | null;
   mediaTitle: string | null;
-}
-
-export interface StudioOrCreatorItem {
-  id: number;
-  name: string;
-  favourites: number;
-  subtitle: string;
-  works: Anime[];
 }
 
 export interface AnimeUpdateItem {
@@ -58,37 +57,6 @@ interface RawMediaNode {
   updatedAt?: number | null;
   trailer?: { id?: string | null; site?: string | null } | null;
   nextAiringEpisode?: { episode?: number | null; airingAt?: number | null } | null;
-}
-
-function toAnime(m: RawMediaNode): Anime {
-  const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;
-  return {
-    id: m.id,
-    malId: null,
-    title,
-    titleRomaji: m.title?.romaji || title,
-    image: m.coverImage?.extraLarge || m.coverImage?.large || '',
-    banner: null,
-    synopsis: '',
-    score: typeof m.averageScore === 'number' ? Number((m.averageScore / 10).toFixed(1)) : null,
-    format: m.format || 'TV',
-    episodes: m.episodes ?? null,
-    duration: m.duration ?? null,
-    status:
-      m.status === 'RELEASING'
-        ? 'Airing'
-        : m.status === 'NOT_YET_RELEASED'
-          ? 'Not yet aired'
-          : 'Finished',
-    rawStatus: (m.status as AniListMediaStatus | null) ?? null,
-    season: m.season ?? null,
-    year: m.seasonYear ?? m.startDate?.year ?? null,
-    genres: m.genres ?? [],
-    studios: [],
-    nextEpisode: m.nextAiringEpisode?.episode && m.nextAiringEpisode?.airingAt
-      ? { episode: m.nextAiringEpisode.episode, airingAt: m.nextAiringEpisode.airingAt }
-      : null,
-  };
 }
 
 export async function getCharacterBirthdays(): Promise<CharacterBirthdayItem[]> {
@@ -223,7 +191,7 @@ export async function getStudiosAndCreators(): Promise<{
 }> {
   const query = `
     query StudiosAndCreators {
-      studiosPage: Page(page: 1, perPage: 16) {
+      studiosPage: Page(page: 1, perPage: 20) {
         studios(sort: FAVOURITES_DESC) {
           id
           name
@@ -241,41 +209,42 @@ export async function getStudiosAndCreators(): Promise<{
               status
               season
               seasonYear
-              startDate { year }
+              startDate { year month day }
               averageScore
+              popularity
               genres
             }
           }
         }
       }
-      staffPage: Page(page: 1, perPage: 16) {
+      staffPage1: Page(page: 1, perPage: 50) {
         staff(sort: FAVOURITES_DESC) {
           id
-          name { full }
+          name { full native }
+          image { large }
           primaryOccupations
           favourites
-          staffMedia(sort: POPULARITY_DESC, perPage: 12) {
-            nodes {
-              id
-              type
-              isAdult
-              title { english romaji }
-              coverImage { large extraLarge }
-              format
-              episodes
-              duration
-              status
-              season
-              seasonYear
-              startDate { year }
-              averageScore
-              genres
-            }
-          }
+        }
+      }
+      staffPage2: Page(page: 2, perPage: 50) {
+        staff(sort: FAVOURITES_DESC) {
+          id
+          name { full native }
+          image { large }
+          primaryOccupations
+          favourites
         }
       }
     }
   `;
+
+  type RawStaffItem = {
+    id: number;
+    name?: { full?: string | null; native?: string | null } | null;
+    image?: { large?: string | null } | null;
+    primaryOccupations?: string[] | null;
+    favourites?: number | null;
+  };
 
   const data = await anilistQuery<{
     studiosPage?: {
@@ -284,55 +253,78 @@ export async function getStudiosAndCreators(): Promise<{
         name: string;
         favourites?: number | null;
         isAnimationStudio?: boolean | null;
-        media?: { nodes?: RawMediaNode[] | null } | null;
+        media?: { nodes?: RawEntityMediaNode[] | null } | null;
       }>;
     };
-    staffPage?: {
-      staff?: Array<{
-        id: number;
-        name?: { full?: string | null } | null;
-        primaryOccupations?: string[] | null;
-        favourites?: number | null;
-        staffMedia?: { nodes?: Array<RawMediaNode & { type?: string | null }> | null } | null;
-      }>;
-    };
+    staffPage1?: { staff?: RawStaffItem[] };
+    staffPage2?: { staff?: RawStaffItem[] };
   }>('StudiosAndCreators', query, {}, 21600);
 
   const studios: StudioOrCreatorItem[] = (data.studiosPage?.studios ?? [])
     .filter((s) => s.isAnimationStudio !== false)
+    .slice(0, 16)
     .map((s) => {
-      const works = (s.media?.nodes ?? [])
-        .filter((m) => !m.isAdult)
-        .map(toAnime);
+      const works = mergeEntityWorks(
+        (s.media?.nodes ?? []).map((media) => ({ media })),
+      );
       return {
         id: s.id,
         name: s.name,
         favourites: s.favourites ?? 0,
         subtitle: 'Animation studio',
+        occupations: ['Animation Studio'],
         works,
       };
     })
     .filter((s) => s.works.length > 0);
 
-  const creators: StudioOrCreatorItem[] = (data.staffPage?.staff ?? [])
-    .map((c) => {
-      const seenWorks = new Set<number>();
-      const works: Anime[] = [];
-      for (const m of c.staffMedia?.nodes ?? []) {
-        if (m.type && m.type !== 'ANIME') continue;
-        if (m.isAdult || seenWorks.has(m.id)) continue;
-        seenWorks.add(m.id);
-        works.push(toAnime(m));
-      }
-      return {
-        id: c.id,
-        name: c.name?.full || 'Unknown creator',
-        favourites: c.favourites ?? 0,
-        subtitle: c.primaryOccupations?.[0] || 'Anime creator',
-        works,
-      };
-    })
-    .filter((c) => c.works.length > 0);
+  const seenStaff = new Set<number>();
+  const rawStaff = [
+    ...(data.staffPage1?.staff ?? []),
+    ...(data.staffPage2?.staff ?? []),
+  ];
+
+  const creators: StudioOrCreatorItem[] = [];
+  for (const c of rawStaff) {
+    if (!c?.id || seenStaff.has(c.id)) continue;
+    seenStaff.add(c.id);
+    const occupations = (c.primaryOccupations ?? []).filter(Boolean);
+    creators.push({
+      id: c.id,
+      name: c.name?.full || 'Unknown creator',
+      nativeName: c.name?.native ?? null,
+      image: c.image?.large ?? null,
+      favourites: c.favourites ?? 0,
+      subtitle: occupations[0] || 'Anime creator',
+      occupations,
+      works: [],
+    });
+  }
+
+  // Preload full works for the #1 studio and #1 creator so initial render is immediate
+  const [topStudioRes, topCreatorRes] = await Promise.allSettled([
+    studios[0]
+      ? fetchFullEntityWorks({ kind: 'studios', id: studios[0].id })
+      : Promise.resolve(null),
+    creators[0]
+      ? fetchFullEntityWorks({
+          kind: 'creators',
+          id: creators[0].id,
+          occupations: creators[0].occupations,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (studios[0] && topStudioRes.status === 'fulfilled' && topStudioRes.value) {
+    studios[0].works = topStudioRes.value.works;
+    studios[0].isCompleteList = topStudioRes.value.isCompleteList;
+    studios[0].totalWorks = topStudioRes.value.totalWorks;
+  }
+  if (creators[0] && topCreatorRes.status === 'fulfilled' && topCreatorRes.value) {
+    creators[0].works = topCreatorRes.value.works;
+    creators[0].isCompleteList = topCreatorRes.value.isCompleteList;
+    creators[0].totalWorks = topCreatorRes.value.totalWorks;
+  }
 
   return { studios, creators };
 }

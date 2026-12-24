@@ -1,0 +1,238 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import {
+  canAddWorkToLibrary,
+  fetchFullEntityWorks,
+  isUpcomingWork,
+  matchesCreatorFilter,
+  mergeEntityWorks,
+  sortEntityWorks,
+  type EntityWorkItem,
+} from '../studios';
+
+const { mockAnilistQuery } = vi.hoisted(() => ({
+  mockAnilistQuery: vi.fn(),
+}));
+
+vi.mock('../client', () => ({
+  anilistQuery: mockAnilistQuery,
+}));
+
+describe('studios & creators helpers', () => {
+  beforeEach(() => {
+    mockAnilistQuery.mockReset();
+  });
+
+  it('classifies creator occupations accurately', () => {
+    expect(matchesCreatorFilter(['Voice Actor'], 'voice')).toBe(true);
+    expect(matchesCreatorFilter(['Seiyuu', 'Singer'], 'voice')).toBe(true);
+    expect(matchesCreatorFilter(['Director'], 'voice')).toBe(false);
+
+    expect(matchesCreatorFilter(['Mangaka'], 'manga')).toBe(true);
+    expect(matchesCreatorFilter(['Original Creator'], 'manga')).toBe(true);
+    expect(matchesCreatorFilter(['Voice Actress'], 'manga')).toBe(false);
+
+    expect(matchesCreatorFilter(['Director', 'Storyboard'], 'director')).toBe(true);
+    expect(matchesCreatorFilter(['Voice Actor'], 'all')).toBe(true);
+  });
+
+  it('merges duplicate anime entries while keeping every character name and filtering non-anime/adult', () => {
+    const merged = mergeEntityWorks([
+      {
+        media: {
+          id: 16498,
+          type: 'ANIME',
+          isAdult: false,
+          title: { english: 'Attack on Titan' },
+          format: 'TV',
+          seasonYear: 2013,
+          averageScore: 85,
+          popularity: 500000,
+        },
+        characterNames: ['Levi Ackerman'],
+      },
+      {
+        media: {
+          id: 16498,
+          type: 'ANIME',
+          isAdult: false,
+          title: { english: 'Attack on Titan' },
+          format: 'TV',
+          seasonYear: 2013,
+          averageScore: 85,
+          popularity: 500000,
+        },
+        characterNames: ['Levi Ackerman', 'Kenny (Young)'],
+      },
+      {
+        media: {
+          id: 999,
+          type: 'MANGA',
+          isAdult: false,
+          title: { english: 'Some Manga' },
+        },
+        characterNames: [],
+      },
+      {
+        media: {
+          id: 888,
+          type: 'ANIME',
+          isAdult: true,
+          title: { english: 'Adult Entry' },
+        },
+      },
+    ]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].id).toBe(16498);
+    expect(merged[0].characterNames).toEqual(['Levi Ackerman', 'Kenny (Young)']);
+  });
+
+  it('fetches characterMedia for voice actors and staffMedia for directors', async () => {
+    mockAnilistQuery.mockResolvedValueOnce({
+      Staff: {
+        characterMedia: {
+          pageInfo: { hasNextPage: false, total: 1 },
+          edges: [
+            {
+              characters: [{ name: { full: 'Satoru Gojo' } }],
+              node: {
+                id: 113415,
+                type: 'ANIME',
+                isAdult: false,
+                title: { english: 'JUJUTSU KAISEN' },
+                format: 'TV',
+                seasonYear: 2020,
+                averageScore: 86,
+                popularity: 600000,
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const vaRes = await fetchFullEntityWorks({
+      kind: 'creators',
+      id: 95119,
+      occupations: ['Voice Actor'],
+    });
+    expect(mockAnilistQuery).toHaveBeenCalledWith(
+      'StaffCharacterMedia',
+      expect.any(String),
+      { id: 95119, page: 1, perPage: 50 },
+      expect.any(Number),
+    );
+    expect(vaRes.works[0].characterNames).toEqual(['Satoru Gojo']);
+    expect(vaRes.isCompleteList).toBe(true);
+
+    mockAnilistQuery.mockResolvedValueOnce({
+      Staff: {
+        staffMedia: {
+          pageInfo: { hasNextPage: false, total: 1 },
+          nodes: [
+            {
+              id: 21519,
+              type: 'ANIME',
+              isAdult: false,
+              title: { english: 'Your Name.' },
+              format: 'MOVIE',
+              seasonYear: 2016,
+              averageScore: 88,
+              popularity: 700000,
+            },
+          ],
+        },
+      },
+    });
+
+    const dirRes = await fetchFullEntityWorks({
+      kind: 'creators',
+      id: 96117,
+      occupations: ['Director'],
+    });
+    expect(mockAnilistQuery).toHaveBeenLastCalledWith(
+      'StaffProductionMedia',
+      expect.any(String),
+      { id: 96117, page: 1, perPage: 50 },
+      expect.any(Number),
+    );
+    expect(dirRes.works[0].title).toBe('Your Name.');
+  });
+
+  it('sorts Newest, Top rated, and Popular across the full list and flags Upcoming', () => {
+    const base = (
+      overrides: Partial<EntityWorkItem> & { id: number; title: string },
+    ): EntityWorkItem => ({
+      malId: null,
+      titleRomaji: overrides.title,
+      image: '',
+      banner: null,
+      synopsis: '',
+      score: null,
+      format: 'TV',
+      episodes: 12,
+      duration: 24,
+      status: 'Finished',
+      rawStatus: 'FINISHED',
+      season: null,
+      year: 2020,
+      startDate: { year: 2020, month: 1, day: 1 },
+      genres: [],
+      studios: [],
+      nextEpisode: null,
+      popularity: 1000,
+      characterNames: [],
+      ...overrides,
+    });
+
+    const upcoming = base({
+      id: 1,
+      title: 'Future Anime',
+      status: 'Not yet aired',
+      rawStatus: 'NOT_YET_RELEASED',
+      year: null,
+      startDate: { year: null, month: null, day: null },
+      score: null,
+      popularity: 500,
+    });
+    const recent = base({
+      id: 2,
+      title: 'Recent 2026',
+      year: 2026,
+      startDate: { year: 2026, month: 4, day: 1 },
+      score: 7.9,
+      popularity: 12000,
+    });
+    const classicTop = base({
+      id: 3,
+      title: 'Classic Top',
+      year: 2011,
+      startDate: { year: 2011, month: 4, day: 6 },
+      score: 9.1,
+      popularity: 900000,
+    });
+
+    expect(isUpcomingWork(upcoming)).toBe(true);
+    expect(isUpcomingWork(recent)).toBe(false);
+
+    expect(sortEntityWorks([classicTop, recent, upcoming], 'new').map((w) => w.id)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(sortEntityWorks([upcoming, recent, classicTop], 'top').map((w) => w.id)).toEqual([
+      3, 2, 1,
+    ]);
+    expect(
+      sortEntityWorks([upcoming, recent, classicTop], 'popular').map((w) => w.id),
+    ).toEqual([3, 2, 1]);
+  });
+
+  it('prevents + Library from overwriting existing library entries', () => {
+    const entries = new Map<number, { status: string }>([
+      [16498, { status: 'COMPLETED' }],
+      [113415, { status: 'WATCHING' }],
+    ]);
+    expect(canAddWorkToLibrary(entries, 16498)).toBe(false);
+    expect(canAddWorkToLibrary(entries, 113415)).toBe(false);
+    expect(canAddWorkToLibrary(entries, 21519)).toBe(true);
+  });
+});
