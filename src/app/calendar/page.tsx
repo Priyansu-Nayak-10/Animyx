@@ -36,8 +36,8 @@ async function CalendarSection() {
     console.error('[calendar] getUpcomingAnimePage failed:', upcomingRes.reason);
   }
   const upcoming = upcomingRes.status === 'fulfilled' ? upcomingRes.value.items : [];
-  const upcomingHasNext =
-    upcomingRes.status === 'fulfilled' ? upcomingRes.value.hasNextPage : false;
+  const upcomingTotalPages =
+    upcomingRes.status === 'fulfilled' ? upcomingRes.value.totalPages : 1;
   const upcomingError = upcomingRes.status === 'rejected';
   const birthdays = birthdaysRes.status === 'fulfilled' ? birthdaysRes.value : [];
 
@@ -52,7 +52,7 @@ async function CalendarSection() {
         initialServerNowSec={nowSec}
         initialEntries={scheduleRes.value.entries}
         initialUpcoming={upcoming}
-        initialUpcomingHasNext={upcomingHasNext}
+        initialUpcomingTotalPages={upcomingTotalPages}
         initialBirthdays={birthdays}
         upcomingError={upcomingError}
       />

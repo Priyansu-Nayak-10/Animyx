@@ -902,13 +902,41 @@ function upcomingSortKey(anime: Anime): number {
   return y * 10000 + m * 100 + d;
 }
 
-export async function getUpcomingAnimePage(
+export interface UpcomingPageResult {
+  items: Anime[];
+  hasNextPage: boolean;
+  currentPage: number;
+  totalPages: number;
+  totalItems: number;
+}
+
+export function paginateUpcomingPool(
+  pool: Anime[],
   page = 1,
   perPage = 18,
-): Promise<{ items: Anime[]; hasNextPage: boolean; currentPage: number }> {
-  const safePage = Math.max(1, Math.trunc(page));
+): UpcomingPageResult {
   const safePerPage = Math.max(1, Math.min(20, Math.trunc(perPage)));
+  const totalItems = pool.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safePerPage));
+  const currentPage = Math.min(Math.max(1, Math.trunc(page)), totalPages);
+  const start = (currentPage - 1) * safePerPage;
 
+  return {
+    items: pool.slice(start, start + safePerPage),
+    hasNextPage: currentPage < totalPages,
+    currentPage,
+    totalPages,
+    totalItems,
+  };
+}
+
+const UPCOMING_POOL_MAX_PAGES = 6;
+const UPCOMING_POOL_PER_PAGE = 50;
+
+async function fetchUpcomingRawPage(page: number): Promise<{
+  media: RawAniListMedia[];
+  hasNextPage: boolean;
+}> {
   const query = `
     query UpcomingAnimePage($page: Int, $perPage: Int) {
       Page(page: $page, perPage: $perPage) {
@@ -955,17 +983,33 @@ export async function getUpcomingAnimePage(
       pageInfo?: { hasNextPage?: boolean };
       media: RawAniListMedia[];
     };
-  }>('UpcomingAnimePage', query, { page: safePage, perPage: safePerPage }, 10800);
-
-  const items = (data.Page?.media ?? [])
-    .map(normalizeAnime)
-    .sort((a, b) => upcomingSortKey(a) - upcomingSortKey(b));
+  }>('UpcomingAnimePage', query, { page, perPage: UPCOMING_POOL_PER_PAGE }, 10800);
 
   return {
-    items,
+    media: data.Page?.media ?? [],
     hasNextPage: Boolean(data.Page?.pageInfo?.hasNextPage),
-    currentPage: safePage,
   };
+}
+
+export async function getUpcomingAnimePage(
+  page = 1,
+  perPage = 18,
+): Promise<UpcomingPageResult> {
+  const seen = new Set<number>();
+  const pool: Anime[] = [];
+
+  for (let p = 1; p <= UPCOMING_POOL_MAX_PAGES; p += 1) {
+    const res = await fetchUpcomingRawPage(p);
+    for (const raw of res.media) {
+      if (!raw?.id || seen.has(raw.id)) continue;
+      seen.add(raw.id);
+      pool.push(normalizeAnime(raw));
+    }
+    if (!res.hasNextPage || res.media.length === 0) break;
+  }
+
+  pool.sort((a, b) => upcomingSortKey(a) - upcomingSortKey(b));
+  return paginateUpcomingPool(pool, page, perPage);
 }
 
 const DISCOVER_THEMES = [

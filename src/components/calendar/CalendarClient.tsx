@@ -76,7 +76,7 @@ export function CalendarClient({
   initialServerNowSec,
   initialEntries,
   initialUpcoming = [],
-  initialUpcomingHasNext = false,
+  initialUpcomingTotalPages = 1,
   initialBirthdays = [],
   upcomingError = false,
   simulatedNowMs,
@@ -84,7 +84,7 @@ export function CalendarClient({
   initialServerNowSec: number;
   initialEntries: AiringScheduleEntry[];
   initialUpcoming?: Anime[];
-  initialUpcomingHasNext?: boolean;
+  initialUpcomingTotalPages?: number;
   initialBirthdays?: CharacterBirthdayItem[];
   upcomingError?: boolean;
   simulatedNowMs?: number;
@@ -118,7 +118,9 @@ export function CalendarClient({
 
   const [upcomingItems, setUpcomingItems] = useState<Anime[]>(initialUpcoming);
   const [upcomingPage, setUpcomingPage] = useState(initialUrlUpcomingPage);
-  const [upcomingHasNext, setUpcomingHasNext] = useState(initialUpcomingHasNext);
+  const [upcomingTotalPages, setUpcomingTotalPages] = useState(
+    Math.max(1, initialUpcomingTotalPages),
+  );
   const [upcomingLoading, setUpcomingLoading] = useState(false);
   const [upcomingErr, setUpcomingErr] = useState<string | null>(
     upcomingError ? "Can't reach the anime service right now." : null,
@@ -169,6 +171,7 @@ export function CalendarClient({
           items?: Anime[];
           hasNextPage?: boolean;
           currentPage?: number;
+          totalPages?: number;
           error?: string;
         };
         if (reqId !== upcomingReqIdRef.current) return;
@@ -177,7 +180,7 @@ export function CalendarClient({
         }
         const resolvedPage = json.currentPage ?? nextPage;
         setUpcomingItems(json.items ?? []);
-        setUpcomingHasNext(Boolean(json.hasNextPage));
+        setUpcomingTotalPages(Math.max(1, json.totalPages ?? 1));
         setUpcomingPage(resolvedPage);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -707,9 +710,10 @@ export function CalendarClient({
                 ))}
 
                 <Paginator
-                  mode="unknown"
+                  mode="exact"
                   currentPage={upcomingPage}
-                  hasNextPage={upcomingHasNext}
+                  totalPages={upcomingTotalPages}
+                  hasNextPage={upcomingPage < upcomingTotalPages}
                   onPageChange={(nextPage) => {
                     if (upcomingLoading || nextPage === upcomingPage) return;
                     void fetchUpcomingPage(Math.max(1, nextPage));
