@@ -894,12 +894,56 @@ export async function getShufflePoolAnime(
   };
 }
 
-function upcomingSortKey(anime: Anime): number {
+export function upcomingSortKey(anime: Anime): number {
   const y = anime.startDate?.year ?? anime.year;
   if (!y) return Number.MAX_SAFE_INTEGER;
   const m = anime.startDate?.month ?? 13;
   const d = anime.startDate?.day ?? 32;
   return y * 10000 + m * 100 + d;
+}
+
+export function sortUpcomingAnime(list: Anime[]): Anime[] {
+  return [...list].sort((a, b) => {
+    const diff = upcomingSortKey(a) - upcomingSortKey(b);
+    if (diff !== 0) return diff;
+    return a.id - b.id;
+  });
+}
+
+export const MAX_TBA_UPCOMING = 100;
+
+export function buildUpcomingPool(
+  datedItems: Anime[],
+  tbaItems: Anime[],
+  maxTba = MAX_TBA_UPCOMING,
+): { pool: Anime[]; datedCount: number; tbaCount: number } {
+  const seen = new Set<number>();
+  const dated: Anime[] = [];
+  const tba: Anime[] = [];
+
+  for (const item of datedItems) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    if (item.startDate?.year ?? item.year) {
+      dated.push(item);
+    } else {
+      tba.push(item);
+    }
+  }
+
+  for (const item of tbaItems) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    if (item.startDate?.year ?? item.year) {
+      dated.push(item);
+    } else {
+      tba.push(item);
+    }
+  }
+
+  const cappedTba = tba.slice(0, Math.max(0, maxTba));
+  const pool = sortUpcomingAnime([...dated, ...cappedTba]);
+  return { pool, datedCount: dated.length, tbaCount: cappedTba.length };
 }
 
 export interface UpcomingPageResult {
@@ -930,49 +974,57 @@ export function paginateUpcomingPool(
   };
 }
 
-const UPCOMING_POOL_MAX_PAGES = 6;
+const UPCOMING_DATED_MAX_PAGES = 10;
+const UPCOMING_TBA_MAX_PAGES = 2;
 const UPCOMING_POOL_PER_PAGE = 50;
 
-async function fetchUpcomingRawPage(page: number): Promise<{
+const UPCOMING_MEDIA_FIELDS = `
+  id
+  idMal
+  title {
+    english
+    romaji
+    native
+  }
+  coverImage {
+    extraLarge
+    large
+  }
+  description(asHtml: false)
+  averageScore
+  format
+  episodes
+  status
+  season
+  seasonYear
+  startDate {
+    year
+    month
+    day
+  }
+  genres
+  studios(isMain: true) {
+    nodes {
+      name
+    }
+  }
+`;
+
+async function fetchUpcomingDatedPage(
+  page: number,
+  minDateInt: number,
+): Promise<{
   media: RawAniListMedia[];
   hasNextPage: boolean;
 }> {
   const query = `
-    query UpcomingAnimePage($page: Int, $perPage: Int) {
+    query UpcomingDatedAnimePage($page: Int, $perPage: Int, $minDate: FuzzyDateInt) {
       Page(page: $page, perPage: $perPage) {
         pageInfo {
           hasNextPage
         }
-        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: [START_DATE, POPULARITY_DESC]) {
-          id
-          idMal
-          title {
-            english
-            romaji
-            native
-          }
-          coverImage {
-            extraLarge
-            large
-          }
-          description(asHtml: false)
-          averageScore
-          format
-          episodes
-          status
-          season
-          seasonYear
-          startDate {
-            year
-            month
-            day
-          }
-          genres
-          studios(isMain: true) {
-            nodes {
-              name
-            }
-          }
+        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, startDate_greater: $minDate, sort: [START_DATE, POPULARITY_DESC]) {
+          ${UPCOMING_MEDIA_FIELDS}
         }
       }
     }
@@ -983,7 +1035,42 @@ async function fetchUpcomingRawPage(page: number): Promise<{
       pageInfo?: { hasNextPage?: boolean };
       media: RawAniListMedia[];
     };
-  }>('UpcomingAnimePage', query, { page, perPage: UPCOMING_POOL_PER_PAGE }, 10800);
+  }>(
+    'UpcomingDatedAnimePage_v2',
+    query,
+    { page, perPage: UPCOMING_POOL_PER_PAGE, minDate: minDateInt },
+    10800,
+  );
+
+  return {
+    media: data.Page?.media ?? [],
+    hasNextPage: Boolean(data.Page?.pageInfo?.hasNextPage),
+  };
+}
+
+async function fetchUpcomingTbaPage(page: number): Promise<{
+  media: RawAniListMedia[];
+  hasNextPage: boolean;
+}> {
+  const query = `
+    query UpcomingTbaAnimePage($page: Int, $perPage: Int) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo {
+          hasNextPage
+        }
+        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]) {
+          ${UPCOMING_MEDIA_FIELDS}
+        }
+      }
+    }
+  `;
+
+  const data = await anilistQuery<{
+    Page: {
+      pageInfo?: { hasNextPage?: boolean };
+      media: RawAniListMedia[];
+    };
+  }>('UpcomingTbaAnimePage_v2', query, { page, perPage: UPCOMING_POOL_PER_PAGE }, 10800);
 
   return {
     media: data.Page?.media ?? [],
@@ -995,20 +1082,26 @@ export async function getUpcomingAnimePage(
   page = 1,
   perPage = 18,
 ): Promise<UpcomingPageResult> {
-  const seen = new Set<number>();
-  const pool: Anime[] = [];
-
-  for (let p = 1; p <= UPCOMING_POOL_MAX_PAGES; p += 1) {
-    const res = await fetchUpcomingRawPage(p);
+  const minDateInt = (new Date().getUTCFullYear() - 1) * 10000;
+  const datedItems: Anime[] = [];
+  for (let p = 1; p <= UPCOMING_DATED_MAX_PAGES; p += 1) {
+    const res = await fetchUpcomingDatedPage(p, minDateInt);
     for (const raw of res.media) {
-      if (!raw?.id || seen.has(raw.id)) continue;
-      seen.add(raw.id);
-      pool.push(normalizeAnime(raw));
+      if (raw?.id) datedItems.push(normalizeAnime(raw));
     }
     if (!res.hasNextPage || res.media.length === 0) break;
   }
 
-  pool.sort((a, b) => upcomingSortKey(a) - upcomingSortKey(b));
+  const tbaItems: Anime[] = [];
+  for (let p = 1; p <= UPCOMING_TBA_MAX_PAGES; p += 1) {
+    const res = await fetchUpcomingTbaPage(p);
+    for (const raw of res.media) {
+      if (raw?.id) tbaItems.push(normalizeAnime(raw));
+    }
+    if (!res.hasNextPage || res.media.length === 0) break;
+  }
+
+  const { pool } = buildUpcomingPool(datedItems, tbaItems, MAX_TBA_UPCOMING);
   return paginateUpcomingPool(pool, page, perPage);
 }
 

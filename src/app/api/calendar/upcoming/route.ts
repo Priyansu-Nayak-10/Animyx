@@ -9,7 +9,7 @@ import {
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const page = Math.max(1, Number.parseInt(sp.get('page') || '1', 10) || 1);
-  const cacheKey = `calendar-upcoming:p${page}`;
+  const cacheKey = `calendar-upcoming:v2:p${page}`;
 
   const cached = getCachedApiResponse(cacheKey);
   if (cached) {

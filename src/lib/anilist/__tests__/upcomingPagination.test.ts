@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { paginateUpcomingPool } from '@/lib/anilist/client';
-import type { Anime } from '@/lib/anilist/types';
+import {
+  buildUpcomingPool,
+  paginateUpcomingPool,
+  sortUpcomingAnime,
+} from '@/lib/anilist/client';
+import type { Anime, FuzzyDate } from '@/lib/anilist/types';
 
-function makeUpcoming(id: number): Anime {
+function makeUpcoming(
+  id: number,
+  startDate: FuzzyDate | null = { year: 2027, month: 1, day: 1 },
+): Anime {
   return {
     id,
     malId: id * 10,
@@ -19,9 +26,9 @@ function makeUpcoming(id: number): Anime {
     rawStatus: 'NOT_YET_RELEASED',
     synopsis: '',
     season: null,
-    year: 2027,
+    year: startDate?.year ?? null,
     studios: [],
-    startDate: { year: 2027, month: 1, day: 1 },
+    startDate,
     nextEpisode: null,
   };
 }
@@ -54,5 +61,33 @@ describe('paginateUpcomingPool', () => {
     expect(empty.totalItems).toBe(0);
     expect(empty.hasNextPage).toBe(false);
     expect(empty.items).toHaveLength(0);
+  });
+
+  it('orders exact date -> month only -> year only -> Date TBA before paginating', () => {
+    const tba = makeUpcoming(1, null);
+    const yearOnly = makeUpcoming(2, { year: 2027, month: null, day: null });
+    const monthOnly = makeUpcoming(3, { year: 2027, month: 1, day: null });
+    const exactJan = makeUpcoming(4, { year: 2027, month: 1, day: 12 });
+    const exactApr = makeUpcoming(5, { year: 2027, month: 4, day: 3 });
+
+    const ordered = sortUpcomingAnime([tba, yearOnly, exactApr, monthOnly, exactJan]);
+    expect(ordered.map((a) => a.id)).toEqual([4, 3, 5, 2, 1]);
+  });
+
+  it('caps TBA entries only while preserving all dated upcoming titles and deduplicating', () => {
+    const dated = Array.from({ length: 125 }, (_, i) =>
+      makeUpcoming(i + 1, { year: 2027, month: 1, day: (i % 28) + 1 }),
+    );
+    const tba = Array.from({ length: 150 }, (_, i) => makeUpcoming(1000 + i, null));
+    // Duplicate of dated id=1 inside tba list must not duplicate
+    const dup = makeUpcoming(1, null);
+
+    const { pool, datedCount, tbaCount } = buildUpcomingPool(dated, [dup, ...tba], 100);
+    expect(datedCount).toBe(125);
+    expect(tbaCount).toBe(100);
+    expect(pool).toHaveLength(225);
+    // Dated entries all appear before TBA entries
+    expect(pool.slice(0, 125).every((a) => a.startDate?.year === 2027)).toBe(true);
+    expect(pool.slice(125).every((a) => !a.startDate?.year)).toBe(true);
   });
 });
