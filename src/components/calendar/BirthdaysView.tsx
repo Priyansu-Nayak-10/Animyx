@@ -157,7 +157,7 @@ export function BirthdaysView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={handlePrevMonth}
@@ -166,7 +166,7 @@ export function BirthdaysView({
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="min-w-[110px] text-center font-ax-display text-[1.2rem] tracking-[0.1em] text-[var(--ax-accent)] sm:min-w-[150px]">
+            <span className="min-w-[96px] text-center font-ax-display text-base tracking-[0.08em] text-[var(--ax-accent)] sm:min-w-[150px] sm:text-[1.2rem] sm:tracking-[0.1em]">
               {MONTHS[viewMonth]} {viewYear}
             </span>
             <button
@@ -180,14 +180,14 @@ export function BirthdaysView({
             <button
               type="button"
               onClick={handleToday}
-              className="h-9 rounded-full bg-[image:var(--ax-brand)] px-4 text-xs font-semibold text-white shadow-[0_4px_16px_rgba(192,38,211,0.45)] transition-opacity hover:opacity-95 cursor-pointer"
+              className="h-9 rounded-full bg-[image:var(--ax-brand)] px-3 text-xs font-semibold text-white shadow-[0_4px_16px_rgba(192,38,211,0.45)] transition-opacity hover:opacity-95 cursor-pointer sm:px-4"
             >
               Today
             </button>
           </div>
         </div>
 
-        <div className="mt-[18px] grid grid-cols-7 gap-[5px] text-center text-[0.66rem] tracking-[0.16em] text-[var(--ax-muted)] sm:gap-2">
+        <div className="mt-[18px] grid grid-cols-7 gap-1 text-center text-[0.66rem] tracking-[0.12em] text-[var(--ax-muted)] sm:gap-2 sm:tracking-[0.16em]">
           {WEEKDAY_HEADERS.map((w) => (
             <span key={w}>{w}</span>
           ))}

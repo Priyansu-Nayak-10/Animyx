@@ -141,6 +141,7 @@ export function AnimeDetailClient({
   const showDubWatchButton = dubStatus !== 'full' || isDubWatching;
   const startDateStr = formatStartDateString(anime.startDate);
   const startDateLabel = formatStartDateLabel(startDateStr);
+  const [posterFailed, setPosterFailed] = useState(false);
 
   const snapshot: Partial<AnimeSnapshot> = {
     mal_id: anime.malId ?? null,
@@ -326,7 +327,7 @@ export function AnimeDetailClient({
                   'polygon(0 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%)',
               }}
             >
-              {poster ? (
+              {poster && !posterFailed ? (
                 <Image
                   src={poster}
                   alt={title}
@@ -335,6 +336,7 @@ export function AnimeDetailClient({
                   unoptimized
                   sizes="(max-width: 640px) 150px, 210px"
                   className="object-cover"
+                  onError={() => setPosterFailed(true)}
                 />
               ) : (
                 <span className="absolute bottom-[-26px] left-2.5 font-[family-name:var(--font-display)] text-[11rem] leading-none text-white opacity-15">
@@ -346,7 +348,7 @@ export function AnimeDetailClient({
 
           {/* Title, Meta, Genres, Actions */}
           <div className="min-w-0 flex-1">
-            <h1 className="m-0 bg-[linear-gradient(90deg,#fff,#e4d8ff_60%,#f0abfc)] bg-clip-text font-[family-name:var(--font-display)] text-[2.5rem] leading-[0.98] tracking-[0.03em] text-transparent text-balance sm:text-[3.1rem] xl:text-[3.6rem]">
+            <h1 className="m-0 break-words bg-[linear-gradient(90deg,#fff,#e4d8ff_60%,#f0abfc)] bg-clip-text font-[family-name:var(--font-display)] text-[2.5rem] leading-[0.98] tracking-[0.03em] text-transparent text-balance sm:text-[3.1rem] xl:text-[3.6rem]">
               {title}
             </h1>
 

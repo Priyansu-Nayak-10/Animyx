@@ -306,32 +306,39 @@ export async function getStudiosAndCreators(opts?: {
     });
   }
 
-  // Read Supabase cache for #1 studio and #1 creator without blocking SSR on AniList
-  const [topStudioRes, topCreatorRes] = await Promise.allSettled([
-    studios[0]
-      ? readCachedEntityWorks('studios', studios[0].id)
-      : Promise.resolve(null),
-    creators[0]
-      ? readCachedEntityWorks('creators', creators[0].id)
-      : Promise.resolve(null),
+  // Read Supabase cache for top 8 studios & top 8 creators without blocking SSR on AniList
+  const PREWARM_COUNT = 8;
+  const cachedStudios = studios.slice(0, PREWARM_COUNT);
+  const cachedCreators = creators.slice(0, PREWARM_COUNT);
+
+  const [studioCacheRes, creatorCacheRes] = await Promise.all([
+    Promise.allSettled(cachedStudios.map((s) => readCachedEntityWorks('studios', s.id))),
+    Promise.allSettled(cachedCreators.map((c) => readCachedEntityWorks('creators', c.id))),
   ]);
 
-  if (studios[0] && topStudioRes.status === 'fulfilled' && topStudioRes.value) {
-    studios[0].works = topStudioRes.value.works;
-    studios[0].isFinished = topStudioRes.value.isFinished;
-    studios[0].isCompleteList = topStudioRes.value.isCompleteList;
-    studios[0].totalWorks = topStudioRes.value.totalWorks;
-    studios[0].isStale = topStudioRes.value.isStale;
-    studios[0].hasMoreToLoad = topStudioRes.value.hasMoreToLoad;
-  }
-  if (creators[0] && topCreatorRes.status === 'fulfilled' && topCreatorRes.value) {
-    creators[0].works = topCreatorRes.value.works;
-    creators[0].isFinished = topCreatorRes.value.isFinished;
-    creators[0].isCompleteList = topCreatorRes.value.isCompleteList;
-    creators[0].totalWorks = topCreatorRes.value.totalWorks;
-    creators[0].isStale = topCreatorRes.value.isStale;
-    creators[0].hasMoreToLoad = topCreatorRes.value.hasMoreToLoad;
-  }
+  cachedStudios.forEach((studio, i) => {
+    const res = studioCacheRes[i];
+    if (res?.status === 'fulfilled' && res.value) {
+      studio.works = res.value.works;
+      studio.isFinished = res.value.isFinished;
+      studio.isCompleteList = res.value.isCompleteList;
+      studio.totalWorks = res.value.totalWorks;
+      studio.isStale = res.value.isStale;
+      studio.hasMoreToLoad = res.value.hasMoreToLoad;
+    }
+  });
+
+  cachedCreators.forEach((creator, i) => {
+    const res = creatorCacheRes[i];
+    if (res?.status === 'fulfilled' && res.value) {
+      creator.works = res.value.works;
+      creator.isFinished = res.value.isFinished;
+      creator.isCompleteList = res.value.isCompleteList;
+      creator.totalWorks = res.value.totalWorks;
+      creator.isStale = res.value.isStale;
+      creator.hasMoreToLoad = res.value.hasMoreToLoad;
+    }
+  });
 
   return { studios, creators };
 }

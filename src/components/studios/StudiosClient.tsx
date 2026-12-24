@@ -918,28 +918,36 @@ export function StudiosClient({
                     <>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          {isPartialCap ? 'Avg Rating (loaded)' : 'Avg Rating'}
+                          {isPartialCap || isInitialIncomplete ? 'Avg Rating (loaded)' : 'Avg Rating'}
                         </span>
                         <span className="font-mono text-xs font-bold text-amber-300 sm:text-[13px]">
-                          {isInitialIncomplete ? 'Loading…' : avgScore ? `★ ${avgScore}` : 'NR'}
+                          {isInitialIncomplete && activeWorks.length === 0
+                            ? 'Loading…'
+                            : avgScore
+                              ? `★ ${avgScore}`
+                              : 'NR'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          {isPartialCap ? 'Catalog (loaded)' : 'Catalog Count'}
+                          {isPartialCap || isInitialIncomplete ? 'Catalog (loaded)' : 'Catalog Count'}
                         </span>
                         <span className="font-mono text-xs font-bold text-purple-200 sm:text-[13px]">
-                          {isInitialIncomplete
+                          {isInitialIncomplete && activeWorks.length === 0
                             ? 'Loading…'
-                            : `${activeLoaded?.totalWorks || activeWorks.length} works`}
+                            : isInitialIncomplete
+                              ? `${activeWorks.length}+ works`
+                              : `${activeLoaded?.totalWorks || activeWorks.length} works`}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-400/15 bg-[#08060F]/75 px-4 py-2.5">
                         <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
-                          {isPartialCap ? 'Peak Hit (loaded)' : 'Peak Hit'}
+                          {isPartialCap || isInitialIncomplete ? 'Peak Hit (loaded)' : 'Peak Hit'}
                         </span>
                         <span className="truncate font-mono text-xs font-bold text-emerald-300 sm:text-[13px]">
-                          {isInitialIncomplete ? 'Loading…' : peakHit ?? '—'}
+                          {isInitialIncomplete && activeWorks.length === 0
+                            ? 'Loading…'
+                            : peakHit ?? '—'}
                         </span>
                       </div>
                     </>
@@ -948,10 +956,10 @@ export function StudiosClient({
 
                 {/* Completed by you line below stats */}
                 <div className="relative z-10 mt-4 text-sm font-semibold text-emerald-300">
-                  {isInitialIncomplete
+                  {isInitialIncomplete && activeWorks.length === 0
                     ? 'Loading full stats…'
-                    : `${completedCount} of ${activeWorks.length} ${
-                        isPartialCap ? 'completed (loaded works)' : 'completed by you'
+                    : `${completedCount} of ${activeWorks.length}${isInitialIncomplete ? '+' : ''} ${
+                        isPartialCap || isInitialIncomplete ? 'completed (loaded works)' : 'completed by you'
                       }`}
                 </div>
               </section>
