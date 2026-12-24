@@ -1754,6 +1754,7 @@ export async function getBatchAnimeRecommendations(ids: number[]): Promise<Anime
             nodes {
               mediaRecommendation {
                 id
+                idMal
                 format
                 averageScore
                 episodes
@@ -1783,6 +1784,7 @@ export async function getBatchAnimeRecommendations(ids: number[]): Promise<Anime
           nodes?: Array<{
             mediaRecommendation?: {
               id: number;
+              idMal?: number | null;
               format?: string | null;
               averageScore?: number | null;
               episodes?: number | null;
@@ -1804,7 +1806,7 @@ export async function getBatchAnimeRecommendations(ids: number[]): Promise<Anime
       if (!m || recMap.has(m.id)) continue;
       recMap.set(m.id, {
         id: m.id,
-        malId: null,
+        malId: m.idMal ?? null,
         title: m.title?.english || m.title?.romaji || 'Unknown',
         titleRomaji: m.title?.romaji || m.title?.english || '',
         image: m.coverImage?.extraLarge || m.coverImage?.large || '',

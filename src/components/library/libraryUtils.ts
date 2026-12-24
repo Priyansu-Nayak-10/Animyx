@@ -85,17 +85,17 @@ export function getReleaseBadgeMeta(
   if (s === 'RELEASING' || s === 'HIATUS' || s === 'AIRING') {
     return {
       label: 'Airing',
-      color: '#22d3ee',
-      bg: 'rgba(8, 51, 68, 0.88)',
-      border: 'rgba(34, 211, 238, 0.45)',
+      color: '#fda4af',
+      bg: 'rgba(136, 19, 55, 0.88)',
+      border: 'rgba(251, 113, 133, 0.5)',
     };
   }
   if (s === 'NOT_YET_RELEASED' || s === 'NOT YET AIRED') {
     return {
       label: 'Upcoming',
-      color: '#93c5fd',
-      bg: 'rgba(23, 37, 84, 0.88)',
-      border: 'rgba(147, 197, 253, 0.45)',
+      color: '#22d3ee',
+      bg: 'rgba(8, 51, 68, 0.88)',
+      border: 'rgba(34, 211, 238, 0.45)',
     };
   }
   return null;
