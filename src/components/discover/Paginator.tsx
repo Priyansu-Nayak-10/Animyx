@@ -47,7 +47,7 @@ export function Paginator({
         disabled={currentPage <= 1}
         onClick={() => onPageChange(currentPage - 1)}
         aria-label="Previous page"
-        className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-card px-3 text-xs font-medium text-text transition-colors hover:border-accent/50 disabled:opacity-40 cursor-pointer"
+        className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-card px-3 text-xs font-medium text-text transition-colors hover:border-accent/50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         <span>Prev</span>
@@ -90,7 +90,7 @@ export function Paginator({
         disabled={mode === 'exact' ? currentPage >= totalPages : !hasNextPage}
         onClick={() => onPageChange(currentPage + 1)}
         aria-label="Next page"
-        className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-card px-3 text-xs font-medium text-text transition-colors hover:border-accent/50 disabled:opacity-40 cursor-pointer"
+        className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-card px-3 text-xs font-medium text-text transition-colors hover:border-accent/50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
       >
         <span>Next</span>
         <ChevronRight className="h-4 w-4" aria-hidden="true" />

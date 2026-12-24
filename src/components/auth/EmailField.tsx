@@ -55,7 +55,7 @@ export const EmailField = forwardRef<HTMLInputElement, EmailFieldProps>(
             aria-invalid={Boolean(error)}
             aria-describedby={error ? errorId : undefined}
             className={cn(
-              'h-[54px] w-full rounded-[14px] border bg-[#0d0d15] pr-4 pl-12 text-[0.95rem] text-[#f5f3ff] placeholder:text-[#5f5b82] outline-none transition-all disabled:opacity-60 motion-reduce:transition-none',
+              'h-[54px] w-full rounded-[14px] border bg-[#0d0d15] pr-4 pl-12 text-[0.95rem] text-[#f5f3ff] placeholder:text-[#8682a8] outline-none transition-all disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
               error
                 ? 'border-[#fb7185] shadow-[0_0_0_4px_rgba(251,113,133,0.14)]'
                 : 'border-[rgba(196,181,253,0.12)] hover:border-[rgba(124,58,237,0.5)] focus:border-[#7c3aed] focus:shadow-[0_0_0_4px_rgba(124,58,237,0.25)]',

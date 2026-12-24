@@ -17,6 +17,7 @@ import { LogIn, X } from 'lucide-react';
 import { safeNext } from '@/lib/auth/safeNext';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { useToast } from '@/components/ui/Toast';
 import { doneTopLoader, failTopLoader, startTopLoader } from '@/lib/topLoader';
 import type { DubStatus } from '@/lib/dubs/mydublist';
@@ -142,6 +143,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
+  const promptDialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(promptOpen, promptDialogRef, () => setPromptOpen(false));
   const [signingOut, setSigningOut] = useState(false);
   const signingOutRef = useRef(false);
 
@@ -659,14 +662,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           aria-modal="true"
           aria-label="Sign in required"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl">
+          <div
+            ref={promptDialogRef}
+            className="w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl"
+          >
             <div className="mb-3 flex items-start justify-between">
               <h2 className="font-heading text-lg font-semibold text-text">Sign in to save anime</h2>
               <button
                 type="button"
                 aria-label="Close sign-in prompt"
                 onClick={() => setPromptOpen(false)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-white/5 hover:text-text"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-white/5 hover:text-text cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

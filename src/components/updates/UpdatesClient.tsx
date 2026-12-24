@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { AnimeUpdateItem, TopRatedEpisodeItem } from '@/lib/anilist/features';
 import { useLibrary } from '@/components/providers/LibraryProvider';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { useToast } from '@/components/ui/Toast';
 import { PageHero } from '@/components/ui/PageHero';
 import { cn } from '@/lib/utils';
@@ -138,6 +139,11 @@ export function UpdatesClient({
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [modalItem, setModalItem] = useState<AnimeUpdateItem | null>(null);
   const [playingTrailer, setPlayingTrailer] = useState(false);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(Boolean(modalItem), previewDialogRef, () => {
+    setModalItem(null);
+    setPlayingTrailer(false);
+  });
   const [pendingTrackIds, setPendingTrackIds] = useState<Set<number>>(new Set());
   const [justRefreshed, setJustRefreshed] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
@@ -462,7 +468,7 @@ export function UpdatesClient({
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Filter updates..."
                   aria-label="Filter updates by title or summary"
-                  className="h-9 w-full rounded-xl border border-purple-400/20 bg-[#08060F]/90 pr-7 pl-8 text-xs text-white placeholder-slate-500 transition-colors focus:border-purple-400/65 focus:outline-none"
+                  className="h-9 w-full rounded-xl border border-purple-400/20 bg-[#08060F]/90 pr-7 pl-8 text-xs text-white placeholder-slate-400 transition-colors focus:border-purple-400/65 focus-visible:outline-2 focus-visible:outline-purple-400"
                 />
                 {search && (
                   <button
@@ -912,6 +918,7 @@ export function UpdatesClient({
       {/* Interactive Preview / Trailer Modal */}
       {modalItem && (
         <div
+          ref={previewDialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="updates-preview-modal-title"

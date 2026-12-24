@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Loader2, RotateCw, X } from 'lucide-react';
 import type { LibraryEntry } from '@/components/providers/LibraryProvider';
 import { usePendingStatus } from '@/hooks/usePendingStatus';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 
 interface LibraryEditModalProps {
   entry: LibraryEntry;
@@ -16,6 +17,7 @@ export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalPro
   const [tagsRaw, setTagsRaw] = useState((entry.tags ?? []).join(', '));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const savingRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const pending = usePendingStatus({
     slowAfterMs: 8000,
     timeoutMs: 15000,
@@ -23,6 +25,9 @@ export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalPro
   });
 
   const saving = pending.isPending;
+  useModalFocusTrap(true, dialogRef, () => {
+    if (!saving) onClose();
+  });
 
   const performSave = async () => {
     if (savingRef.current) return;
@@ -80,7 +85,10 @@ export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalPro
       aria-modal="true"
       aria-label="Edit notes and tags"
     >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-elevated p-6 shadow-2xl">
+      <div
+        ref={dialogRef}
+        className="w-full max-w-md rounded-2xl border border-border bg-elevated p-6 shadow-2xl"
+      >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-lg font-semibold text-text">Edit Entry</h2>

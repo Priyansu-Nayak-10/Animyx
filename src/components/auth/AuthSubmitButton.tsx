@@ -20,7 +20,7 @@ export function AuthSubmitButton({
           clipPath:
             'polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%)',
         }}
-        className="group relative h-14 w-full overflow-hidden rounded-tl-[14px] rounded-tr-[14px] rounded-bl-[14px] bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-base font-semibold tracking-[0.04em] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:opacity-70 cursor-pointer"
+        className="group relative h-14 w-full overflow-hidden rounded-tl-[14px] rounded-tr-[14px] rounded-bl-[14px] bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-base font-semibold tracking-[0.04em] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
       >
         <span
           aria-hidden="true"

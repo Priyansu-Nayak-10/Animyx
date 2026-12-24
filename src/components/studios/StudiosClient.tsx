@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import {
   Bell,
   ExternalLink,
@@ -136,6 +137,8 @@ export function StudiosClient({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState(urlPage);
   const [modalWork, setModalWork] = useState<EntityWorkItem | null>(null);
+  const workDialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(Boolean(modalWork), workDialogRef, () => setModalWork(null));
   const [openWorkMenuId, setOpenWorkMenuId] = useState<number | null>(null);
   const [loadedImageUrls, setLoadedImageUrls] = useState<Set<string>>(() => new Set());
   const [failedImageKeys, setFailedImageKeys] = useState<Set<string>>(() => new Set());
@@ -1540,7 +1543,10 @@ export function StudiosClient({
             onClick={() => setModalWork(null)}
             className="absolute inset-0 bg-black/75 backdrop-blur-sm"
           />
-          <div className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-purple-400/30 bg-[#151026] shadow-[0_28px_70px_rgba(0,0,0,0.92)]">
+          <div
+            ref={workDialogRef}
+            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-purple-400/30 bg-[#151026] shadow-[0_28px_70px_rgba(0,0,0,0.92)]"
+          >
             <div className="relative flex h-48 w-full items-end overflow-hidden bg-[#0B0816] p-5">
               {modalWork.image ? (
                 <Image

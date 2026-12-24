@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import Link from 'next/link';
 import {
   Check,
@@ -59,6 +60,7 @@ export function StackDetailModal({
   const [extrasLoading, setExtrasLoading] = useState(false);
   const [extrasError, setExtrasError] = useState(false);
   const [extrasByRoot, setExtrasByRoot] = useState<Record<number, SeriesExtraItem[]>>({});
+  useModalFocusTrap(Boolean(group), dialogRef, onClose);
 
   useEffect(() => {
     if (!group) return;

@@ -14,7 +14,7 @@
   --input-bg: #0d0d13;
   --input-border: #2a2a38;
   --text: #f5f3ff;
-  --muted: #7a76a0;
+  --muted: #938fb8;
   --label: #8e8ea8;
   --violet: #7c3aed;
   --magenta: #c026d3;
@@ -324,7 +324,7 @@
   --ax-magenta: #c026d3;
   --ax-accent: #c4b5fd;
   --ax-text: #f5f3ff;
-  --ax-muted: #7a76a0;
+  --ax-muted: #938fb8;
   --ax-line: rgba(196, 181, 253, 0.12);
   --ax-brand: linear-gradient(135deg, #7c3aed, #c026d3);
   color: var(--ax-text);
