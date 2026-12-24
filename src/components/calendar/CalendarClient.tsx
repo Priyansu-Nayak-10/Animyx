@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import type { CharacterBirthdayItem } from '@/lib/anilist/features';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { SectionError } from '@/components/ui/SectionError';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
 import {
   doneTopLoader,
   failTopLoader,
@@ -74,6 +75,7 @@ export function CalendarClient({
   initialServerNowSec,
   initialEntries,
   initialUpcoming = [],
+  initialUpcomingHasNext = false,
   initialBirthdays = [],
   upcomingError = false,
   simulatedNowMs,
@@ -81,6 +83,7 @@ export function CalendarClient({
   initialServerNowSec: number;
   initialEntries: AiringScheduleEntry[];
   initialUpcoming?: Anime[];
+  initialUpcomingHasNext?: boolean;
   initialBirthdays?: CharacterBirthdayItem[];
   upcomingError?: boolean;
   simulatedNowMs?: number;
@@ -100,6 +103,84 @@ export function CalendarClient({
     useState<AiringScheduleEntry[]>(initialEntries);
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState(false);
+
+  const [upcomingItems, setUpcomingItems] = useState<Anime[]>(initialUpcoming);
+  const [upcomingPage, setUpcomingPage] = useState(1);
+  const [upcomingHasNext, setUpcomingHasNext] = useState(initialUpcomingHasNext);
+  const [upcomingLoading, setUpcomingLoading] = useState(false);
+  const [upcomingErr, setUpcomingErr] = useState<string | null>(
+    upcomingError ? "Can't reach the anime service right now." : null,
+  );
+
+  const fetchUpcomingPage = useCallback(async (nextPage: number) => {
+    setUpcomingLoading(true);
+    setUpcomingErr(null);
+    try {
+      const res = await fetch(`/api/calendar/upcoming?page=${nextPage}`);
+      const json = (await res.json()) as {
+        items?: Anime[];
+        hasNextPage?: boolean;
+        currentPage?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || "Can't reach the anime service right now.");
+      }
+      setUpcomingItems(json.items ?? []);
+      setUpcomingHasNext(Boolean(json.hasNextPage));
+      setUpcomingPage(json.currentPage ?? nextPage);
+    } catch (err) {
+      setUpcomingErr(
+        err instanceof Error ? err.message : "Can't reach the anime service right now.",
+      );
+    } finally {
+      setUpcomingLoading(false);
+    }
+  }, []);
+
+  const upcomingGroups = useMemo(() => {
+    const MONTHS = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    const sorted = [...upcomingItems].sort((a, b) => {
+      const ay = a.startDate?.year ?? a.year;
+      const by = b.startDate?.year ?? b.year;
+      if (!ay && !by) return 0;
+      if (!ay) return 1;
+      if (!by) return -1;
+      const am = a.startDate?.month ?? 13;
+      const bm = b.startDate?.month ?? 13;
+      const ad = a.startDate?.day ?? 32;
+      const bd = b.startDate?.day ?? 32;
+      return ay * 10000 + am * 100 + ad - (by * 10000 + bm * 100 + bd);
+    });
+
+    const groups = new Map<string, Anime[]>();
+    for (const anime of sorted) {
+      const y = anime.startDate?.year ?? anime.year;
+      const m = anime.startDate?.month ?? null;
+      const label = !y
+        ? 'Date TBA'
+        : m && m >= 1 && m <= 12
+          ? `${MONTHS[m - 1]} ${y}`
+          : `${y} (Month TBA)`;
+      const list = groups.get(label) ?? [];
+      list.push(anime);
+      groups.set(label, list);
+    }
+    return Array.from(groups.entries());
+  }, [upcomingItems]);
 
   const searchParams = useSearchParams();
   const rawTab = searchParams.get('tab');
@@ -483,31 +564,95 @@ export function CalendarClient({
 
           {/* Upcoming Anime Section directly below Estimated Schedule */}
           <section id="upcoming" className="space-y-4 pt-2">
-            <div>
-              <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">
-                Upcoming anime
-              </h2>
-              <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                Announced titles coming soon. Follow to get release alerts.
-              </p>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">
+                  Upcoming anime
+                </h2>
+                <p className="mt-0.5 text-xs text-muted sm:text-sm">
+                  Announced titles coming soon, grouped by release month.
+                </p>
+              </div>
+              <span className="font-mono text-xs text-muted tabular-nums">
+                Page {upcomingPage}
+              </span>
             </div>
 
-            {upcomingError ? (
-              <SectionError
+            {upcomingLoading ? (
+              <div
+                aria-busy="true"
+                aria-label="Loading upcoming anime"
+                className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+              >
+                {Array.from({ length: 12 }).map((_, idx) => (
+                  <AnimeCardSkeleton key={idx} />
+                ))}
+              </div>
+            ) : upcomingErr ? (
+              <ErrorState
                 title="Upcoming Anime"
-                message="Can't reach the anime service right now."
+                message={upcomingErr}
+                onRetry={() => void fetchUpcomingPage(upcomingPage)}
               />
-            ) : initialUpcoming.length === 0 ? (
+            ) : upcomingItems.length === 0 ? (
               <EmptyState
                 icon={CalendarDays}
                 title="No upcoming anime found"
                 message="Check back soon for newly announced seasonal releases."
               />
             ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {initialUpcoming.map((anime, idx) => (
-                  <AnimeCard key={anime.id} anime={anime} index={idx} compact />
+              <div className="space-y-6">
+                {upcomingGroups.map(([monthLabel, items]) => (
+                  <div key={monthLabel} className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-border/70 pb-1.5">
+                      <h3 className="font-heading text-sm font-bold tracking-wide text-text sm:text-base">
+                        {monthLabel}
+                      </h3>
+                      <span className="font-mono text-[11px] text-muted">
+                        {items.length} {items.length === 1 ? 'title' : 'titles'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {items.map((anime, idx) => (
+                        <AnimeCard key={anime.id} anime={anime} index={idx} compact />
+                      ))}
+                    </div>
+                  </div>
                 ))}
+
+                {(upcomingPage > 1 || upcomingHasNext) && (
+                  <div className="flex items-center justify-between gap-3 pt-2">
+                    <button
+                      type="button"
+                      disabled={upcomingPage <= 1 || upcomingLoading}
+                      onClick={() => {
+                        void fetchUpcomingPage(Math.max(1, upcomingPage - 1));
+                        document.getElementById('upcoming')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-semibold text-text transition-colors hover:border-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>Previous</span>
+                    </button>
+
+                    <span className="font-mono text-xs text-muted tabular-nums">
+                      Page {upcomingPage}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={!upcomingHasNext || upcomingLoading}
+                      onClick={() => {
+                        void fetchUpcomingPage(upcomingPage + 1);
+                        document.getElementById('upcoming')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-semibold text-text transition-colors hover:border-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>

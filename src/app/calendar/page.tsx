@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { getUpcomingAnime, getWeeklyAiringScheduleWithFallback } from '@/lib/anilist/client';
+import { getUpcomingAnimePage, getWeeklyAiringScheduleWithFallback } from '@/lib/anilist/client';
 import { getCharacterBirthdays } from '@/lib/anilist/features';
 import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 import { CalendarClient } from '@/components/calendar/CalendarClient';
@@ -25,7 +25,7 @@ async function CalendarSection() {
 
   const [scheduleRes, upcomingRes, birthdaysRes] = await Promise.allSettled([
     getWeeklyAiringScheduleWithFallback(startUnix, endUnix),
-    getUpcomingAnime(18),
+    getUpcomingAnimePage(1, 20),
     getCharacterBirthdays(),
   ]);
 
@@ -33,9 +33,11 @@ async function CalendarSection() {
     return <SectionError title="Airing Calendar" />;
   }
   if (upcomingRes.status === 'rejected') {
-    console.error('[calendar] getUpcomingAnime failed:', upcomingRes.reason);
+    console.error('[calendar] getUpcomingAnimePage failed:', upcomingRes.reason);
   }
-  const upcoming = upcomingRes.status === 'fulfilled' ? upcomingRes.value : [];
+  const upcoming = upcomingRes.status === 'fulfilled' ? upcomingRes.value.items : [];
+  const upcomingHasNext =
+    upcomingRes.status === 'fulfilled' ? upcomingRes.value.hasNextPage : false;
   const upcomingError = upcomingRes.status === 'rejected';
   const birthdays = birthdaysRes.status === 'fulfilled' ? birthdaysRes.value : [];
 
@@ -50,6 +52,7 @@ async function CalendarSection() {
         initialServerNowSec={nowSec}
         initialEntries={scheduleRes.value.entries}
         initialUpcoming={upcoming}
+        initialUpcomingHasNext={upcomingHasNext}
         initialBirthdays={birthdays}
         upcomingError={upcomingError}
       />

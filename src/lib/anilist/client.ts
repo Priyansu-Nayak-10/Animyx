@@ -946,6 +946,80 @@ export async function getUpcomingAnime(limit = 18): Promise<Anime[]> {
   return items;
 }
 
+function upcomingSortKey(anime: Anime): number {
+  const y = anime.startDate?.year ?? anime.year;
+  if (!y) return Number.MAX_SAFE_INTEGER;
+  const m = anime.startDate?.month ?? 13;
+  const d = anime.startDate?.day ?? 32;
+  return y * 10000 + m * 100 + d;
+}
+
+export async function getUpcomingAnimePage(
+  page = 1,
+  perPage = 20,
+): Promise<{ items: Anime[]; hasNextPage: boolean; currentPage: number }> {
+  const safePage = Math.max(1, Math.trunc(page));
+  const safePerPage = Math.max(1, Math.min(20, Math.trunc(perPage)));
+
+  const query = `
+    query UpcomingAnimePage($page: Int, $perPage: Int) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo {
+          hasNextPage
+        }
+        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: [START_DATE, POPULARITY_DESC]) {
+          id
+          idMal
+          title {
+            english
+            romaji
+            native
+          }
+          coverImage {
+            extraLarge
+            large
+          }
+          description(asHtml: false)
+          averageScore
+          format
+          episodes
+          status
+          season
+          seasonYear
+          startDate {
+            year
+            month
+            day
+          }
+          genres
+          studios(isMain: true) {
+            nodes {
+              name
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const data = await anilistQuery<{
+    Page: {
+      pageInfo?: { hasNextPage?: boolean };
+      media: RawAniListMedia[];
+    };
+  }>('UpcomingAnimePage', query, { page: safePage, perPage: safePerPage }, 10800);
+
+  const items = (data.Page?.media ?? [])
+    .map(normalizeAnime)
+    .sort((a, b) => upcomingSortKey(a) - upcomingSortKey(b));
+
+  return {
+    items,
+    hasNextPage: Boolean(data.Page?.pageInfo?.hasNextPage),
+    currentPage: safePage,
+  };
+}
+
 const DISCOVER_THEMES = [
   'Isekai',
   'School',
