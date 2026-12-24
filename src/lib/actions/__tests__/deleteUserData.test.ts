@@ -94,4 +94,41 @@ describe('deleteUserDataAction', () => {
     const res = await deleteUserDataAction('DELETE');
     expect(res).toEqual({ error: 'dub_watches delete failed' });
   });
+
+  it('resets notification, quiet-hours, and digest settings on profiles to defaults', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-123' } } });
+    let profilePatch: Record<string, unknown> | null = null;
+
+    mockUserFrom.mockImplementation((table: string) => ({
+      delete: () => ({
+        eq: async () => ({ error: null }),
+      }),
+      update: (patch: Record<string, unknown>) => {
+        if (table === 'profiles') profilePatch = patch;
+        return {
+          eq: async () => ({ error: null }),
+        };
+      },
+    }));
+
+    mockAdminFrom.mockImplementation(() => ({
+      delete: () => ({
+        eq: async () => ({ error: null }),
+      }),
+    }));
+
+    const res = await deleteUserDataAction('DELETE');
+    expect(res).toEqual({ ok: true });
+    expect(profilePatch).toMatchObject({
+      last_import_result: null,
+      notify_new_episode: true,
+      notify_final_episode: true,
+      notify_sequel: true,
+      notify_dub: true,
+      quiet_start_hour: null,
+      quiet_end_hour: null,
+      digest_frequency: 'off',
+      last_digest_sent_at: null,
+    });
+  });
 });

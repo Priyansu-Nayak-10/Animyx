@@ -388,7 +388,18 @@ export async function deleteUserDataAction(confirmationText: string) {
     admin.from('telegram_links').delete().eq('user_id', user.id),
     supabase
       .from('profiles')
-      .update({ last_import_result: null, updated_at: new Date().toISOString() })
+      .update({
+        last_import_result: null,
+        notify_new_episode: true,
+        notify_final_episode: true,
+        notify_sequel: true,
+        notify_dub: true,
+        quiet_start_hour: null,
+        quiet_end_hour: null,
+        digest_frequency: 'off',
+        last_digest_sent_at: null,
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', user.id),
   ]);
 
