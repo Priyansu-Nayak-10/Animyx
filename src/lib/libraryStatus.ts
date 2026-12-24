@@ -1,6 +1,6 @@
-export type LibraryStatus = 'watching' | 'completed' | 'plan_to_watch' | 'dropped';
+export type LibraryStatus = 'watching' | 'completed' | 'plan_to_watch';
 
-export type ActiveLibraryStatus = 'watching' | 'completed' | 'plan_to_watch';
+export type ActiveLibraryStatus = LibraryStatus;
 
 export const ACTIVE_LIBRARY_STATUSES: Array<{ value: ActiveLibraryStatus; label: string }> = [
   { value: 'watching', label: 'Watching' },
@@ -12,7 +12,6 @@ const STATUS_LABELS: Record<LibraryStatus, string> = {
   watching: 'Watching',
   completed: 'Completed',
   plan_to_watch: 'Plan to Watch',
-  dropped: 'Dropped',
 };
 
 function normalizeAiringState(

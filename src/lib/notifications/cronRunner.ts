@@ -58,8 +58,7 @@ export function buildAlertKeyboard(params: {
     if (
       libraryStatus !== 'plan_to_watch' &&
       libraryStatus !== 'watching' &&
-      libraryStatus !== 'completed' &&
-      libraryStatus !== 'dropped'
+      libraryStatus !== 'completed'
     ) {
       actions.push({ text: 'Plan to Watch', callback_data: `p:${anilistId}` });
     }
@@ -935,7 +934,7 @@ export async function runEpisodesJob(
 
     const skipSeqLibSet = new Set<string>();
     for (const [key, st] of libStatusMap.entries()) {
-      if (st === 'watching' || st === 'completed' || st === 'dropped') {
+      if (st === 'watching' || st === 'completed') {
         skipSeqLibSet.add(key);
       }
     }
@@ -1183,7 +1182,7 @@ export async function runDailyJob(
       .from('library_entries')
       .select('user_id, anilist_id')
       .in('anilist_id', seqWatchIds)
-      .in('status', ['watching', 'completed', 'dropped']);
+      .in('status', ['watching', 'completed']);
     for (const le of libExisting ?? []) {
       skipSeqLibSet.add(`${le.user_id}:${le.anilist_id}`);
     }
@@ -1627,7 +1626,7 @@ export async function runDailyJob(
               rel.sourceTitle || sourceTitleMap.get(rel.id) || `Anime #${rel.id}`;
             const safeSourceTitle = escapeTelegramHtml(sourceTitle);
 
-            // Skip sequels already in user's library as watching, completed, or dropped;
+            // Skip sequels already in user's library as watching or completed;
             // also check plan_to_watch to hide redundant Plan to Watch button.
             const { data: userSeqLib } = await admin
               .from('library_entries')
@@ -1648,8 +1647,7 @@ export async function runDailyJob(
                 const existingStatus = seqLibStatus.get(`${userId}:${seq.id}`) ?? null;
                 if (
                   existingStatus === 'watching' ||
-                  existingStatus === 'completed' ||
-                  existingStatus === 'dropped'
+                  existingStatus === 'completed'
                 ) {
                   continue;
                 }

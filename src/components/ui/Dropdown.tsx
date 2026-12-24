@@ -41,6 +41,12 @@ interface BaseDropdownProps {
     danger?: boolean;
     onClick: () => void;
   };
+  footerActions?: Array<{
+    label: string;
+    icon?: ReactNode;
+    danger?: boolean;
+    onClick: () => void;
+  }>;
   onOpenChange?: (open: boolean) => void;
   align?: 'left' | 'right';
   disabled?: boolean;
@@ -75,6 +81,7 @@ export function Dropdown(props: DropdownProps) {
     panelClassName,
     renderTrigger,
     footerAction,
+    footerActions,
     onOpenChange,
     align = 'left',
     disabled = false,
@@ -412,25 +419,29 @@ export function Dropdown(props: DropdownProps) {
         </div>
       )}
 
-      {footerAction && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setMenuOpen(false);
-            footerAction.onClick();
-          }}
-          className={cn(
-            'mt-1.5 flex min-h-9 w-full items-center gap-2 rounded-xl border-t border-border px-3 pt-1.5 text-left text-xs font-medium cursor-pointer',
-            footerAction.danger
-              ? 'text-status-dropped hover:bg-status-dropped/10'
-              : 'text-text hover:bg-white/[0.05]',
-          )}
-        >
-          {footerAction.icon}
-          <span>{footerAction.label}</span>
-        </button>
+      {(footerActions?.length ? footerActions : footerAction ? [footerAction] : []).map(
+        (action, idx) => (
+          <button
+            key={action.label}
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setMenuOpen(false);
+              action.onClick();
+            }}
+            className={cn(
+              'flex min-h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-xs font-medium cursor-pointer',
+              idx === 0 && 'mt-1.5 border-t border-border pt-1.5',
+              action.danger
+                ? 'text-status-dropped hover:bg-status-dropped/10'
+                : 'text-text hover:bg-white/[0.05]',
+            )}
+          >
+            {action.icon}
+            <span>{action.label}</span>
+          </button>
+        ),
       )}
     </div>
   );

@@ -204,9 +204,10 @@ function LibraryContent() {
       watching: 0,
       completed: 0,
       plan_to_watch: 0,
-      dropped: 0,
     };
-    for (const e of allEntries) map[e.status] += 1;
+    for (const e of allEntries) {
+      if (e.status in map) map[e.status] += 1;
+    }
     return map;
   }, [allEntries]);
 

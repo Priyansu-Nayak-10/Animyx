@@ -60,12 +60,6 @@ export const STATUS_META: Record<
     bg: 'rgba(74, 222, 128, 0.16)',
     border: 'rgba(74, 222, 128, 0.45)',
   },
-  dropped: {
-    label: 'Dropped',
-    color: '#c4b5fd',
-    bg: 'rgba(124, 58, 237, 0.25)',
-    border: 'rgba(196, 181, 253, 0.35)',
-  },
 };
 
 const POSTER_PALETTES: Array<[string, string, string]> = [

@@ -113,9 +113,6 @@ function mapMalStatus(
   if (normalized === 'on-hold' || normalized === 'on hold' || normalized === '3') {
     return { status: 'watching', tags: ['on-hold'], label: 'On-Hold (Watching)' };
   }
-  if (normalized === 'dropped' || normalized === '4') {
-    return { status: 'dropped', tags: [], label: 'Dropped' };
-  }
   if (normalized === 'plan to watch' || normalized === '6') {
     return { status: 'plan_to_watch', tags: [], label: 'Plan to Watch' };
   }

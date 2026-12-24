@@ -176,7 +176,7 @@ export async function updateTimezoneAction(timezone: string) {
   return { timezone: clean };
 }
 
-const VALID_STATUSES = new Set<LibraryStatus>(['watching', 'completed', 'plan_to_watch', 'dropped']);
+const VALID_STATUSES = new Set<LibraryStatus>(['watching', 'completed', 'plan_to_watch']);
 
 export async function importMalBatchAction(rows: MalImportRowInput[]) {
   const supabase = await createClient();

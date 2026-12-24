@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Bell, Edit3, Trash2 } from 'lucide-react';
+import { Bell, Trash2 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
@@ -130,7 +130,8 @@ export function AnimeCard({
     .join(' · ');
   const overlayGenres = (anime.genres ?? []).slice(0, 2);
   const overlaySynopsis = getAnimeSynopsis(anime);
-  const hasTopRightBadge = Boolean(dubWatchMeta || statusMeta || (!entry && isUpcoming));
+  const showTopRightStatus = Boolean(statusMeta && resolvedVariant !== 'library');
+  const hasTopRightBadge = Boolean(dubWatchMeta || showTopRightStatus || (!entry && isUpcoming));
 
   const staggerStyle =
     animateEntrance && index < 12
@@ -239,7 +240,7 @@ export function AnimeCard({
           >
             {dubWatchLabel}
           </span>
-        ) : statusMeta ? (
+        ) : showTopRightStatus && statusMeta ? (
           <span
             className="pointer-events-none absolute top-2.5 right-2.5 z-30 rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em] backdrop-blur-[6px]"
             style={{
@@ -348,18 +349,14 @@ export function AnimeCard({
                 <span>Remove</span>
               </button>
             ) : resolvedVariant === 'library' && entry && onEdit ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onEdit(entry);
-                }}
-                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[linear-gradient(135deg,#7c3aed,#c026d3)] px-3 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
-              >
-                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Manage entry</span>
-              </button>
+              <AddToListMenu
+                anilistId={anime.id}
+                airingStatus={airingStatus}
+                snapshot={snapshot}
+                variant="library"
+                onEdit={() => onEdit(entry)}
+                onOpenChange={setMenuOpen}
+              />
             ) : (
               <AddToListMenu
                 anilistId={anime.id}
@@ -416,14 +413,15 @@ export function AnimeCard({
           )}
 
           {resolvedVariant === 'library' && entry && onEdit && (
-            <button
-              type="button"
-              aria-label={`Edit notes and status for ${title}`}
-              onClick={() => onEdit(entry)}
-              className="hidden h-7 w-7 items-center justify-center rounded-lg border border-[rgba(196,181,253,0.12)] bg-[#13131c] text-[#7a76a0] transition-colors hover:border-[#7c3aed] hover:text-[#f5f3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] [@media(hover:none)]:flex cursor-pointer"
-            >
-              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <div className="hidden [@media(hover:none)]:block">
+              <AddToListMenu
+                anilistId={anime.id}
+                airingStatus={airingStatus}
+                snapshot={snapshot}
+                variant="compact"
+                onEdit={() => onEdit(entry)}
+              />
+            </div>
           )}
         </div>
       )}

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -12,18 +11,17 @@ import {
   LayoutGrid,
   LayoutList,
   Loader2,
-  Plus,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react';
+import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import {
   getEntityFollowsAction,
   getEntityWorksAction,
   toggleEntityFollowAction,
 } from '@/lib/actions';
 import {
-  canAddWorkToLibrary,
   isUpcomingWork,
   matchesCreatorFilter,
   sortEntityWorks,
@@ -118,7 +116,7 @@ export function StudiosClient({
   creators: StudioOrCreatorItem[];
   embeddedKind?: 'studios' | 'creators';
 }) {
-  const { user, entries, saveLibraryStatus, openSignInPrompt } = useLibrary();
+  const { user, entries, openSignInPrompt } = useLibrary();
   const { showToast } = useToast();
 
   const [localKind, setLocalKind] = useState<'studios' | 'creators'>('studios');
@@ -189,7 +187,6 @@ export function StudiosClient({
   const [loadingEntityKey, setLoadingEntityKey] = useState<string | null>(null);
   const [followedKeys, setFollowedKeys] = useState<Set<string>>(new Set());
   const [followPending, setFollowPending] = useState(false);
-  const [addingIds, setAddingIds] = useState<Set<number>>(new Set());
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -487,39 +484,6 @@ export function StudiosClient({
       );
     } finally {
       setFollowPending(false);
-    }
-  };
-
-  const handleAddToLibrary = async (work: EntityWorkItem) => {
-    if (!canAddWorkToLibrary(entries, work.id)) {
-      showToast(`"${work.title}" is already in your Library`, 'info');
-      return;
-    }
-    if (!user) {
-      openSignInPrompt();
-      return;
-    }
-    if (addingIds.has(work.id)) return;
-
-    setAddingIds((prev) => new Set(prev).add(work.id));
-    try {
-      await saveLibraryStatus(work.id, 'plan_to_watch', {
-        title: work.title,
-        image_url: work.image || null,
-        format: work.format,
-        episodes_total: work.episodes,
-        duration_minutes: work.duration,
-        score: work.score,
-        genres: work.genres,
-        airing_status: work.status,
-        year: work.year,
-      });
-    } finally {
-      setAddingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(work.id);
-        return next;
-      });
     }
   };
 
@@ -1157,8 +1121,6 @@ export function StudiosClient({
                   >
                     {visibleWorks.map((w) => {
                       const entry = entries.get(w.id);
-                      const inLibrary = Boolean(entry);
-                      const isAdding = addingIds.has(w.id);
                       const upcoming = isUpcomingWork(w);
                       const yearOrUpcoming = upcoming ? 'Upcoming' : String(w.year);
                       const epText =
@@ -1171,6 +1133,17 @@ export function StudiosClient({
                         w.characterNames.length > 0
                           ? `as ${w.characterNames.join(', ')}`
                           : null;
+                      const workSnapshot = {
+                        title: w.title,
+                        image_url: w.image || null,
+                        format: w.format,
+                        episodes_total: w.episodes,
+                        duration_minutes: w.duration,
+                        score: w.score,
+                        genres: w.genres,
+                        airing_status: w.status,
+                        year: w.year,
+                      };
 
                       if (viewMode === 'grid') {
                         return (
@@ -1222,32 +1195,15 @@ export function StudiosClient({
                                 </span>
                               ) : null}
 
-                              {/* Top-Right Circular + / Check Button */}
-                              <button
-                                type="button"
-                                disabled={inLibrary || isAdding}
-                                onClick={() => void handleAddToLibrary(w)}
-                                aria-label={
-                                  inLibrary
-                                    ? `${w.title} is in Library`
-                                    : `Add ${w.title} to Library`
-                                }
-                                title={inLibrary ? 'In Library' : 'Add to Library'}
-                                className={cn(
-                                  'absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border backdrop-blur-md transition-colors cursor-pointer disabled:cursor-default',
-                                  inLibrary
-                                    ? 'border-emerald-300/75 bg-emerald-500 text-slate-950'
-                                    : 'border-white/25 bg-[#08060F]/80 text-white hover:border-purple-400 hover:bg-purple-600/80',
-                                )}
-                              >
-                                {inLibrary ? (
-                                  <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                                ) : isAdding ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                )}
-                              </button>
+                              {/* Top-Right Shared Status Menu */}
+                              <div className="absolute top-2 right-2 z-20">
+                                <AddToListMenu
+                                  anilistId={w.id}
+                                  airingStatus={w.status}
+                                  snapshot={workSnapshot}
+                                  variant="icon"
+                                />
+                              </div>
 
                               {/* Bottom-Left Format Pill */}
                               <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/15 bg-[#08060F]/85 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-200 backdrop-blur-md">
@@ -1353,19 +1309,12 @@ export function StudiosClient({
                             </div>
                           </button>
 
-                          <button
-                            type="button"
-                            disabled={inLibrary || isAdding}
-                            onClick={() => void handleAddToLibrary(w)}
-                            className={cn(
-                              'shrink-0 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-bold transition cursor-pointer disabled:cursor-default',
-                              inLibrary
-                                ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-300'
-                                : 'border-purple-400/25 bg-[#08060F] text-slate-300 hover:border-purple-400/60 hover:text-white',
-                            )}
-                          >
-                            {inLibrary ? '✓ In Library' : isAdding ? 'Adding…' : '+ Library'}
-                          </button>
+                          <AddToListMenu
+                            anilistId={w.id}
+                            airingStatus={w.status}
+                            snapshot={workSnapshot}
+                            variant="compact"
+                          />
                         </article>
                       );
                     })}
@@ -1522,30 +1471,25 @@ export function StudiosClient({
               )}
 
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                {(() => {
-                  const existingEntry = entries.get(modalWork.id);
-                  const isAdding = addingIds.has(modalWork.id);
-                  if (existingEntry) {
-                    return (
-                      <div className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/20 px-4 py-2.5 text-sm font-bold text-emerald-300">
-                        <Check className="h-4 w-4" />
-                        <span>In Library</span>
-                        <LibraryStatusBadge status={existingEntry.status} />
-                      </div>
-                    );
-                  }
-                  return (
-                    <button
-                      type="button"
-                      disabled={isAdding}
-                      onClick={() => void handleAddToLibrary(modalWork)}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(168,85,247,0.4)] transition hover:from-[#C084FC] hover:to-[#E879F9] cursor-pointer disabled:opacity-60"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>{isAdding ? 'Adding…' : 'Add to Plan to Watch'}</span>
-                    </button>
-                  );
-                })()}
+                <div className="flex-1">
+                  <AddToListMenu
+                    anilistId={modalWork.id}
+                    airingStatus={modalWork.status}
+                    snapshot={{
+                      title: modalWork.title,
+                      image_url: modalWork.image || null,
+                      format: modalWork.format,
+                      episodes_total: modalWork.episodes,
+                      duration_minutes: modalWork.duration,
+                      score: modalWork.score,
+                      genres: modalWork.genres,
+                      airing_status: modalWork.status,
+                      year: modalWork.year,
+                    }}
+                    variant="primary"
+                    triggerClassName="w-full"
+                  />
+                </div>
 
                 <Link
                   href={`/anime/${modalWork.id}`}
