@@ -40,7 +40,7 @@ export function LibraryToolbar({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search your library…"
           aria-label="Search your library"
-          className="h-[46px] w-full rounded-xl border border-[var(--ax-line)] bg-[#0d0d15] pr-3.5 pl-[42px] text-[0.88rem] text-[var(--ax-text)] placeholder:text-[var(--ax-muted)] transition-all outline-none focus:border-[var(--ax-violet)] focus:shadow-[0_0_0_3px_rgba(124,58,237,0.28)]"
+          className="h-[42px] w-full rounded-xl border border-[var(--ax-line)] bg-[#0d0d15] pr-3.5 pl-[42px] text-[0.88rem] text-[var(--ax-text)] placeholder:text-[var(--ax-muted)] transition-all outline-none focus:border-[var(--ax-violet)] focus:shadow-[0_0_0_3px_rgba(124,58,237,0.28)]"
         />
       </div>
 

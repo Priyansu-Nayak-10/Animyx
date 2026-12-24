@@ -37,7 +37,7 @@ export function ProfileTabs({ activeTab, isAdmin = false, onChange }: ProfileTab
             aria-selected={active}
             onClick={() => onChange(tab.key)}
             className={cn(
-              'shrink-0 rounded-[12px] px-5 py-2.5 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
+              'shrink-0 rounded-xl px-4 py-[11px] text-[0.9rem] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
               active
                 ? 'bg-[linear-gradient(135deg,#a855f7,#7c3aed)] text-white'
                 : 'border border-[#26233b] bg-[#14131c] text-[#a9a5c4] hover:border-[#3a2a63] hover:text-[#f2f0fa]',

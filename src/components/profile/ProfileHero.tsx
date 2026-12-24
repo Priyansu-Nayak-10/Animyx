@@ -71,7 +71,7 @@ export function ProfileHero({
   return (
     <section
       className={cn(
-        'relative overflow-hidden rounded-[24px] border border-[#3a2a63]',
+        'relative overflow-hidden rounded-[20px] border border-[#3a2a63]',
         isFull ? 'p-5 sm:p-[30px]' : 'px-5 py-4 sm:px-6',
       )}
       style={{

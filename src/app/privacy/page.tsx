@@ -57,7 +57,7 @@ export default function PrivacyPage() {
           For privacy questions or data requests, contact{' '}
           <a
             href={`mailto:${contactEmail}`}
-            className="text-text underline-offset-4 hover:underline"
+            className="break-all text-text underline-offset-4 hover:underline sm:break-normal"
           >
             {contactEmail}
           </a>

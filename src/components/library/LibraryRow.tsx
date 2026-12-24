@@ -61,7 +61,7 @@ export function LibraryRow({
     <article
       style={staggerStyle}
       className={cn(
-        'ax-row grid grid-cols-[44px_1fr] items-center gap-3 py-3 pr-4 pl-[20px] sm:grid-cols-[52px_1fr_auto] sm:gap-4 sm:pl-[22px]',
+        'ax-row grid grid-cols-[44px_1fr] items-center gap-3 py-3 pr-4 pl-[20px] sm:grid-cols-[52px_1fr] lg:grid-cols-[52px_1fr_auto] sm:gap-4 sm:pl-[22px]',
         index < 12 && 'ax-up',
       )}
     >
@@ -101,7 +101,7 @@ export function LibraryRow({
       </div>
 
       {/* Right metadata + parity actions */}
-      <div className="col-span-full flex flex-wrap items-center gap-2.5 sm:col-span-1 sm:justify-end">
+      <div className="col-span-full flex flex-wrap items-center gap-2.5 lg:col-span-1 lg:justify-end">
         {typeof displayScore === 'number' && displayScore > 0 && (
           <span className="rounded-full border border-[var(--ax-line)] bg-[rgba(10,10,15,0.65)] px-[9px] py-1 text-[0.72rem] font-semibold text-[var(--ax-text)] tabular-nums">
             <span className="text-[#fbbf24]">★</span> {displayScore.toFixed(1)}
@@ -151,6 +151,7 @@ export function LibraryRow({
           anilistId={entry.anilist_id}
           airingStatus={entry.airing_status}
           variant="badge"
+          triggerClassName="h-9 rounded-xl px-3"
           onEdit={() => onEdit(entry)}
         />
 

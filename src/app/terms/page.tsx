@@ -34,7 +34,7 @@ export default function TermsPage() {
           Questions about these terms? Reach out at{' '}
           <a
             href={`mailto:${contactEmail}`}
-            className="text-text underline-offset-4 hover:underline"
+            className="break-all text-text underline-offset-4 hover:underline sm:break-normal"
           >
             {contactEmail}
           </a>
