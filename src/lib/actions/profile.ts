@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/roles';
 import { isAllowedAvatarUrl } from '@/config/characterAvatars';
+import { extractOwnedAvatarStoragePath } from './avatarUtils';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
 
 export interface ProfileStatsData {
@@ -220,6 +221,13 @@ export async function updateProfileAction(input: {
     }
   }
 
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('avatar_url')
+    .eq('id', user.id)
+    .maybeSingle();
+  const previousAvatarUrl = (existingProfile?.avatar_url as string | null | undefined) ?? null;
+
   const { error } = await supabase
     .from('profiles')
     .upsert(
@@ -235,6 +243,17 @@ export async function updateProfileAction(input: {
   if (error) {
     if (error.code === '23505') return { error: 'That username is already taken.' };
     return { error: error.message };
+  }
+
+  // Delete old uploaded avatar only after DB save succeeds, strictly inside user's own folder
+  const oldPath = extractOwnedAvatarStoragePath(previousAvatarUrl, user.id);
+  const newPath = extractOwnedAvatarStoragePath(cleanAvatar, user.id);
+  if (oldPath && oldPath !== newPath) {
+    try {
+      await supabase.storage.from('avatars').remove([oldPath]);
+    } catch {
+      // Non-fatal: DB update already succeeded
+    }
   }
 
   return { username: cleanUsername, avatarUrl: cleanAvatar };
