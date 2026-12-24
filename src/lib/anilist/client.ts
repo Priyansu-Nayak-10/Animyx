@@ -897,9 +897,34 @@ export async function getShufflePoolAnime(
 export function upcomingSortKey(anime: Anime): number {
   const y = anime.startDate?.year ?? anime.year;
   if (!y) return Number.MAX_SAFE_INTEGER;
-  const m = anime.startDate?.month ?? 13;
+  const m = anime.startDate?.month ?? null;
+  if (!m) return 1_000_000_000 + y;
   const d = anime.startDate?.day ?? 32;
   return y * 10000 + m * 100 + d;
+}
+
+export function isFutureOrUndatedUpcoming(anime: Anime, now = new Date()): boolean {
+  if (anime.rawStatus && anime.rawStatus !== 'NOT_YET_RELEASED') {
+    return false;
+  }
+  const y = anime.startDate?.year ?? anime.year;
+  if (!y) return true;
+
+  const curY = now.getUTCFullYear();
+  const curM = now.getUTCMonth() + 1;
+  const curD = now.getUTCDate();
+
+  if (y < curY) return false;
+  if (y > curY) return true;
+
+  const m = anime.startDate?.month ?? null;
+  if (!m) return true;
+  if (m < curM) return false;
+  if (m > curM) return true;
+
+  const d = anime.startDate?.day ?? null;
+  if (!d) return true;
+  return d >= curD;
 }
 
 export function sortUpcomingAnime(list: Anime[]): Anime[] {
@@ -916,6 +941,7 @@ export function buildUpcomingPool(
   datedItems: Anime[],
   tbaItems: Anime[],
   maxTba = MAX_TBA_UPCOMING,
+  now = new Date(),
 ): { pool: Anime[]; datedCount: number; tbaCount: number } {
   const seen = new Set<number>();
   const dated: Anime[] = [];
@@ -924,6 +950,7 @@ export function buildUpcomingPool(
   for (const item of datedItems) {
     if (!item?.id || seen.has(item.id)) continue;
     seen.add(item.id);
+    if (!isFutureOrUndatedUpcoming(item, now)) continue;
     if (item.startDate?.year ?? item.year) {
       dated.push(item);
     } else {
@@ -934,6 +961,7 @@ export function buildUpcomingPool(
   for (const item of tbaItems) {
     if (!item?.id || seen.has(item.id)) continue;
     seen.add(item.id);
+    if (!isFutureOrUndatedUpcoming(item, now)) continue;
     if (item.startDate?.year ?? item.year) {
       dated.push(item);
     } else {
@@ -1036,7 +1064,7 @@ async function fetchUpcomingDatedPage(
       media: RawAniListMedia[];
     };
   }>(
-    'UpcomingDatedAnimePage_v2',
+    'UpcomingDatedAnimePage_v3',
     query,
     { page, perPage: UPCOMING_POOL_PER_PAGE, minDate: minDateInt },
     10800,
@@ -1070,7 +1098,7 @@ async function fetchUpcomingTbaPage(page: number): Promise<{
       pageInfo?: { hasNextPage?: boolean };
       media: RawAniListMedia[];
     };
-  }>('UpcomingTbaAnimePage_v2', query, { page, perPage: UPCOMING_POOL_PER_PAGE }, 10800);
+  }>('UpcomingTbaAnimePage_v3', query, { page, perPage: UPCOMING_POOL_PER_PAGE }, 10800);
 
   return {
     media: data.Page?.media ?? [],

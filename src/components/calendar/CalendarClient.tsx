@@ -203,50 +203,6 @@ export function CalendarClient({
     };
   }, []);
 
-  const upcomingGroups = useMemo(() => {
-    const MONTHS = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    const sorted = [...upcomingItems].sort((a, b) => {
-      const ay = a.startDate?.year ?? a.year;
-      const by = b.startDate?.year ?? b.year;
-      if (!ay && !by) return 0;
-      if (!ay) return 1;
-      if (!by) return -1;
-      const am = a.startDate?.month ?? 13;
-      const bm = b.startDate?.month ?? 13;
-      const ad = a.startDate?.day ?? 32;
-      const bd = b.startDate?.day ?? 32;
-      return ay * 10000 + am * 100 + ad - (by * 10000 + bm * 100 + bd);
-    });
-
-    const groups = new Map<string, Anime[]>();
-    for (const anime of sorted) {
-      const y = anime.startDate?.year ?? anime.year;
-      const m = anime.startDate?.month ?? null;
-      const label = !y
-        ? 'Date TBA'
-        : m && m >= 1 && m <= 12
-          ? `${MONTHS[m - 1]} ${y}`
-          : `${y} (Month TBA)`;
-      const list = groups.get(label) ?? [];
-      list.push(anime);
-      groups.set(label, list);
-    }
-    return Array.from(groups.entries());
-  }, [upcomingItems]);
-
   const [followingOnly, setFollowingOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<CalendarTabKey>(
     rawTab === 'birthdays' ? 'birthdays' : 'schedule',
@@ -654,14 +610,9 @@ export function CalendarClient({
           {/* Upcoming Anime Section directly below Estimated Schedule */}
           <section id="upcoming" className="space-y-4 pt-2">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">
-                  Upcoming anime
-                </h2>
-                <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                  Announced titles coming soon, grouped by release month.
-                </p>
-              </div>
+              <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">
+                Upcoming anime
+              </h2>
               <span className="font-mono text-xs text-muted tabular-nums">
                 Page {upcomingPage}
               </span>
@@ -691,23 +642,11 @@ export function CalendarClient({
               />
             ) : (
               <div className="space-y-6">
-                {upcomingGroups.map(([monthLabel, items]) => (
-                  <div key={monthLabel} className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-border/70 pb-1.5">
-                      <h3 className="font-heading text-sm font-bold tracking-wide text-text sm:text-base">
-                        {monthLabel}
-                      </h3>
-                      <span className="font-mono text-[11px] text-muted">
-                        {items.length} {items.length === 1 ? 'title' : 'titles'}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                      {items.map((anime, idx) => (
-                        <AnimeCard key={anime.id} anime={anime} index={idx} compact />
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  {upcomingItems.map((anime, idx) => (
+                    <AnimeCard key={anime.id} anime={anime} index={idx} compact />
+                  ))}
+                </div>
 
                 <Paginator
                   mode="exact"
