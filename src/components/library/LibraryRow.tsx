@@ -5,12 +5,11 @@ import Link from 'next/link';
 import { Bell, BellOff, Edit3, Trash2 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
-import type { LibraryStatus } from '@/components/ui/StatusBadge';
+import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { Dropdown } from '@/components/ui/Dropdown';
-import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
 import { cn } from '@/lib/utils';
 import { PosterVisual } from './PosterVisual';
-import { formatNextEpCountdown, STATUS_META } from './libraryUtils';
+import { formatNextEpCountdown, getReleaseBadgeMeta } from './libraryUtils';
 
 interface LibraryRowProps {
   entry: LibraryEntry;
@@ -39,12 +38,16 @@ export function LibraryRow({
   const imageUrl = entry.image_url || enriched?.image || null;
   const format = entry.format || enriched?.format || 'TV';
   const displayScore = entry.rating ?? entry.score ?? enriched?.score ?? null;
-  const statusMeta = STATUS_META[entry.status];
+  const releaseBadge = getReleaseBadgeMeta(
+    enriched?.status ?? entry.airing_status,
+    enriched?.rawStatus,
+  );
   const nextEpLabel = formatNextEpCountdown(
     enriched?.nextEpisode,
     nowSec,
     entry.status === 'completed',
   );
+  const airingCountdown = nextEpLabel && nextEpLabel !== 'Completed' ? nextEpLabel : null;
 
   const isWatchingAiring =
     entry.status === 'watching' &&
@@ -105,20 +108,22 @@ export function LibraryRow({
           </span>
         )}
 
-        <span
-          className="rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em]"
-          style={{
-            color: statusMeta.color,
-            backgroundColor: statusMeta.bg,
-            border: `1px solid ${statusMeta.border}`,
-          }}
-        >
-          {statusMeta.label}
-        </span>
+        {releaseBadge && (
+          <span
+            className="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-[0.04em]"
+            style={{
+              color: releaseBadge.color,
+              backgroundColor: releaseBadge.bg,
+              border: `1px solid ${releaseBadge.border}`,
+            }}
+          >
+            {releaseBadge.label}
+          </span>
+        )}
 
-        {nextEpLabel && (
+        {airingCountdown && (
           <span className="rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[var(--ax-accent)] tabular-nums">
-            {nextEpLabel}
+            {airingCountdown}
           </span>
         )}
 
@@ -142,18 +147,11 @@ export function LibraryRow({
           triggerClassName="h-9 rounded-xl border-[var(--ax-line)] bg-[#0d0d15] px-2.5 text-xs tabular-nums"
         />
 
-        <Dropdown
-          ariaLabel={`Status for ${title}`}
-          value={entry.status}
-          onChange={(val) =>
-            void onUpdate(entry.anilist_id, { status: val as LibraryStatus })
-          }
-          searchable={false}
-          options={getAllowedStatuses(entry.airing_status).map((s) => ({
-            value: s,
-            label: getStatusLabel(s),
-          }))}
-          triggerClassName="h-9 rounded-xl border-[var(--ax-line)] bg-[#0d0d15] px-2.5 text-xs"
+        <AddToListMenu
+          anilistId={entry.anilist_id}
+          airingStatus={entry.airing_status}
+          variant="badge"
+          onEdit={() => onEdit(entry)}
         />
 
         {isWatchingAiring && (

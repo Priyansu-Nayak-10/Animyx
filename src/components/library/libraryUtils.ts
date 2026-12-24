@@ -77,12 +77,36 @@ export function getFallbackGradient(title: string): [string, string, string] {
   return POSTER_PALETTES[Math.abs(hash) % POSTER_PALETTES.length];
 }
 
+export function getReleaseBadgeMeta(
+  airingStatus?: string | null,
+  rawStatus?: string | null,
+): { label: 'Airing' | 'Upcoming'; color: string; bg: string; border: string } | null {
+  const s = (rawStatus ?? airingStatus ?? '').trim().toUpperCase();
+  if (s === 'RELEASING' || s === 'HIATUS' || s === 'AIRING') {
+    return {
+      label: 'Airing',
+      color: '#22d3ee',
+      bg: 'rgba(8, 51, 68, 0.88)',
+      border: 'rgba(34, 211, 238, 0.45)',
+    };
+  }
+  if (s === 'NOT_YET_RELEASED' || s === 'NOT YET AIRED') {
+    return {
+      label: 'Upcoming',
+      color: '#93c5fd',
+      bg: 'rgba(23, 37, 84, 0.88)',
+      border: 'rgba(147, 197, 253, 0.45)',
+    };
+  }
+  return null;
+}
+
 export function formatNextEpCountdown(
   nextEpisode: NextEpisodeInfo | null | undefined,
   nowSec: number | null,
   isCompleted: boolean,
 ): string | null {
-  if (isCompleted) return 'Finished';
+  if (isCompleted) return 'Completed';
   if (!nextEpisode || nowSec === null) return null;
   const diffSec = nextEpisode.airingAt - nowSec;
   if (diffSec <= 0) return `EP ${nextEpisode.episode} · airing`;

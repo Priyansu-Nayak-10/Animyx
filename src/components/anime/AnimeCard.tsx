@@ -8,7 +8,6 @@ import type { Anime } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
   cn,
-  formatStartDateLabel,
   formatStartDateString,
   getAnimeSynopsis,
   getAnimeTitle,
@@ -21,7 +20,7 @@ import {
   DUB_WATCH_META,
   formatNextEpCountdown,
   getFallbackGradient,
-  STATUS_META,
+  getReleaseBadgeMeta,
   type DubWatchLabel,
 } from '@/components/library/libraryUtils';
 
@@ -96,20 +95,20 @@ export function AnimeCard({
   const airingStatus = anime.rawStatus ?? anime.status;
   const isFollowing = follows.has(anime.id);
   const startDateStr = formatStartDateString(anime.startDate);
-  const releaseLabel = isUpcoming ? formatStartDateLabel(startDateStr) : null;
   const title = getAnimeTitle(anime);
   const poster = getPosterUrl(anime);
   const [gradA, gradB, gradC] = getFallbackGradient(title);
   const initial = title.trim().slice(0, 1).toUpperCase() || 'A';
 
   const displayScore = entry?.rating ?? entry?.score ?? anime.score ?? null;
-  const statusMeta = entry ? STATUS_META[entry.status] : null;
+  const releaseBadge = getReleaseBadgeMeta(airingStatus, anime.rawStatus ?? anime.status);
   const dubWatchMeta = dubWatchLabel ? DUB_WATCH_META[dubWatchLabel] : null;
   const nextEpLabel = formatNextEpCountdown(
     anime.nextEpisode,
     nowSec,
     entry?.status === 'completed',
   );
+  const airingCountdown = nextEpLabel && nextEpLabel !== 'Completed' ? nextEpLabel : null;
 
   const snapshot: Partial<AnimeSnapshot> = {
     mal_id: anime.malId ?? null,
@@ -130,8 +129,7 @@ export function AnimeCard({
     .join(' · ');
   const overlayGenres = (anime.genres ?? []).slice(0, 2);
   const overlaySynopsis = getAnimeSynopsis(anime);
-  const showTopRightStatus = Boolean(statusMeta && resolvedVariant !== 'library');
-  const hasTopRightBadge = Boolean(dubWatchMeta || showTopRightStatus || (!entry && isUpcoming));
+  const hasTopRightBadge = true;
 
   const staggerStyle =
     animateEntrance && index < 12
@@ -190,24 +188,43 @@ export function AnimeCard({
               </>
             )}
 
-            {/* Top-left rank badge or score pill (fades when overlay opens) */}
+            {/* Top-left rank/score + release status (under rating if present) */}
             <div
               className={cn(
                 'pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
                 menuOpen && 'opacity-0',
               )}
             >
-              {typeof rankBadge === 'number' ? (
-                <span className="absolute top-2.5 left-2.5 z-10 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.75)] px-[9px] py-1 text-[0.72rem] font-bold text-[#f5f3ff] backdrop-blur-[6px] tabular-nums">
-                  #{rankBadge}
-                </span>
-              ) : (
-                typeof displayScore === 'number' &&
-                displayScore > 0 && (
-                  <span className="absolute top-2.5 left-2.5 z-10 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.65)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f5f3ff] backdrop-blur-[6px] tabular-nums">
-                    <span className="text-[#fbbf24]">★</span> {displayScore.toFixed(1)}
-                  </span>
-                )
+              {(typeof rankBadge === 'number' ||
+                (typeof displayScore === 'number' && displayScore > 0) ||
+                releaseBadge) && (
+                <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1">
+                  {typeof rankBadge === 'number' ? (
+                    <span className="rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.75)] px-[9px] py-1 text-[0.72rem] font-bold text-[#f5f3ff] backdrop-blur-[6px] tabular-nums">
+                      #{rankBadge}
+                    </span>
+                  ) : (
+                    typeof displayScore === 'number' &&
+                    displayScore > 0 && (
+                      <span className="rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.65)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f5f3ff] backdrop-blur-[6px] tabular-nums">
+                        <span className="text-[#fbbf24]">★</span> {displayScore.toFixed(1)}
+                      </span>
+                    )
+                  )}
+
+                  {releaseBadge && (
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-[0.04em] backdrop-blur-[6px]"
+                      style={{
+                        color: releaseBadge.color,
+                        backgroundColor: releaseBadge.bg,
+                        border: `1px solid ${releaseBadge.border}`,
+                      }}
+                    >
+                      {releaseBadge.label}
+                    </span>
+                  )}
+                </div>
               )}
 
               {(hasReleasedEpisode || hasDub) && (
@@ -228,10 +245,22 @@ export function AnimeCard({
           </div>
         </Link>
 
-        {/* Top-right Dub Watch / Status Chip OR Follow Button (sibling above Link & hover overlay) */}
+        {/* Top-right Your Status Badge / "+" Menu (always on image, never opens anime page) */}
+        <div className="absolute top-2 right-2 z-30">
+          <AddToListMenu
+            anilistId={anime.id}
+            airingStatus={airingStatus}
+            snapshot={snapshot}
+            variant="badge"
+            onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
+            onOpenChange={setMenuOpen}
+          />
+        </div>
+
+        {/* Bottom-right Dub Watch pill OR Follow button (never overlaps top badges or SUB/DUB) */}
         {dubWatchMeta && dubWatchLabel ? (
           <span
-            className="pointer-events-none absolute top-2.5 right-2.5 z-30 rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em] backdrop-blur-[6px]"
+            className="pointer-events-none absolute right-2 bottom-2 z-30 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-[0.04em] backdrop-blur-[6px]"
             style={{
               color: dubWatchMeta.color,
               backgroundColor: dubWatchMeta.bg,
@@ -239,17 +268,6 @@ export function AnimeCard({
             }}
           >
             {dubWatchLabel}
-          </span>
-        ) : showTopRightStatus && statusMeta ? (
-          <span
-            className="pointer-events-none absolute top-2.5 right-2.5 z-30 rounded-full px-[9px] py-1 text-[0.72rem] font-semibold tracking-[0.05em] backdrop-blur-[6px]"
-            style={{
-              color: statusMeta.color,
-              backgroundColor: statusMeta.bg,
-              border: `1px solid ${statusMeta.border}`,
-            }}
-          >
-            {statusMeta.label}
           </span>
         ) : !entry && isUpcoming ? (
           <button
@@ -266,7 +284,7 @@ export function AnimeCard({
               });
             }}
             className={cn(
-              'absolute top-2 right-2 z-30 inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
+              'absolute right-2 bottom-2 z-30 inline-flex min-h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
               isFollowing
                 ? 'border-accent bg-accent-tint text-accent'
                 : 'border-white/15 bg-bg/85 text-text transition-colors hover:border-accent hover:text-accent motion-reduce:transition-none',
@@ -348,24 +366,7 @@ export function AnimeCard({
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Remove</span>
               </button>
-            ) : resolvedVariant === 'library' && entry && onEdit ? (
-              <AddToListMenu
-                anilistId={anime.id}
-                airingStatus={airingStatus}
-                snapshot={snapshot}
-                variant="library"
-                onEdit={() => onEdit(entry)}
-                onOpenChange={setMenuOpen}
-              />
-            ) : (
-              <AddToListMenu
-                anilistId={anime.id}
-                airingStatus={airingStatus}
-                snapshot={snapshot}
-                variant="card"
-                onOpenChange={setMenuOpen}
-              />
-            )}
+            ) : null}
           </div>
         </div>
       </div>
@@ -392,37 +393,11 @@ export function AnimeCard({
         </p>
       </Link>
 
-      {/* Bottom pill + touch-only Library edit button */}
-      {(nextEpLabel || releaseLabel || (resolvedVariant === 'library' && entry && onEdit)) && (
-        <div
-          className={cn(
-            'mt-[7px] flex items-center justify-between gap-2 px-0.5',
-            !(nextEpLabel || releaseLabel) && '[@media(hover:hover)]:hidden',
-          )}
-        >
-          {nextEpLabel ? (
-            <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[#c4b5fd] tabular-nums">
-              {nextEpLabel}
-            </span>
-          ) : releaseLabel ? (
-            <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.04em] text-[#c4b5fd] tabular-nums">
-              {releaseLabel === 'TBA' ? 'Release: TBA' : `Releases ${releaseLabel}`}
-            </span>
-          ) : (
-            <span />
-          )}
-
-          {resolvedVariant === 'library' && entry && onEdit && (
-            <div className="hidden [@media(hover:none)]:block">
-              <AddToListMenu
-                anilistId={anime.id}
-                airingStatus={airingStatus}
-                snapshot={snapshot}
-                variant="compact"
-                onEdit={() => onEdit(entry)}
-              />
-            </div>
-          )}
+      {airingCountdown && (
+        <div className="mt-[7px] px-0.5">
+          <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[#c4b5fd] tabular-nums">
+            {airingCountdown}
+          </span>
         </div>
       )}
 

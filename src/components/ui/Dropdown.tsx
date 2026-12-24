@@ -29,6 +29,7 @@ interface BaseDropdownProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   triggerClassName?: string;
+  triggerStyle?: import('react').CSSProperties;
   panelClassName?: string;
   renderTrigger?: (ctx: {
     open: boolean;
@@ -78,6 +79,7 @@ export function Dropdown(props: DropdownProps) {
     searchable,
     searchPlaceholder = 'Search...',
     triggerClassName,
+    triggerStyle,
     panelClassName,
     renderTrigger,
     footerAction,
@@ -452,6 +454,7 @@ export function Dropdown(props: DropdownProps) {
         ref={triggerRef}
         type="button"
         disabled={disabled}
+        style={triggerStyle}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}

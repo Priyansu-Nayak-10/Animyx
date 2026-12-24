@@ -11,6 +11,7 @@ import {
   getStatusLabel,
   type LibraryStatus,
 } from '@/lib/libraryStatus';
+import { STATUS_META } from '@/components/library/libraryUtils';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { cn } from '@/lib/utils';
 
@@ -20,7 +21,8 @@ export type AddToListVariant =
   | 'card'
   | 'icon'
   | 'compact'
-  | 'library';
+  | 'library'
+  | 'badge';
 
 interface AddToListMenuProps {
   anilistId: number;
@@ -121,14 +123,16 @@ export function AddToListMenu({
     });
   }
 
-  const isIconUnlinked = variant === 'icon' && !current;
-  const isIconLinked = variant === 'icon' && Boolean(current);
+  const isBadge = variant === 'badge';
+  const isIconUnlinked = (variant === 'icon' || isBadge) && !current;
+  const isIconLinked = (variant === 'icon' || isBadge) && Boolean(current);
+  const statusMeta = current ? STATUS_META[current.status] : null;
 
   const defaultTriggerClass =
-    variant === 'icon'
+    variant === 'icon' || isBadge
       ? isIconUnlinked
-        ? 'flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#08060F]/85 text-white backdrop-blur-md transition-colors hover:border-purple-400 hover:bg-purple-600/80'
-        : 'inline-flex h-7 items-center gap-1 rounded-full border border-emerald-300/75 bg-emerald-500/90 px-2 font-mono text-[10px] font-bold text-slate-950 backdrop-blur-md transition-colors hover:bg-emerald-400'
+        ? 'flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#0a0a0f]/82 text-white backdrop-blur-md transition-colors hover:border-purple-400 hover:bg-purple-600/80'
+        : 'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold tracking-[0.02em] backdrop-blur-md transition-opacity hover:opacity-90'
       : variant === 'compact'
         ? current
           ? 'inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1.5 font-mono text-[10px] font-bold text-emerald-300 transition-colors hover:bg-emerald-500/30'
@@ -147,7 +151,7 @@ export function AddToListMenu({
         options={options}
         value={current?.status ?? ''}
         disabled={pending}
-        align={variant === 'icon' || variant === 'compact' ? 'right' : 'left'}
+        align={variant === 'icon' || variant === 'compact' || isBadge ? 'right' : 'left'}
         ariaLabel={currentLabel ? `Library status: ${currentLabel}` : `Add ${title} to library`}
         onChange={(val) => {
           void runAction(() => saveLibraryStatus(anilistId, val as LibraryStatus, snapshot));
@@ -155,6 +159,15 @@ export function AddToListMenu({
         onOpenChange={onOpenChange}
         searchable={false}
         footerActions={footerActions}
+        triggerStyle={
+          isBadge && statusMeta
+            ? {
+                color: statusMeta.color,
+                backgroundColor: statusMeta.bg,
+                border: `1px solid ${statusMeta.border}`,
+              }
+            : undefined
+        }
         triggerClassName={cn(defaultTriggerClass, triggerClassName)}
         renderTrigger={({ open }) => {
           if (isIconUnlinked) {

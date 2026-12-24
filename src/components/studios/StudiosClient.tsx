@@ -31,6 +31,7 @@ import {
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { PageHero } from '@/components/ui/PageHero';
 import { useToast } from '@/components/ui/Toast';
+import { getReleaseBadgeMeta } from '@/components/library/libraryUtils';
 import { getStatusLabel, type LibraryStatus } from '@/lib/libraryStatus';
 import { cn } from '@/lib/utils';
 
@@ -1065,6 +1066,7 @@ export function StudiosClient({
                     {visibleWorks.map((w) => {
                       const entry = entries.get(w.id);
                       const upcoming = isUpcomingWork(w);
+                      const releaseBadge = getReleaseBadgeMeta(w.status, w.rawStatus);
                       const yearOrUpcoming = upcoming ? 'Upcoming' : String(w.year);
                       const epText =
                         typeof w.episodes === 'number'
@@ -1142,7 +1144,18 @@ export function StudiosClient({
                                 ) : null}
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5">
-                                {entry && <LibraryStatusBadge status={entry.status} />}
+                                {releaseBadge && (
+                                  <span
+                                    className="rounded-full px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em]"
+                                    style={{
+                                      color: releaseBadge.color,
+                                      backgroundColor: releaseBadge.bg,
+                                      border: `1px solid ${releaseBadge.border}`,
+                                    }}
+                                  >
+                                    {releaseBadge.label}
+                                  </span>
+                                )}
                                 {roleLine && (
                                   <span
                                     title={roleLine}
@@ -1159,7 +1172,7 @@ export function StudiosClient({
                             anilistId={w.id}
                             airingStatus={w.status}
                             snapshot={workSnapshot}
-                            variant="compact"
+                            variant="badge"
                           />
                         </article>
                       );
