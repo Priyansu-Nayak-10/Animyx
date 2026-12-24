@@ -215,6 +215,7 @@ export async function getStudiosAndCreators(opts?: {
               averageScore
               popularity
               genres
+              description(asHtml: false)
             }
           }
         }

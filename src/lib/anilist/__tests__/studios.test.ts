@@ -5,8 +5,11 @@ import {
   matchesCreatorFilter,
   mergeEntityWorks,
   sortEntityWorks,
+  toEntityWorkItem,
   type EntityWorkItem,
 } from '../studios';
+import { getAnimeSynopsis } from '@/lib/utils';
+import { readCachedEntityWorks } from '../entityWorksCache';
 
 const { mockAnilistQuery } = vi.hoisted(() => ({
   mockAnilistQuery: vi.fn(),
@@ -225,5 +228,59 @@ describe('studios & creators helpers', () => {
     expect(
       sortEntityWorks([upcoming, recent, classicTop], 'popular').map((w) => w.id),
     ).toEqual([3, 2, 1]);
+  });
+
+  it('strips HTML from work descriptions into clean plain text and uses fallback when missing', async () => {
+    const withHtml = toEntityWorkItem({
+      id: 1,
+      title: { english: 'Test Show' },
+      description: '<p>A hero rises.<br><i>Season 1</i></p>',
+      format: 'TV',
+      seasonYear: 2025,
+      genres: ['Action'],
+    });
+    expect(withHtml.synopsis).toBe('A hero rises. Season 1');
+    expect(getAnimeSynopsis(withHtml)).toBe('A hero rises. Season 1');
+
+    const emptyDesc = toEntityWorkItem({
+      id: 2,
+      title: { english: 'No Desc Show' },
+      description: null,
+      format: 'MOVIE',
+      seasonYear: 2026,
+      genres: ['Drama'],
+    });
+    expect(emptyDesc.synopsis).toBe('');
+    expect(getAnimeSynopsis(emptyDesc)).toBe('MOVIE · 2026 · Drama');
+
+    // Existing finished cache without synopses stays visible while marked stale for background backfill
+    const fakeAdmin = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  entity_type: 'studio',
+                  entity_id: 11,
+                  works: [emptyDesc],
+                  total_works: 1,
+                  is_finished: true,
+                  is_complete_list: true,
+                  works_updated_at: '2026-12-23T00:00:00.000Z',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as never;
+
+    const cached = await readCachedEntityWorks('studios', 11, { admin: fakeAdmin });
+    expect(cached?.works).toHaveLength(1);
+    expect(cached?.isFinished).toBe(true);
+    expect(cached?.isStale).toBe(true);
+    expect(cached?.hasMoreToLoad).toBe(true);
   });
 });

@@ -36,7 +36,7 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { PageHero } from '@/components/ui/PageHero';
 import { useToast } from '@/components/ui/Toast';
 import { getReleaseBadgeMeta, STATUS_META } from '@/components/library/libraryUtils';
-import { formatStartDateString } from '@/lib/utils';
+import { formatStartDateString, getAnimeSynopsis } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 
 const LEADERBOARD_LIMIT = 16;
@@ -1231,10 +1231,20 @@ export function StudiosClient({
                         score: w.score,
                         genres: w.genres,
                         airing_status: w.status,
+                        synopsis: w.synopsis || null,
                         year: w.year,
                       };
 
                       if (viewMode === 'grid') {
+                        const hoverMetaParts = [
+                          formatMediaFormat(w.format),
+                          w.year ? String(w.year) : null,
+                          w.score ? `★ ${w.score.toFixed(1)}` : null,
+                        ].filter(Boolean);
+                        const hoverMeta = hoverMetaParts.join(' · ');
+                        const hoverGenres = (w.genres ?? []).slice(0, 2);
+                        const hoverSynopsis = getAnimeSynopsis(w);
+                        const hasTopRight = (!entry && upcoming) || Boolean(statusMeta);
                         return (
                           <article
                             key={w.id}
@@ -1361,25 +1371,76 @@ export function StudiosClient({
                                 </span>
                               )}
 
-                              {/* Desktop Hover / Focus Overlay with wide "+" or Status button (non-Upcoming or already in library) */}
-                              {(!upcoming || entry) && (
-                                <div
+                              {/* Desktop Hover / Focus Synopsis + Action Overlay */}
+                              <div
+                                className={cn(
+                                  'pointer-events-none absolute inset-0 z-10 flex flex-col justify-between bg-[#0a0a0f]/90 p-3 backdrop-blur-[3px] transition-opacity duration-200 motion-reduce:transition-none',
+                                  isMenuOpen
+                                    ? 'opacity-100'
+                                    : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
+                                )}
+                              >
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  aria-hidden="true"
+                                  onClick={() => setModalWork(w)}
                                   className={cn(
-                                    'pointer-events-none absolute inset-0 z-10 flex items-end bg-[#08060F]/85 p-2.5 backdrop-blur-[2px] transition-opacity duration-200',
+                                    'block flex-1 space-y-1.5 overflow-hidden text-left focus-visible:outline-none cursor-pointer',
                                     isMenuOpen
-                                      ? 'opacity-100 pointer-events-auto'
-                                      : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto',
+                                      ? 'pointer-events-auto'
+                                      : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
                                   )}
                                 >
-                                  <AddToListMenu
-                                    anilistId={w.id}
-                                    airingStatus={w.status}
-                                    snapshot={workSnapshot}
-                                    variant="card"
-                                    onOpenChange={(open) => setOpenWorkMenuId(open ? w.id : null)}
-                                  />
-                                </div>
-                              )}
+                                  <p
+                                    className={cn(
+                                      'font-semibold leading-snug text-[#f5f3ff] line-clamp-2 text-xs',
+                                      hasTopRight && 'pr-20',
+                                    )}
+                                  >
+                                    {w.title}
+                                  </p>
+                                  {hoverMeta && (
+                                    <p className="truncate text-[11px] font-medium text-[#c4b5fd] tabular-nums">
+                                      {hoverMeta}
+                                    </p>
+                                  )}
+                                  {hoverGenres.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 pt-0.5">
+                                      {hoverGenres.map((genre) => (
+                                        <span
+                                          key={genre}
+                                          className="rounded-md border border-white/10 bg-[#191927]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#f5f3ff]/90"
+                                        >
+                                          {genre}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <p className="line-clamp-4 pt-0.5 text-[11px] leading-relaxed text-[#9a9ab0]">
+                                    {hoverSynopsis}
+                                  </p>
+                                </button>
+
+                                {(!upcoming || entry) && (
+                                  <div
+                                    className={cn(
+                                      'pt-2',
+                                      isMenuOpen
+                                        ? 'pointer-events-auto'
+                                        : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
+                                    )}
+                                  >
+                                    <AddToListMenu
+                                      anilistId={w.id}
+                                      airingStatus={w.status}
+                                      snapshot={workSnapshot}
+                                      variant="card"
+                                      onOpenChange={(open) => setOpenWorkMenuId(open ? w.id : null)}
+                                    />
+                                  </div>
+                                )}
+                              </div>
                             </div>
 
                             {/* Compact Card Body */}

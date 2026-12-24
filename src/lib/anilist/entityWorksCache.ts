@@ -76,6 +76,20 @@ function getDefaultSource(
   return isVoiceActorPrimary(occupations) ? 'character' : 'staff';
 }
 
+const SYNOPSIS_CUTOFF_MS = Date.parse('2026-12-24T15:50:00.000Z');
+
+function needsSynopsisBackfill(
+  works: EntityWorkItem[],
+  worksUpdatedAt: string | null | undefined,
+  now: number,
+): boolean {
+  if (now < SYNOPSIS_CUTOFF_MS) return false;
+  if (works.length === 0 || !works.every((w) => !w.synopsis)) return false;
+  if (!worksUpdatedAt) return true;
+  const ts = Date.parse(worksUpdatedAt);
+  return Number.isNaN(ts) || ts < SYNOPSIS_CUTOFF_MS;
+}
+
 export async function readCachedEntityWorks(
   kind: 'studios' | 'creators',
   id: number,
@@ -96,12 +110,15 @@ export async function readCachedEntityWorks(
   const row = data as EntityWorksCacheRow;
 
   if (row.is_finished) {
-    const stale = isOlderThan(row.works_updated_at, ENTITY_CACHE_TTL_MS, now);
+    const works = Array.isArray(row.works) ? row.works : [];
+    const stale =
+      isOlderThan(row.works_updated_at, ENTITY_CACHE_TTL_MS, now) ||
+      needsSynopsisBackfill(works, row.works_updated_at, now);
     return {
-      works: Array.isArray(row.works) ? row.works : [],
+      works,
       isFinished: true,
       isCompleteList: Boolean(row.is_complete_list),
-      totalWorks: row.total_works || (Array.isArray(row.works) ? row.works.length : 0),
+      totalWorks: row.total_works || works.length,
       isStale: stale,
       isRefreshing: stale,
       hasMoreToLoad: stale,
@@ -149,7 +166,8 @@ export async function stepEntityWorksLoad(
   const goodWorks = Array.isArray(row?.works) ? row.works : [];
   const hasGoodSnapshot = Boolean(row?.is_finished);
   const isStale = hasGoodSnapshot
-    ? isOlderThan(row?.works_updated_at, ENTITY_CACHE_TTL_MS, now)
+    ? isOlderThan(row?.works_updated_at, ENTITY_CACHE_TTL_MS, now) ||
+      needsSynopsisBackfill(goodWorks, row?.works_updated_at, now)
     : false;
 
   // Fresh finished cache: serve directly from Supabase with zero AniList calls

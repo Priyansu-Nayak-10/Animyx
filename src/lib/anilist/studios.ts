@@ -1,4 +1,5 @@
 import { anilistQuery } from './client';
+import { stripHtmlTags } from '@/lib/utils';
 import type { AniListMediaStatus, Anime, FuzzyDate } from './types';
 
 export type CreatorRoleFilter = 'all' | 'voice' | 'manga' | 'director';
@@ -31,6 +32,7 @@ export interface RawEntityMediaNode {
   isAdult?: boolean | null;
   title?: { english?: string | null; romaji?: string | null } | null;
   coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+  description?: string | null;
   format?: string | null;
   episodes?: number | null;
   duration?: number | null;
@@ -93,7 +95,7 @@ export function toEntityWorkItem(
     titleRomaji: m.title?.romaji || title,
     image: m.coverImage?.large || m.coverImage?.extraLarge || '',
     banner: null,
-    synopsis: '',
+    synopsis: stripHtmlTags(m.description),
     score:
       typeof m.averageScore === 'number'
         ? Number((m.averageScore / 10).toFixed(1))
@@ -224,6 +226,7 @@ const STUDIO_MEDIA_QUERY = `
           isAdult
           title { english romaji }
           coverImage { large }
+          description(asHtml: false)
           format
           episodes
           duration
@@ -261,6 +264,7 @@ const STAFF_CHARACTER_MEDIA_QUERY = `
             isAdult
             title { english romaji }
             coverImage { large }
+            description(asHtml: false)
             format
             episodes
             duration
@@ -293,6 +297,7 @@ const STAFF_MEDIA_QUERY = `
           isAdult
           title { english romaji }
           coverImage { large }
+          description(asHtml: false)
           format
           episodes
           duration
