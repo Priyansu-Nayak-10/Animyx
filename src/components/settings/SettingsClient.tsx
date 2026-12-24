@@ -873,7 +873,7 @@ export function SettingsClient({
             <div>
               <h3 className="text-base font-bold text-[#f2f0fa]">Import from MyAnimeList</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
-                Upload your MAL export. Entries with higher progress are preserved.
+                Upload your MyAnimeList XML export to add or update your library entries.
               </p>
             </div>
 

@@ -894,58 +894,6 @@ export async function getShufflePoolAnime(
   };
 }
 
-export async function getUpcomingAnime(limit = 18): Promise<Anime[]> {
-  const query = `
-    query UpcomingAnime($perPage: Int) {
-      Page(page: 1, perPage: $perPage) {
-        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: POPULARITY_DESC) {
-          id
-          idMal
-          title {
-            english
-            romaji
-            native
-          }
-          coverImage {
-            extraLarge
-            large
-          }
-          description(asHtml: false)
-          averageScore
-          format
-          episodes
-          status
-          season
-          seasonYear
-          startDate {
-            year
-            month
-            day
-          }
-          genres
-          studios(isMain: true) {
-            nodes {
-              name
-            }
-          }
-        }
-      }
-    }
-  `;
-
-  const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(
-    'UpcomingAnime',
-    query,
-    { perPage: limit },
-    10800,
-  );
-  const items = (data.Page?.media ?? []).map(normalizeAnime);
-  if (items.length === 0) {
-    throw new AniListError('AniList returned 0 upcoming anime', { operationName: 'UpcomingAnime' });
-  }
-  return items;
-}
-
 function upcomingSortKey(anime: Anime): number {
   const y = anime.startDate?.year ?? anime.year;
   if (!y) return Number.MAX_SAFE_INTEGER;

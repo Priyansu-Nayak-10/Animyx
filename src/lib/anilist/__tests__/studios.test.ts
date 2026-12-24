@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
-  canAddWorkToLibrary,
-  fetchFullEntityWorks,
+  fetchSingleEntityWorksPage,
   isUpcomingWork,
   matchesCreatorFilter,
   mergeEntityWorks,
@@ -111,19 +110,20 @@ describe('studios & creators helpers', () => {
       },
     });
 
-    const vaRes = await fetchFullEntityWorks({
-      kind: 'creators',
+    const vaRes = await fetchSingleEntityWorksPage({
+      source: 'character',
       id: 95119,
-      occupations: ['Voice Actor'],
+      page: 1,
     });
     expect(mockAnilistQuery).toHaveBeenCalledWith(
       'StaffCharacterMedia',
       expect.any(String),
       { id: 95119, page: 1, perPage: 50 },
       expect.any(Number),
+      { retries: 0 },
     );
     expect(vaRes.works[0].characterNames).toEqual(['Satoru Gojo']);
-    expect(vaRes.isCompleteList).toBe(true);
+    expect(vaRes.hasNextPage).toBe(false);
 
     mockAnilistQuery.mockResolvedValueOnce({
       Staff: {
@@ -145,16 +145,17 @@ describe('studios & creators helpers', () => {
       },
     });
 
-    const dirRes = await fetchFullEntityWorks({
-      kind: 'creators',
+    const dirRes = await fetchSingleEntityWorksPage({
+      source: 'staff',
       id: 96117,
-      occupations: ['Director'],
+      page: 1,
     });
     expect(mockAnilistQuery).toHaveBeenLastCalledWith(
       'StaffProductionMedia',
       expect.any(String),
       { id: 96117, page: 1, perPage: 50 },
       expect.any(Number),
+      { retries: 0 },
     );
     expect(dirRes.works[0].title).toBe('Your Name.');
   });
@@ -224,15 +225,5 @@ describe('studios & creators helpers', () => {
     expect(
       sortEntityWorks([upcoming, recent, classicTop], 'popular').map((w) => w.id),
     ).toEqual([3, 2, 1]);
-  });
-
-  it('prevents + Library from overwriting existing library entries', () => {
-    const entries = new Map<number, { status: string }>([
-      [16498, { status: 'COMPLETED' }],
-      [113415, { status: 'WATCHING' }],
-    ]);
-    expect(canAddWorkToLibrary(entries, 16498)).toBe(false);
-    expect(canAddWorkToLibrary(entries, 113415)).toBe(false);
-    expect(canAddWorkToLibrary(entries, 21519)).toBe(true);
   });
 });
