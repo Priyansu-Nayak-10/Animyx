@@ -106,6 +106,8 @@ function ProfileContent({
       <ProfileHero
         variant={(pendingTab ?? activeTab) === 'overview' ? 'full' : 'slim'}
         displayName={displayName}
+        email={initialData.email}
+        isAdmin={initialData.isAdmin}
         initial={initial}
         avatarUrl={avatarUrl}
         memberSince={initialData.memberSince}

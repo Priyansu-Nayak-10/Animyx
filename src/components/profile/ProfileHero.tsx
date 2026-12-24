@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 interface ProfileHeroProps {
   variant: 'full' | 'slim';
   displayName: string;
+  email?: string | null;
+  isAdmin?: boolean;
   initial: string;
   avatarUrl: string | null;
   memberSince: string | null;
@@ -57,6 +59,8 @@ export function ProfileAvatarTile({
 export function ProfileHero({
   variant,
   displayName,
+  email,
+  isAdmin = false,
   initial,
   avatarUrl,
   memberSince,
@@ -118,15 +122,33 @@ export function ProfileHero({
             />
           )}
 
-          <div className="min-w-0">
-            <h1
-              className={cn(
-                'truncate font-bold tracking-tight text-[#f2f0fa]',
-                isFull ? 'text-2xl sm:text-[36px] sm:leading-[1.15]' : 'text-[22px] leading-tight',
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1
+                className={cn(
+                  'min-w-0 truncate font-bold tracking-tight text-[#f2f0fa]',
+                  isFull ? 'text-2xl sm:text-[36px] sm:leading-[1.15]' : 'text-[22px] leading-tight',
+                )}
+              >
+                {displayName}
+              </h1>
+              {isAdmin && (
+                <span className="shrink-0 rounded-full border border-[#c084fc]/50 bg-[#7c3aed]/30 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#e9d5ff] uppercase">
+                  Admin
+                </span>
               )}
-            >
-              {displayName}
-            </h1>
+            </div>
+            {email && (
+              <p
+                title={email}
+                className={cn(
+                  'mt-0.5 max-w-full truncate text-[#c4b5fd]/90',
+                  isFull ? 'text-xs sm:text-sm' : 'text-xs',
+                )}
+              >
+                {email}
+              </p>
+            )}
             {memberSince && (
               <p className={cn('mt-1 text-[#a9a5c4]', isFull ? 'text-sm' : 'text-xs')}>
                 Member since {memberSince}

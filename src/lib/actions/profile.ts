@@ -1,12 +1,14 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/auth/roles';
 import { isAllowedAvatarUrl } from '@/config/characterAvatars';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
 
 export interface ProfileStatsData {
   username: string | null;
   email: string | null;
+  isAdmin: boolean;
   avatarUrl: string | null;
   memberSince: string | null;
   totalEntries: number;
@@ -171,6 +173,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
         (user.user_metadata?.username as string | null) ??
         null,
       email: user.email ?? null,
+      isAdmin: isAdminUser(user),
       avatarUrl: (profileData?.avatar_url as string | null) ?? null,
       memberSince: formatMemberSince(user.created_at),
       totalEntries,
