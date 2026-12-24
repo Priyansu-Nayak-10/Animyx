@@ -259,6 +259,7 @@ export async function sendDedupedTelegramCard(params: {
   htmlCaption: string;
   inlineKeyboard?: InlineKeyboardButton[][];
   expiresAt?: string | null;
+  legacyDedupeKeys?: string[];
 }): Promise<SendCardResult> {
   const recipient = params.tgMap.get(params.userId);
   if (!recipient) return { sent: false, terminal: true, reason: 'no_recipient' };
@@ -269,6 +270,21 @@ export async function sendDedupedTelegramCard(params: {
   const now = params.nowMs();
   if (params.expiresAt && now >= Date.parse(params.expiresAt)) {
     return { sent: false, terminal: true, reason: 'expired' };
+  }
+
+  if (params.legacyDedupeKeys && params.legacyDedupeKeys.length > 0) {
+    const { data: legacyExisting } = await params.admin
+      .from('alerts')
+      .select('id')
+      .eq('user_id', params.userId)
+      .eq('type', params.type)
+      .eq('anilist_id', params.anilistId)
+      .in('dedupe_key', params.legacyDedupeKeys)
+      .limit(1)
+      .maybeSingle();
+    if (legacyExisting) {
+      return { sent: false, terminal: true, reason: 'already_sent' };
+    }
   }
 
   const nowIso = new Date(now).toISOString();
@@ -291,6 +307,10 @@ export async function sendDedupedTelegramCard(params: {
       recipient.quietStartHour!,
       recipient.quietEndHour!,
     );
+    let effectiveExpiresAt = params.expiresAt ?? null;
+    if (effectiveExpiresAt && Date.parse(deliverAfterIso) >= Date.parse(effectiveExpiresAt)) {
+      effectiveExpiresAt = new Date(Date.parse(deliverAfterIso) + 6 * 3600 * 1000).toISOString();
+    }
     await params.admin
       .from('alerts')
       .insert({
@@ -307,7 +327,7 @@ export async function sendDedupedTelegramCard(params: {
         attempts: 0,
         claimed_at: null,
         deliver_after: deliverAfterIso,
-        expires_at: params.expiresAt ?? null,
+        expires_at: effectiveExpiresAt,
         payload,
       })
       .select('id')
@@ -1033,7 +1053,8 @@ export async function runEpisodesJob(
         malId: (row.mal_id as number | null) ?? animeInfo?.malId ?? null,
         title,
         imageUrl: pickAlertImage(animeInfo, row.image_url as string | null),
-        dedupeKey: `release-day-${todayStr}`,
+        dedupeKey: `released-${anilistId}`,
+        legacyDedupeKeys: [`release-day-${todayStr}`],
         plainMessage: `${title} premieres today!`,
         htmlCaption: `<b>🎉 Premiering Today</b>\n<b>${escapeTelegramHtml(title)}</b>\nStarts airing today!`,
         expiresAt: `${tomorrowStr}T00:00:00.000Z`,
@@ -1073,7 +1094,8 @@ export async function runEpisodesJob(
         malId: (row.mal_id as number | null) ?? animeInfo?.malId ?? null,
         title,
         imageUrl: pickAlertImage(animeInfo, row.image_url as string | null),
-        dedupeKey: `release-day-${todayStr}`,
+        dedupeKey: `released-${anilistId}`,
+        legacyDedupeKeys: [`release-day-${todayStr}`],
         plainMessage: `${title} premieres today!`,
         htmlCaption: `<b>🎉 Premiering Today</b>\n<b>${escapeTelegramHtml(title)}</b>\nStarts airing today!`,
         expiresAt: `${tomorrowStr}T00:00:00.000Z`,
@@ -1150,10 +1172,10 @@ export async function runDailyJob(
       .or('airing_status.ilike.%airing%,airing_status.ilike.%releasing%'),
     admin
       .from('release_follows')
-      .select('id, user_id, anilist_id, mal_id, title, image_url, start_date'),
+      .select('id, user_id, anilist_id, mal_id, title, image_url, start_date, sent_release_day'),
     admin
       .from('user_sequel_watches')
-      .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date'),
+      .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date, sent_release_day'),
   ]);
 
   const trackedLibraryIds = new Set<number>([
@@ -1328,31 +1350,39 @@ export async function runDailyJob(
           let followAlertTerminal = true;
 
           if (anime.rawStatus === 'RELEASING' && prev?.last_status === 'NOT_YET_RELEASED') {
-            const res = await sendDedupedTelegramCard({
-              admin,
-              tgMap,
-              sendPhoto,
-              nowMs,
-              staleClaimMs,
-              userId: f.user_id as string,
-              type: 'release_day',
-              anilistId: anime.id,
-              malId: anime.malId,
-              title: anime.title,
-              imageUrl,
-              dedupeKey: `released-${anime.id}`,
-              plainMessage: `${anime.title} is now airing!`,
-              htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
-              expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
-              inlineKeyboard: buildAlertKeyboard({
-                appUrl,
-                anilistId: anime.id,
+            if (!f.sent_release_day) {
+              const todayStr = addUtcDays(new Date(nowMs()), 0);
+              const yesterdayStr = addUtcDays(new Date(nowMs()), -1);
+              const res = await sendDedupedTelegramCard({
+                admin,
+                tgMap,
+                sendPhoto,
+                nowMs,
+                staleClaimMs,
+                userId: f.user_id as string,
                 type: 'release_day',
-                isFollowed: true,
-              }),
-            });
-            if (res.sent) sent += 1;
-            followAlertTerminal = res.terminal;
+                anilistId: anime.id,
+                malId: anime.malId,
+                title: anime.title,
+                imageUrl,
+                dedupeKey: `released-${anime.id}`,
+                legacyDedupeKeys: [`release-day-${todayStr}`, `release-day-${yesterdayStr}`],
+                plainMessage: `${anime.title} is now airing!`,
+                htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
+                expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
+                inlineKeyboard: buildAlertKeyboard({
+                  appUrl,
+                  anilistId: anime.id,
+                  type: 'release_day',
+                  isFollowed: true,
+                }),
+              });
+              if (res.sent) sent += 1;
+              followAlertTerminal = res.terminal;
+              if (res.terminal) {
+                await admin.from('release_follows').update({ sent_release_day: true }).eq('id', f.id);
+              }
+            }
           } else if (!isFullDate(currentFollowDate) && isFullDate(newStartDate)) {
             const label = formatStartDateLabel(newStartDate);
             const res = await sendDedupedTelegramCard({
@@ -1430,31 +1460,39 @@ export async function runDailyJob(
           let seqAlertTerminal = true;
 
           if (anime.rawStatus === 'RELEASING' && prev?.last_status === 'NOT_YET_RELEASED') {
-            const res = await sendDedupedTelegramCard({
-              admin,
-              tgMap,
-              sendPhoto,
-              nowMs,
-              staleClaimMs,
-              userId,
-              type: 'release_day',
-              anilistId: anime.id,
-              malId: anime.malId,
-              title: anime.title,
-              imageUrl,
-              dedupeKey: `released-${anime.id}`,
-              plainMessage: `${anime.title} is now airing!`,
-              htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
-              expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
-              inlineKeyboard: buildAlertKeyboard({
-                appUrl,
-                anilistId: anime.id,
+            if (!sw.sent_release_day) {
+              const todayStr = addUtcDays(new Date(nowMs()), 0);
+              const yesterdayStr = addUtcDays(new Date(nowMs()), -1);
+              const res = await sendDedupedTelegramCard({
+                admin,
+                tgMap,
+                sendPhoto,
+                nowMs,
+                staleClaimMs,
+                userId,
                 type: 'release_day',
-                isFollowed: false,
-              }),
-            });
-            if (res.sent) sent += 1;
-            seqAlertTerminal = res.terminal;
+                anilistId: anime.id,
+                malId: anime.malId,
+                title: anime.title,
+                imageUrl,
+                dedupeKey: `released-${anime.id}`,
+                legacyDedupeKeys: [`release-day-${todayStr}`, `release-day-${yesterdayStr}`],
+                plainMessage: `${anime.title} is now airing!`,
+                htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
+                expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
+                inlineKeyboard: buildAlertKeyboard({
+                  appUrl,
+                  anilistId: anime.id,
+                  type: 'release_day',
+                  isFollowed: false,
+                }),
+              });
+              if (res.sent) sent += 1;
+              seqAlertTerminal = res.terminal;
+              if (res.terminal) {
+                await admin.from('user_sequel_watches').update({ sent_release_day: true }).eq('id', sw.id);
+              }
+            }
           } else if (!isFullDate(currentSeqDate) && isFullDate(newStartDate)) {
             const label = formatStartDateLabel(newStartDate);
             const res = await sendDedupedTelegramCard({

@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getActiveTelegramMap,
   MAX_ALERT_ATTEMPTS,
+  retryPendingAlerts,
   runDailyJob,
   runEpisodesJob,
   sendDedupedTelegramCard,
 } from '@/lib/notifications/cronRunner';
-import type { Anime } from '@/lib/anilist/types';
+import { runDigestJob } from '@/lib/notifications/digest';
+import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { createMockAdminClient, createMockDb } from './mockSupabase';
 
 function makeAnime(overrides: Partial<Anime> = {}): Anime {
@@ -320,5 +322,197 @@ describe('cronRunner delivery reliability & preferences', () => {
     expect(db.user_sequel_watches).toHaveLength(0);
     expect(db.dub_watches).toHaveLength(0);
     expect(db.alerts).toHaveLength(0);
+  });
+
+  it('F3: release_day does not duplicate between episodes and daily jobs and honors legacy dedupe keys', async () => {
+    const nowMs = Date.parse('2026-12-24T10:00:00.000Z');
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      release_follows: [
+        {
+          id: 1,
+          user_id: 'u1',
+          anilist_id: 501,
+          title: 'Premiere Show',
+          start_date: '2026-12-24',
+          sent_day_before: true,
+          sent_release_day: false,
+        },
+        {
+          id: 2,
+          user_id: 'u1',
+          anilist_id: 502,
+          title: 'Legacy Alerted Show',
+          start_date: '2026-12-24',
+          sent_day_before: true,
+          sent_release_day: false,
+        },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 501,
+          last_status: 'NOT_YET_RELEASED',
+          start_date: '2026-12-24',
+          last_checked_at: '2026-12-23T06:00:00.000Z',
+        },
+      ],
+      alerts: [
+        {
+          id: 99,
+          user_id: 'u1',
+          type: 'release_day',
+          anilist_id: 502,
+          dedupe_key: 'release-day-2026-12-24',
+          status: 'sent',
+        },
+      ],
+    });
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+
+    const airingAnime = makeAnime({
+      id: 501,
+      title: 'Premiere Show',
+      rawStatus: 'RELEASING',
+      status: 'Airing',
+      startDate: { year: 2026, month: 12, day: 24 },
+      nextEpisode: { episode: 1, airingAt: Math.floor(nowMs / 1000) + 3600 },
+    });
+
+    await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([airingAnime]),
+      sendPhoto,
+      nowMs: () => nowMs,
+    });
+    await runDailyJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([airingAnime]),
+      fetchSequelsByIds: vi.fn().mockResolvedValue([]),
+      fetchDubStatusMap: vi.fn().mockResolvedValue({}),
+      sendPhoto,
+      nowMs: () => nowMs + 60_000,
+    });
+
+    // Only 1 alert sent for 501 (not 2), and 0 for 502 (legacy dedupe key matched)
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+    expect(db.alerts.filter((a) => a.anilist_id === 501 && a.type === 'release_day')).toHaveLength(1);
+    expect(db.alerts.filter((a) => a.anilist_id === 502)).toHaveLength(1);
+  });
+
+  it('F4: weekly digest covers 7 days and concurrent runs never send duplicate digests', async () => {
+    // 2026-12-21 is a Monday; 09:00 UTC
+    const monday9amMs = Date.parse('2026-12-21T09:00:00.000Z');
+    const wednesdayUnix = Math.floor(Date.parse('2026-12-23T18:00:00.000Z') / 1000);
+
+    const db = createMockDb({
+      profiles: [
+        {
+          id: 'u1',
+          timezone: 'UTC',
+          digest_frequency: 'weekly',
+          last_digest_sent_at: null,
+        },
+      ],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [{ user_id: 'u1', anilist_id: 701, status: 'watching', notify_episodes: true }],
+    });
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendAlert = vi.fn().mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      return { ok: true };
+    });
+
+    const scheduleEntries: AiringScheduleEntry[] = [
+      {
+        id: 1,
+        episode: 4,
+        airingAt: wednesdayUnix,
+        media: makeAnime({
+          id: 701,
+          malId: 7010,
+          title: 'Wednesday Show',
+          image: 'https://img.example/701.jpg',
+        }),
+      },
+    ];
+
+    const [d1, d2] = await Promise.all([
+      runDigestJob(admin, tgMap, {
+        nowMs: () => monday9amMs,
+        sendAlert,
+        scheduleEntries,
+      }),
+      runDigestJob(admin, tgMap, {
+        nowMs: () => monday9amMs,
+        sendAlert,
+        scheduleEntries,
+      }),
+    ]);
+
+    expect(d1.sent + d2.sent).toBe(1);
+    expect(sendAlert).toHaveBeenCalledTimes(1);
+    expect(sendAlert.mock.calls[0][0].htmlMessage).toContain('Wednesday Show');
+  });
+
+  it('F5: quiet-hours deferred release_day alert extends expires_at and delivers after quiet hours', async () => {
+    // 2026-12-24 06:00 UTC = 2026-12-23 22:00 America/Los_Angeles (quiet hours 22 -> 08)
+    // quietEndUtc will be 2026-12-24T16:00:00.000Z, which is AFTER 2026-12-24T00:00:00.000Z
+    const duringQuietMs = Date.parse('2026-12-24T06:00:00.000Z');
+    const afterQuietMs = Date.parse('2026-12-24T16:05:00.000Z');
+
+    const db = createMockDb({
+      profiles: [
+        {
+          id: 'u1',
+          timezone: 'America/Los_Angeles',
+          quiet_start_hour: 22,
+          quiet_end_hour: 8,
+          notify_new_episode: true,
+          notify_sequel: true,
+          notify_dub: true,
+        },
+      ],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+    });
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+
+    const deferred = await sendDedupedTelegramCard({
+      admin,
+      tgMap,
+      sendPhoto,
+      nowMs: () => duringQuietMs,
+      staleClaimMs: 120_000,
+      userId: 'u1',
+      type: 'release_day',
+      anilistId: 801,
+      title: 'Pacific Premiere',
+      dedupeKey: 'released-801',
+      plainMessage: 'Premieres today!',
+      htmlCaption: '<b>Premieres today!</b>',
+      expiresAt: '2026-12-25T00:00:00.000Z',
+    });
+
+    expect(deferred.reason).toBe('quiet_deferred');
+    expect(db.alerts).toHaveLength(1);
+    expect(Date.parse(db.alerts[0].expires_at as string)).toBeGreaterThan(
+      Date.parse(db.alerts[0].deliver_after as string),
+    );
+
+    const retried = await retryPendingAlerts({
+      admin,
+      tgMap,
+      sendPhoto,
+      nowMs: () => afterQuietMs,
+      staleClaimMs: 120_000,
+      deadlineMs: afterQuietMs + 30_000,
+    });
+
+    expect(retried.sent).toBe(1);
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+    expect(db.alerts[0].status).toBe('sent');
   });
 });

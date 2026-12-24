@@ -125,7 +125,11 @@ export async function runDigestJob(
       const recipient = tgMap.get(userId)!;
       const tz = resolveValidTimezone(p.timezone as string | null);
       const now = nowMs();
-      const { startUnix, endUnix, dateLabel } = getDayBoundsUnix(new Date(now), tz);
+      const isWeekly = p.digest_frequency === 'weekly';
+      const { startUnix, endUnix: dayEndUnix, dateLabel } = getDayBoundsUnix(new Date(now), tz);
+      const windowEndUnix = isWeekly
+        ? getDayBoundsUnix(new Date(now + 6 * 86400_000), tz).endUnix
+        : dayEndUnix;
 
       const watchingIds = watchingByUser.get(userId) ?? new Set<number>();
       const todays = schedule
@@ -133,7 +137,7 @@ export async function runDigestJob(
           (s) =>
             watchingIds.has(s.media.id) &&
             s.airingAt >= startUnix &&
-            s.airingAt < endUnix,
+            s.airingAt < windowEndUnix,
         )
         .sort((a, b) => a.airingAt - b.airingAt);
 
@@ -144,6 +148,7 @@ export async function runDigestJob(
 
       const timeFmt = new Intl.DateTimeFormat('en-US', {
         timeZone: tz,
+        ...(isWeekly ? { weekday: 'short' } : {}),
         hour: 'numeric',
         minute: '2-digit',
         hour12: true,
@@ -154,7 +159,7 @@ export async function runDigestJob(
         return `• <a href="${escapeTelegramHtml(url)}">${escapeTelegramHtml(item.media.title)}</a> — Ep ${item.episode} (${escapeTelegramHtml(localTime)})`;
       });
 
-      const freqLabel = p.digest_frequency === 'weekly' ? 'Weekly' : 'Daily';
+      const freqLabel = isWeekly ? 'Weekly' : 'Daily';
       const htmlMessage = [
         `<b>🗞️ Animyx ${freqLabel} Digest (${escapeTelegramHtml(dateLabel)} · ${escapeTelegramHtml(tz)})</b>`,
         '',
@@ -162,6 +167,7 @@ export async function runDigestJob(
       ].join('\n');
 
       const nowIso = new Date(now).toISOString();
+      const digestDedupeKey = `digest-${dateLabel}`;
 
       if (
         isInQuietHours(
@@ -177,7 +183,7 @@ export async function runDigestJob(
           p.quiet_start_hour as number,
           p.quiet_end_hour as number,
         );
-        await admin
+        const { error: qErr } = await admin
           .from('alerts')
           .insert({
             user_id: userId,
@@ -185,7 +191,7 @@ export async function runDigestJob(
             anilist_id: 0,
             title: `${freqLabel} Digest`,
             message: `${freqLabel} Digest for ${dateLabel}`,
-            dedupe_key: `digest-${dateLabel}`,
+            dedupe_key: digestDedupeKey,
             bot_env: recipient.botEnv,
             status: 'pending',
             attempts: 0,
@@ -195,11 +201,39 @@ export async function runDigestJob(
           })
           .select('id')
           .maybeSingle();
+        if (qErr?.code === '23505') {
+          skipped += 1;
+          continue;
+        }
         await admin
           .from('profiles')
           .update({ last_digest_sent_at: nowIso })
           .eq('id', userId);
         deferred += 1;
+        continue;
+      }
+
+      // Atomic dedupe claim prevents duplicate digests on concurrent cron runs
+      const { data: claimedRow, error: claimErr } = await admin
+        .from('alerts')
+        .insert({
+          user_id: userId,
+          type: 'release_day',
+          anilist_id: 0,
+          title: `${freqLabel} Digest`,
+          message: `${freqLabel} Digest for ${dateLabel}`,
+          dedupe_key: digestDedupeKey,
+          bot_env: recipient.botEnv,
+          status: 'pending',
+          attempts: 1,
+          claimed_at: nowIso,
+          payload: { htmlCaption: htmlMessage },
+        })
+        .select('id')
+        .single();
+
+      if (claimErr?.code === '23505' || !claimedRow?.id) {
+        skipped += 1;
         continue;
       }
 
@@ -212,12 +246,25 @@ export async function runDigestJob(
 
       if (res.ok) {
         sent += 1;
-        await admin
-          .from('profiles')
-          .update({ last_digest_sent_at: nowIso })
-          .eq('id', userId);
+        await Promise.all([
+          admin
+            .from('alerts')
+            .update({ status: 'sent', sent_at: nowIso, last_error: null })
+            .eq('id', claimedRow.id),
+          admin
+            .from('profiles')
+            .update({ last_digest_sent_at: nowIso })
+            .eq('id', userId),
+        ]);
       } else {
         failed += 1;
+        await admin
+          .from('alerts')
+          .update({
+            status: 'failed',
+            last_error: (res.error || 'Digest send failed').slice(0, 500),
+          })
+          .eq('id', claimedRow.id);
         void logNotificationError({
           admin,
           source: 'digest',
