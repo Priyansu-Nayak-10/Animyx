@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import type { CharacterBirthdayItem } from '@/lib/anilist/features';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { Paginator } from '@/components/discover/Paginator';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
@@ -620,39 +621,16 @@ export function CalendarClient({
                   </div>
                 ))}
 
-                {(upcomingPage > 1 || upcomingHasNext) && (
-                  <div className="flex items-center justify-between gap-3 pt-2">
-                    <button
-                      type="button"
-                      disabled={upcomingPage <= 1 || upcomingLoading}
-                      onClick={() => {
-                        void fetchUpcomingPage(Math.max(1, upcomingPage - 1));
-                        document.getElementById('upcoming')?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-semibold text-text transition-colors hover:border-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                      <span>Previous</span>
-                    </button>
-
-                    <span className="font-mono text-xs text-muted tabular-nums">
-                      Page {upcomingPage}
-                    </span>
-
-                    <button
-                      type="button"
-                      disabled={!upcomingHasNext || upcomingLoading}
-                      onClick={() => {
-                        void fetchUpcomingPage(upcomingPage + 1);
-                        document.getElementById('upcoming')?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-semibold text-text transition-colors hover:border-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
+                <Paginator
+                  mode="unknown"
+                  currentPage={upcomingPage}
+                  hasNextPage={upcomingHasNext}
+                  onPageChange={(nextPage) => {
+                    if (upcomingLoading || nextPage === upcomingPage) return;
+                    void fetchUpcomingPage(Math.max(1, nextPage));
+                    document.getElementById('upcoming')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                />
               </div>
             )}
           </section>

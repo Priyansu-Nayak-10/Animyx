@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Heart,
   Loader2,
@@ -14,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { Paginator } from '@/components/discover/Paginator';
 import {
   getEntityFollowsAction,
   getEntityWorksAction,
@@ -1179,41 +1178,16 @@ export function StudiosClient({
                     })}
                   </div>
 
-                  {/* Previous / Next Pagination */}
-                  {totalPages > 1 && (
-                    <div className="flex items-center justify-between gap-3 pt-2">
-                      <button
-                        type="button"
-                        disabled={safePage <= 1}
-                        onClick={() => {
-                          setCurrentPage((p) => Math.max(1, p - 1));
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[rgba(192,132,252,0.3)] bg-[#110D1E] px-4 text-[13px] font-semibold text-white transition hover:border-purple-400/60 hover:bg-[#19132E] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                        <span>Previous</span>
-                      </button>
-
-                      <span className="font-mono text-xs text-slate-300">
-                        Page {safePage} of {totalPages}
-                        {isInitialIncomplete ? '+' : ''}
-                      </span>
-
-                      <button
-                        type="button"
-                        disabled={safePage >= totalPages}
-                        onClick={() => {
-                          setCurrentPage((p) => Math.min(totalPages, p + 1));
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[rgba(192,132,252,0.3)] bg-[#110D1E] px-4 text-[13px] font-semibold text-white transition hover:border-purple-400/60 hover:bg-[#19132E] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <span>Next</span>
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
+                  <Paginator
+                    mode={isInitialIncomplete ? 'unknown' : 'exact'}
+                    currentPage={safePage}
+                    totalPages={totalPages}
+                    hasNextPage={safePage < totalPages || isInitialIncomplete}
+                    onPageChange={(nextPage) => {
+                      setCurrentPage(Math.max(1, nextPage));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  />
                 </div>
               )}
             </>
