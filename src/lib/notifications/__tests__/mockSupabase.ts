@@ -14,6 +14,7 @@ export interface MockDbTables {
   cron_observability_state: Row[];
   error_log: Row[];
   telegram_rate_limits: Row[];
+  cron_job_locks: Row[];
 }
 
 export function createMockDb(initial: Partial<MockDbTables> = {}): MockDbTables {
@@ -31,6 +32,7 @@ export function createMockDb(initial: Partial<MockDbTables> = {}): MockDbTables 
     cron_observability_state: initial.cron_observability_state ? [...initial.cron_observability_state] : [],
     error_log: initial.error_log ? [...initial.error_log] : [],
     telegram_rate_limits: initial.telegram_rate_limits ? [...initial.telegram_rate_limits] : [],
+    cron_job_locks: initial.cron_job_locks ? [...initial.cron_job_locks] : [],
   };
 }
 
@@ -333,6 +335,38 @@ export function createMockAdminClient(db: MockDbTables) {
           return { data: [{ allowed: false, should_warn: true }], error: null };
         }
         return { data: [{ allowed: false, should_warn: false }], error: null };
+      }
+      if (fn === 'acquire_cron_job_lock') {
+        const job = String(args.p_job);
+        const ownerToken = String(args.p_owner_token);
+        const leaseMs = Math.max(5000, Number(args.p_lease_ms ?? 90_000));
+        const now = Date.now();
+        const expiresAt = new Date(now + leaseMs).toISOString();
+        const existing = db.cron_job_locks.find((r) => r.job === job);
+        if (!existing) {
+          db.cron_job_locks.push({
+            job,
+            owner_token: ownerToken,
+            locked_until: expiresAt,
+            updated_at: new Date(now).toISOString(),
+          });
+          return { data: true, error: null };
+        }
+        if (Date.parse(String(existing.locked_until)) <= now) {
+          existing.owner_token = ownerToken;
+          existing.locked_until = expiresAt;
+          existing.updated_at = new Date(now).toISOString();
+          return { data: true, error: null };
+        }
+        return { data: false, error: null };
+      }
+      if (fn === 'release_cron_job_lock') {
+        const job = String(args.p_job);
+        const ownerToken = String(args.p_owner_token);
+        db.cron_job_locks = db.cron_job_locks.filter(
+          (r) => !(r.job === job && r.owner_token === ownerToken),
+        );
+        return { data: null, error: null };
       }
       return { data: null, error: null };
     },

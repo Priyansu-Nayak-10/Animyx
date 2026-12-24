@@ -4,6 +4,7 @@ import { safeEqual } from '@/lib/security';
 import { getActiveTelegramMap } from '@/lib/notifications/cronRunner';
 import { runDigestJob } from '@/lib/notifications/digest';
 import { logNotificationError } from '@/lib/notifications/errorLog';
+import { acquireCronLock, releaseCronLock } from '@/lib/notifications/cronLock';
 import { maybeSendFailureWarning } from '@/lib/notifications/failureWarning';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,16 @@ async function handleDigest(req: Request) {
   }
 
   const admin = createAdminClient();
+  const lease = await acquireCronLock(admin, 'digest');
+  if (!lease.acquired) {
+    return NextResponse.json({
+      ok: true,
+      skipped: true,
+      reason: 'locked',
+      job: 'digest',
+    });
+  }
+
   const { data: runRow } = await admin
     .from('cron_job_runs')
     .insert({ job: 'digest', status: 'running' })
@@ -84,6 +95,8 @@ async function handleDigest(req: Request) {
         .eq('id', runId);
     }
     return NextResponse.json({ ok: false, job: 'digest', error: 'Digest job failed' }, { status: 500 });
+  } finally {
+    await releaseCronLock(admin, 'digest', lease);
   }
 }
 

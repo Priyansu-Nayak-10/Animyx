@@ -14,6 +14,7 @@ import {
   sendDailyHealthSummary,
 } from '@/lib/notifications/failureWarning';
 import { logNotificationError, pruneOldErrorLogs } from '@/lib/notifications/errorLog';
+import { acquireCronLock, releaseCronLock, type CronLease } from '@/lib/notifications/cronLock';
 
 export const dynamic = 'force-dynamic';
 // Vercel Hobby configurable serverless maxDuration is 60s
@@ -53,6 +54,26 @@ async function handleCron(req: Request) {
       devRecipients: devMap.size,
       reason: 'Non-production runtime: skipped DB writes and Telegram sends',
     });
+  }
+
+  const lockNames: Array<'episodes' | 'daily'> =
+    job === 'all' ? ['episodes', 'daily'] : [job];
+  const acquiredLeases: Array<{ job: 'episodes' | 'daily'; lease: CronLease }> = [];
+
+  for (const lockName of lockNames) {
+    const lease = await acquireCronLock(admin, lockName);
+    if (!lease.acquired) {
+      for (const prev of acquiredLeases) {
+        await releaseCronLock(admin, prev.job, prev.lease);
+      }
+      return NextResponse.json({
+        ok: true,
+        skipped: true,
+        reason: 'locked',
+        job,
+      });
+    }
+    acquiredLeases.push({ job: lockName, lease });
   }
 
   const { data: runRow } = await admin
@@ -212,6 +233,10 @@ async function handleCron(req: Request) {
       errorMessage: errMsg,
     }).catch(() => null);
     return NextResponse.json({ ok: false, job, error: 'Cron job failed' }, { status: 500 });
+  } finally {
+    for (const item of acquiredLeases) {
+      await releaseCronLock(admin, item.job, item.lease);
+    }
   }
 }
 
