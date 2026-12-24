@@ -188,7 +188,21 @@ export async function stepEntityWorksLoad(
     },
   );
 
-  if (leaseErr || leaseAcquired === false) {
+  if (leaseErr) {
+    const visibleWorks = hasGoodSnapshot ? goodWorks : pendingWorks;
+    return {
+      works: visibleWorks,
+      isFinished: hasGoodSnapshot,
+      isCompleteList: hasGoodSnapshot ? Boolean(row?.is_complete_list) : false,
+      totalWorks: hasGoodSnapshot ? (row?.total_works || goodWorks.length) : (row?.pending_total || pendingWorks.length),
+      isStale,
+      isRefreshing: false,
+      hasMoreToLoad: false,
+      error: "Can't reach the catalog cache right now. Please try again.",
+    };
+  }
+
+  if (leaseAcquired === false) {
     const visibleWorks = hasGoodSnapshot ? goodWorks : pendingWorks;
     return {
       works: visibleWorks,
@@ -210,7 +224,27 @@ export async function stepEntityWorksLoad(
     );
     const slot = Array.isArray(slotRows) ? slotRows[0] : slotRows;
 
-    if (slotErr || !slot?.allowed) {
+    if (slotErr) {
+      await admin
+        .from('entity_works_cache')
+        .update({ fetch_lock_until: null, updated_at: nowIso })
+        .eq('entity_type', entityType)
+        .eq('entity_id', params.id);
+
+      const visibleWorks = hasGoodSnapshot ? goodWorks : pendingWorks;
+      return {
+        works: visibleWorks,
+        isFinished: hasGoodSnapshot,
+        isCompleteList: hasGoodSnapshot ? Boolean(row?.is_complete_list) : false,
+        totalWorks: hasGoodSnapshot ? (row?.total_works || goodWorks.length) : (row?.pending_total || pendingWorks.length),
+        isStale,
+        isRefreshing: false,
+        hasMoreToLoad: false,
+        error: "Can't reach AniList rate-limit state right now. Please try again.",
+      };
+    }
+
+    if (!slot?.allowed) {
       await admin
         .from('entity_works_cache')
         .update({ fetch_lock_until: null, updated_at: nowIso })
@@ -338,6 +372,7 @@ export async function stepEntityWorksLoad(
       isStale,
       isRefreshing: true,
       hasMoreToLoad: true,
+      retryAfterMs: ENTITY_RATE_SPACING_MS,
     };
   } catch (err) {
     const isRateLimit = err instanceof AniListError && err.status === 429;

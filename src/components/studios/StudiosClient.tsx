@@ -212,6 +212,7 @@ export function StudiosClient({
   });
   const inFlightKeysRef = useRef<Set<string>>(new Set());
   const stepTimerRef = useRef<number | null>(null);
+  const noProgressCountRef = useRef<Record<string, number>>({});
   const [loadingEntityKey, setLoadingEntityKey] = useState<string | null>(null);
   const [followedKeys, setFollowedKeys] = useState<Set<string>>(new Set());
   const [followPending, setFollowPending] = useState(false);
@@ -320,6 +321,7 @@ export function StudiosClient({
       }
 
       if (clearError) {
+        noProgressCountRef.current[key] = 0;
         setWorksCache((prev) =>
           prev[key]
             ? {
@@ -338,18 +340,52 @@ export function StudiosClient({
           id: item.id,
           occupations: item.occupations,
         });
+        setWorksCache((prev) => {
+          const prevEntry = prev[key];
+          const nextWorks = res.works.length > 0 ? res.works : prevEntry?.works ?? [];
+          const prevLen = prevEntry?.works.length ?? 0;
+          const noProgress =
+            !res.isFinished &&
+            res.hasMoreToLoad &&
+            !res.error &&
+            nextWorks.length === prevLen;
+          const stallCount = noProgress
+            ? (noProgressCountRef.current[key] ?? 0) + 1
+            : 0;
+          noProgressCountRef.current[key] = stallCount;
+
+          const stalledError =
+            stallCount >= 8
+              ? 'Loading remaining works took too long. Please retry.'
+              : res.error;
+
+          return {
+            ...prev,
+            [key]: {
+              works: nextWorks,
+              isFinished: res.isFinished,
+              isCompleteList: res.isCompleteList,
+              totalWorks: res.totalWorks || prevEntry?.totalWorks || 0,
+              hasMoreToLoad: stalledError ? false : res.hasMoreToLoad,
+              isRefreshing: stalledError ? false : res.isRefreshing,
+              isStale: res.isStale,
+              retryAfterMs: res.retryAfterMs,
+              error: stalledError,
+            },
+          };
+        });
+      } catch {
         setWorksCache((prev) => ({
           ...prev,
           [key]: {
-            works: res.works.length > 0 ? res.works : prev[key]?.works ?? [],
-            isFinished: res.isFinished,
-            isCompleteList: res.isCompleteList,
-            totalWorks: res.totalWorks || prev[key]?.totalWorks || 0,
-            hasMoreToLoad: res.hasMoreToLoad,
-            isRefreshing: res.isRefreshing,
-            isStale: res.isStale,
-            retryAfterMs: res.retryAfterMs,
-            error: res.error,
+            works: prev[key]?.works ?? item.works ?? [],
+            isFinished: Boolean(prev[key]?.isFinished),
+            isCompleteList: Boolean(prev[key]?.isCompleteList),
+            totalWorks: prev[key]?.totalWorks ?? item.totalWorks ?? 0,
+            hasMoreToLoad: false,
+            isRefreshing: false,
+            isStale: Boolean(prev[key]?.isStale),
+            error: "Can't reach AniList right now. Please try again.",
           },
         }));
       } finally {
@@ -1084,12 +1120,25 @@ export function StudiosClient({
                   </button>
                 </div>
               ) : isInitialIncomplete && activeWorks.length > 0 ? (
-                <div className="flex items-center gap-2 rounded-2xl border border-purple-400/20 bg-[#110D1E]/90 px-4 py-2 text-xs text-purple-200">
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#C084FC]" />
-                  <span>
-                    Loading remaining works… Sort, filter, and search currently cover the{' '}
-                    {activeWorks.length} loaded works.
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-purple-400/20 bg-[#110D1E]/90 px-4 py-2 text-xs text-purple-200">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#C084FC]" />
+                    <span>
+                      Loading remaining works
+                      {activeLoaded?.totalWorks && activeLoaded.totalWorks > activeWorks.length
+                        ? ` (${activeWorks.length} of ${activeLoaded.totalWorks})`
+                        : ''}
+                      … Sort, filter, and search currently cover the {activeWorks.length} loaded works.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadEntityWorksStep(kind, activeItem, true)}
+                    className="inline-flex items-center gap-1 rounded-full border border-purple-400/35 bg-purple-500/15 px-3 py-0.5 text-[11px] font-semibold text-purple-100 transition hover:bg-purple-500/30 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Retry</span>
+                  </button>
                 </div>
               ) : activeLoaded?.isRefreshing && activeLoaded.isStale ? (
                 <div className="flex items-center gap-2 rounded-2xl border border-purple-400/20 bg-[#110D1E]/90 px-4 py-2 text-xs text-slate-300">
