@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { User } from 'lucide-react';
+import { getAdminDashboardAction } from '@/lib/actions/admin';
 import { getProfileDashboardAction } from '@/lib/actions/profile';
 import { getSettingsInitialDataAction } from '@/lib/actions/settings';
 import { ProfileClient } from '@/components/profile/ProfileClient';
@@ -42,9 +43,12 @@ async function ProfileContent() {
     );
   }
 
+  const adminRes = res.data.isAdmin ? await getAdminDashboardAction() : null;
+
   return (
     <ProfileClient
       initialData={res.data}
+      initialAdminData={adminRes?.data ?? null}
       initialSettings={
         settingsRes.data ?? {
           email: res.data.email ?? '',

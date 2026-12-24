@@ -185,7 +185,9 @@ export async function getCharacterBirthdays(): Promise<CharacterBirthdayItem[]> 
   return items;
 }
 
-export async function getStudiosAndCreators(): Promise<{
+export async function getStudiosAndCreators(opts?: {
+  bypassCache?: boolean;
+}): Promise<{
   studios: StudioOrCreatorItem[];
   creators: StudioOrCreatorItem[];
 }> {
@@ -258,7 +260,10 @@ export async function getStudiosAndCreators(): Promise<{
     };
     staffPage1?: { staff?: RawStaffItem[] };
     staffPage2?: { staff?: RawStaffItem[] };
-  }>('StudiosAndCreators', query, {}, 21600);
+  }>('StudiosAndCreators', query, {}, 21600, {
+    bypassCache: opts?.bypassCache,
+    tags: ['studios-and-creators'],
+  });
 
   const studios: StudioOrCreatorItem[] = (data.studiosPage?.studios ?? [])
     .filter((s) => s.isAnimationStudio !== false)

@@ -2,27 +2,32 @@
 
 import { cn } from '@/lib/utils';
 
-export type ProfileTabKey = 'overview' | 'insights' | 'settings';
+export type ProfileTabKey = 'overview' | 'insights' | 'settings' | 'admin';
 
 interface ProfileTabsProps {
   activeTab: ProfileTabKey;
+  isAdmin?: boolean;
   onChange: (tab: ProfileTabKey) => void;
 }
 
-const PROFILE_TABS: Array<{ key: ProfileTabKey; label: string }> = [
+const BASE_TABS: Array<{ key: ProfileTabKey; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'insights', label: 'Insights' },
   { key: 'settings', label: 'Settings' },
 ];
 
-export function ProfileTabs({ activeTab, onChange }: ProfileTabsProps) {
+export function ProfileTabs({ activeTab, isAdmin = false, onChange }: ProfileTabsProps) {
+  const tabs = isAdmin
+    ? [...BASE_TABS, { key: 'admin' as const, label: 'Admin' }]
+    : BASE_TABS;
+
   return (
     <nav
       role="tablist"
       aria-label="Profile sections"
       className="no-scrollbar flex items-center gap-2.5 overflow-x-auto py-0.5"
     >
-      {PROFILE_TABS.map((tab) => {
+      {tabs.map((tab) => {
         const active = tab.key === activeTab;
         return (
           <button

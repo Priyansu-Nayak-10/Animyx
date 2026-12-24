@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, LogOut } from 'lucide-react';
+import type { AdminDashboardData } from '@/lib/actions/admin';
 import type { ProfileStatsData } from '@/lib/actions/profile';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SettingsClient, type SettingsInitialData } from '@/components/settings/SettingsClient';
@@ -12,6 +13,7 @@ import { ProfileHero } from './ProfileHero';
 import { ProfileTabs, type ProfileTabKey } from './ProfileTabs';
 import { OverviewTab } from './OverviewTab';
 import { InsightsTab } from './InsightsTab';
+import { AdminTab } from './AdminTab';
 import { EditProfileModal } from './EditProfileModal';
 
 function ProfileTabSkeleton() {
@@ -33,9 +35,11 @@ function ProfileTabSkeleton() {
 function ProfileContent({
   initialData,
   initialSettings,
+  initialAdminData,
 }: {
   initialData: ProfileStatsData;
   initialSettings: SettingsInitialData;
+  initialAdminData: AdminDashboardData | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -45,7 +49,11 @@ function ProfileContent({
 
   const rawTab = searchParams.get('tab');
   const activeTab: ProfileTabKey =
-    rawTab === 'insights' || rawTab === 'settings' ? rawTab : 'overview';
+    rawTab === 'insights' || rawTab === 'settings'
+      ? rawTab
+      : rawTab === 'admin' && initialData.isAdmin
+        ? 'admin'
+        : 'overview';
 
   useEffect(() => {
     if (!pendingTab) return;
@@ -116,6 +124,7 @@ function ProfileContent({
 
       <ProfileTabs
         activeTab={pendingTab ?? activeTab}
+        isAdmin={initialData.isAdmin}
         onChange={handleTabChange}
       />
 
@@ -132,6 +141,9 @@ function ProfileContent({
               onOpenEditProfile={() => setEditOpen(true)}
               onDataDeleted={() => router.refresh()}
             />
+          )}
+          {activeTab === 'admin' && initialData.isAdmin && initialAdminData && (
+            <AdminTab initialData={initialAdminData} />
           )}
         </>
       )}
@@ -177,13 +189,19 @@ function ProfileContent({
 export function ProfileClient({
   initialData,
   initialSettings,
+  initialAdminData = null,
 }: {
   initialData: ProfileStatsData;
   initialSettings: SettingsInitialData;
+  initialAdminData?: AdminDashboardData | null;
 }) {
   return (
     <Suspense fallback={<AnimeRowSkeleton count={4} />}>
-      <ProfileContent initialData={initialData} initialSettings={initialSettings} />
+      <ProfileContent
+        initialData={initialData}
+        initialSettings={initialSettings}
+        initialAdminData={initialAdminData}
+      />
     </Suspense>
   );
 }

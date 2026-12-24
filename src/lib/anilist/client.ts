@@ -241,7 +241,7 @@ export async function anilistQuery<T>(
   query: string,
   variables: Record<string, unknown>,
   revalidateSeconds: number,
-  opts?: { timeoutMs?: number; retries?: number; bypassCache?: boolean },
+  opts?: { timeoutMs?: number; retries?: number; bypassCache?: boolean; tags?: string[] },
 ): Promise<T> {
   const startedAt = Date.now();
   const bypass = opts?.bypassCache || revalidateSeconds <= 0;
@@ -286,7 +286,7 @@ export async function anilistQuery<T>(
       return res.data;
     },
     ['anilist', operationName, query, JSON.stringify(variables)],
-    { revalidate: revalidateSeconds },
+    { revalidate: revalidateSeconds, ...(opts?.tags?.length ? { tags: opts.tags } : {}) },
   );
 
   const runPromise = (async () => {
