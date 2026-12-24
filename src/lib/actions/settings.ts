@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser, type BotEnv } from '@/lib/auth/roles';
 import { getAnimeByMalIds } from '@/lib/anilist/client';
+import { seedWatchBaselineForImportedAnime } from '@/lib/notifications/watchState';
 import { buildExportCsv } from './exportUtils';
 import { animeToSnapshot } from './snapshot';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
@@ -309,6 +310,10 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
       .from('library_entries')
       .upsert(toUpsert, { onConflict: 'user_id,anilist_id' });
     if (upsertErr) return { error: upsertErr.message };
+
+    await seedWatchBaselineForImportedAnime(
+      matchedRows.map(({ row, anime }) => ({ anime, status: row.status })),
+    );
   }
 
   return { added, updated, skipped, unmatched };
