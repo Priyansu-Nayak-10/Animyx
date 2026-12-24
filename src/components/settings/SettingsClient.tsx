@@ -314,13 +314,13 @@ export function SettingsClient({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const passwordValid = newPassword.length >= 6 && newPassword === confirmPassword;
+  const passwordValid = newPassword.length >= 8 && newPassword === confirmPassword;
 
   const handleUpdatePassword = async (e: FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
-    if (newPassword.length < 6) {
-      setPasswordError('Password must be at least 6 characters.');
+    if (newPassword.length < 8) {
+      setPasswordError('Password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -517,8 +517,16 @@ export function SettingsClient({
         return;
       }
       clearLocalUserData();
+      setTgLink(null);
+      setDeepLink(null);
+      setLastImport(null);
+      setPrefs({
+        notify_new_episode: true,
+        notify_sequel: true,
+        notify_dub: true,
+      });
       setDeleteModalMode(null);
-      showToast('Your library and follows have been deleted.', 'info');
+      showToast('Your library, follows, and notification data have been deleted.', 'info');
       onDataDeleted?.();
       router.refresh();
       return;
@@ -604,7 +612,7 @@ export function SettingsClient({
                   setNewPassword(e.target.value);
                   if (passwordError) setPasswordError(null);
                 }}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 className="h-11 w-full rounded-[12px] border border-[#26233b] bg-[#0b0a10] px-3.5 text-sm text-[#f2f0fa] placeholder:text-[#a9a5c4]/60 outline-none focus:border-[#a855f7]"
               />
             </div>
@@ -973,7 +981,7 @@ export function SettingsClient({
             <div>
               <h3 className="text-sm font-bold text-[#f2f0fa]">Delete my data</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
-                Removes your library and release follows. Your account stays.
+                Removes your library, follows, dub watches, Telegram link, and notification preferences. Your account stays.
               </p>
             </div>
             <button

@@ -101,8 +101,8 @@ export function DeleteConfirmModal({
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#a9a5c4]">
           {isAccount
-            ? 'This permanently deletes your account, library, release follows, and settings. It cannot be undone. We suggest exporting your data first.'
-            : 'This permanently deletes your library and release follows. Your account and settings will stay.'}
+            ? 'This permanently deletes your account, library, follows, Telegram link, and settings. It cannot be undone. We suggest exporting your data first.'
+            : 'This permanently deletes your library, release & studio follows, dub watches, Telegram link, and notification preferences. Your account will stay.'}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">

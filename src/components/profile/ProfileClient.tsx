@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState, useTransition } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, LogOut } from 'lucide-react';
 import { getAdminDashboardAction, type AdminDashboardData } from '@/lib/actions/admin';
@@ -48,7 +48,9 @@ function ProfileContent({
   const [isPending, startTransition] = useTransition();
   const [pendingTab, setPendingTab] = useState<ProfileTabKey | null>(null);
   const [settingsData, setSettingsData] = useState<SettingsInitialData | null>(initialSettings);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [adminData, setAdminData] = useState<AdminDashboardData | null>(initialAdminData);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const settingsInFlightRef = useRef(false);
   const adminInFlightRef = useRef(false);
 
@@ -83,33 +85,57 @@ function ProfileContent({
     };
   }, []);
 
+  const loadSettingsTab = useCallback(() => {
+    if (settingsInFlightRef.current) return;
+    settingsInFlightRef.current = true;
+    setSettingsError(null);
+    void getSettingsInitialDataAction()
+      .then((res) => {
+        if (res.data) {
+          setSettingsData(res.data);
+        } else {
+          setSettingsError(res.error || 'Could not load settings. Please try again.');
+        }
+      })
+      .catch(() => {
+        setSettingsError('Could not load settings. Please try again.');
+      })
+      .finally(() => {
+        settingsInFlightRef.current = false;
+      });
+  }, []);
+
+  const loadAdminTab = useCallback(() => {
+    if (adminInFlightRef.current) return;
+    adminInFlightRef.current = true;
+    setAdminError(null);
+    void getAdminDashboardAction()
+      .then((res) => {
+        if (res.data) {
+          setAdminData(res.data);
+        } else {
+          setAdminError(res.error || 'Could not load admin dashboard. Please try again.');
+        }
+      })
+      .catch(() => {
+        setAdminError('Could not load admin dashboard. Please try again.');
+      })
+      .finally(() => {
+        adminInFlightRef.current = false;
+      });
+  }, []);
+
   useEffect(() => {
-    if (activeTab === 'settings' && !settingsData && !settingsInFlightRef.current) {
-      settingsInFlightRef.current = true;
-      void getSettingsInitialDataAction()
-        .then((res) => {
-          if (res.data) setSettingsData(res.data);
-        })
-        .finally(() => {
-          settingsInFlightRef.current = false;
-        });
+    if (activeTab === 'settings' && !settingsData && !settingsError) {
+      const id = window.setTimeout(() => loadSettingsTab(), 0);
+      return () => window.clearTimeout(id);
     }
-    if (
-      activeTab === 'admin' &&
-      initialData.isAdmin &&
-      !adminData &&
-      !adminInFlightRef.current
-    ) {
-      adminInFlightRef.current = true;
-      void getAdminDashboardAction()
-        .then((res) => {
-          if (res.data) setAdminData(res.data);
-        })
-        .finally(() => {
-          adminInFlightRef.current = false;
-        });
+    if (activeTab === 'admin' && initialData.isAdmin && !adminData && !adminError) {
+      const id = window.setTimeout(() => loadAdminTab(), 0);
+      return () => window.clearTimeout(id);
     }
-  }, [activeTab, settingsData, adminData, initialData.isAdmin]);
+    return undefined;
+  }, [activeTab, settingsData, settingsError, adminData, adminError, initialData.isAdmin, loadSettingsTab, loadAdminTab]);
 
   const handleTabChange = (tab: ProfileTabKey) => {
     if (tab === activeTab && !pendingTab) {
@@ -161,10 +187,38 @@ function ProfileContent({
         onChange={handleTabChange}
       />
 
-      {isSwitchingTab ||
-      (activeTab === 'settings' && !settingsData) ||
-      (activeTab === 'admin' && initialData.isAdmin && !adminData) ? (
+      {isSwitchingTab ? (
         <ProfileTabSkeleton />
+      ) : activeTab === 'settings' && !settingsData ? (
+        settingsError ? (
+          <div className="rounded-[20px] border border-[#7f2a2a] bg-[#1a1114] p-6 text-center">
+            <p className="text-sm text-[#fca5a5]">{settingsError}</p>
+            <button
+              type="button"
+              onClick={loadSettingsTab}
+              className="mt-4 h-10 rounded-[12px] border border-[#7f2a2a] px-4 text-xs font-semibold text-[#fca5a5] transition-colors hover:bg-[#dc2626]/15 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <ProfileTabSkeleton />
+        )
+      ) : activeTab === 'admin' && initialData.isAdmin && !adminData ? (
+        adminError ? (
+          <div className="rounded-[20px] border border-[#7f2a2a] bg-[#1a1114] p-6 text-center">
+            <p className="text-sm text-[#fca5a5]">{adminError}</p>
+            <button
+              type="button"
+              onClick={loadAdminTab}
+              className="mt-4 h-10 rounded-[12px] border border-[#7f2a2a] px-4 text-xs font-semibold text-[#fca5a5] transition-colors hover:bg-[#dc2626]/15 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <ProfileTabSkeleton />
+        )
       ) : (
         <>
           {activeTab === 'overview' && <OverviewTab data={initialData} />}
@@ -174,7 +228,10 @@ function ProfileContent({
               initialData={settingsData}
               usernameOverride={username}
               onOpenEditProfile={() => setEditOpen(true)}
-              onDataDeleted={() => router.refresh()}
+              onDataDeleted={() => {
+                setSettingsData(null);
+                router.refresh();
+              }}
             />
           )}
           {activeTab === 'admin' && initialData.isAdmin && adminData && (
