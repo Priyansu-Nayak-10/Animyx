@@ -626,6 +626,7 @@ export function DiscoverClient({
             studios={studiosData}
             creators={creatorsData}
             embeddedKind={activeTab}
+            initialQuery={values.q}
           />
         )
       ) : loading ? (

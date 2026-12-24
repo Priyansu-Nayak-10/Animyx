@@ -100,43 +100,99 @@ export function CalendarClient({
   }, []);
   const userTz = profileTimezone || browserTz;
 
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const rawUpcomingPageRaw = Number.parseInt(searchParams.get('upcoming_page') || '1', 10);
+  const initialUrlUpcomingPage =
+    Number.isInteger(rawUpcomingPageRaw) && rawUpcomingPageRaw >= 1 ? rawUpcomingPageRaw : 1;
+
   const [scheduleEntries, setScheduleEntries] =
     useState<AiringScheduleEntry[]>(initialEntries);
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState(false);
 
   const [upcomingItems, setUpcomingItems] = useState<Anime[]>(initialUpcoming);
-  const [upcomingPage, setUpcomingPage] = useState(1);
+  const [upcomingPage, setUpcomingPage] = useState(initialUrlUpcomingPage);
   const [upcomingHasNext, setUpcomingHasNext] = useState(initialUpcomingHasNext);
   const [upcomingLoading, setUpcomingLoading] = useState(false);
   const [upcomingErr, setUpcomingErr] = useState<string | null>(
     upcomingError ? "Can't reach the anime service right now." : null,
   );
+  const upcomingAbortRef = useRef<AbortController | null>(null);
+  const upcomingReqIdRef = useRef(0);
 
-  const fetchUpcomingPage = useCallback(async (nextPage: number) => {
-    setUpcomingLoading(true);
-    setUpcomingErr(null);
-    try {
-      const res = await fetch(`/api/calendar/upcoming?page=${nextPage}`);
-      const json = (await res.json()) as {
-        items?: Anime[];
-        hasNextPage?: boolean;
-        currentPage?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(json.error || "Can't reach the anime service right now.");
+  const syncCalendarUrl = useCallback(
+    (updates: { tab?: CalendarTabKey; upcomingPage?: number }, push = false) => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      if (updates.tab !== undefined) {
+        if (updates.tab === 'birthdays') params.set('tab', 'birthdays');
+        else params.delete('tab');
       }
-      setUpcomingItems(json.items ?? []);
-      setUpcomingHasNext(Boolean(json.hasNextPage));
-      setUpcomingPage(json.currentPage ?? nextPage);
-    } catch (err) {
-      setUpcomingErr(
-        err instanceof Error ? err.message : "Can't reach the anime service right now.",
-      );
-    } finally {
-      setUpcomingLoading(false);
-    }
+      if (updates.upcomingPage !== undefined) {
+        if (updates.upcomingPage > 1) params.set('upcoming_page', String(updates.upcomingPage));
+        else params.delete('upcoming_page');
+      }
+      const qs = params.toString();
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (nextUrl !== currentUrl) {
+        if (push) window.history.pushState(null, '', nextUrl);
+        else window.history.replaceState(null, '', nextUrl);
+      }
+    },
+    [],
+  );
+
+  const fetchUpcomingPage = useCallback(
+    async (nextPage: number, opts?: { updateUrl?: boolean }) => {
+      upcomingAbortRef.current?.abort();
+      const controller = new AbortController();
+      upcomingAbortRef.current = controller;
+      const reqId = ++upcomingReqIdRef.current;
+
+      setUpcomingLoading(true);
+      setUpcomingErr(null);
+      if (opts?.updateUrl !== false) {
+        syncCalendarUrl({ upcomingPage: nextPage }, true);
+      }
+      try {
+        const res = await fetch(`/api/calendar/upcoming?page=${nextPage}`, {
+          signal: controller.signal,
+        });
+        const json = (await res.json()) as {
+          items?: Anime[];
+          hasNextPage?: boolean;
+          currentPage?: number;
+          error?: string;
+        };
+        if (reqId !== upcomingReqIdRef.current) return;
+        if (!res.ok) {
+          throw new Error(json.error || "Can't reach the anime service right now.");
+        }
+        const resolvedPage = json.currentPage ?? nextPage;
+        setUpcomingItems(json.items ?? []);
+        setUpcomingHasNext(Boolean(json.hasNextPage));
+        setUpcomingPage(resolvedPage);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (reqId !== upcomingReqIdRef.current) return;
+        setUpcomingErr(
+          err instanceof Error ? err.message : "Can't reach the anime service right now.",
+        );
+      } finally {
+        if (reqId === upcomingReqIdRef.current) {
+          setUpcomingLoading(false);
+        }
+      }
+    },
+    [syncCalendarUrl],
+  );
+
+  useEffect(() => {
+    return () => {
+      upcomingAbortRef.current?.abort();
+    };
   }, []);
 
   const upcomingGroups = useMemo(() => {
@@ -183,12 +239,35 @@ export function CalendarClient({
     return Array.from(groups.entries());
   }, [upcomingItems]);
 
-  const searchParams = useSearchParams();
-  const rawTab = searchParams.get('tab');
   const [followingOnly, setFollowingOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<CalendarTabKey>(
     rawTab === 'birthdays' ? 'birthdays' : 'schedule',
   );
+
+  // Sync tab & upcoming page on browser Back/Forward (popstate) and initial URL page > 1
+  useEffect(() => {
+    if (initialUrlUpcomingPage > 1) {
+      const id = window.setTimeout(() => {
+        void fetchUpcomingPage(initialUrlUpcomingPage, { updateUrl: false });
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      setActiveTab(tabParam === 'birthdays' ? 'birthdays' : 'schedule');
+      const pageRaw = Number.parseInt(params.get('upcoming_page') || '1', 10);
+      const targetPage = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
+      void fetchUpcomingPage(targetPage, { updateUrl: false });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [fetchUpcomingPage]);
 
   // Support old links like /calendar?tab=upcoming by scrolling to the inline Upcoming section
   useEffect(() => {
@@ -382,6 +461,7 @@ export function CalendarClient({
             }
             pulseTopLoader('calendar-tab');
             setActiveTab(nextTab);
+            syncCalendarUrl({ tab: nextTab }, true);
           }}
           followingOnly={followingOnly}
           onToggleFollowing={handleToggleFollowing}

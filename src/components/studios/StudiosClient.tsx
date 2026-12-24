@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Bell,
   ExternalLink,
@@ -91,31 +92,49 @@ export function StudiosClient({
   studios,
   creators,
   embeddedKind,
+  initialQuery = '',
 }: {
   studios: StudioOrCreatorItem[];
   creators: StudioOrCreatorItem[];
   embeddedKind?: 'studios' | 'creators';
+  initialQuery?: string;
 }) {
   const { user, entries, follows, toggleFollow, openSignInPrompt } = useLibrary();
   const { showToast } = useToast();
+  const searchParams = useSearchParams();
 
   const [localKind, setLocalKind] = useState<'studios' | 'creators'>('studios');
   const kind = embeddedKind ?? localKind;
 
-  const [query, setQuery] = useState('');
-  const [creatorFilter, setCreatorFilter] = useState<CreatorRoleFilter>('all');
+  const urlQuery = searchParams.get('q') ?? initialQuery;
+  const urlEntityRaw = Number.parseInt(searchParams.get('entity') || '', 10);
+  const urlEntity = Number.isInteger(urlEntityRaw) && urlEntityRaw > 0 ? urlEntityRaw : null;
+  const urlPageRaw = Number.parseInt(searchParams.get('spage') || '1', 10);
+  const urlPage = Number.isInteger(urlPageRaw) && urlPageRaw >= 1 ? urlPageRaw : 1;
+  const urlFormat = searchParams.get('sformat') || 'All';
+  const urlSortRaw = searchParams.get('ssort');
+  const urlSort: EntityWorkSort =
+    urlSortRaw === 'top' || urlSortRaw === 'popular' ? urlSortRaw : 'new';
+  const urlRoleRaw = searchParams.get('srole');
+  const urlRole: CreatorRoleFilter =
+    urlRoleRaw === 'voice' || urlRoleRaw === 'manga' || urlRoleRaw === 'director'
+      ? urlRoleRaw
+      : 'all';
+
+  const [query, setQuery] = useState(urlQuery);
+  const [creatorFilter, setCreatorFilter] = useState<CreatorRoleFilter>(urlRole);
   const [selectedByKind, setSelectedByKind] = useState<{
     studios: number | null;
     creators: number | null;
   }>(() => ({
-    studios: studios[0]?.id ?? null,
-    creators: creators[0]?.id ?? null,
+    studios: kind === 'studios' && urlEntity ? urlEntity : (studios[0]?.id ?? null),
+    creators: kind === 'creators' && urlEntity ? urlEntity : (creators[0]?.id ?? null),
   }));
   const selectedId = selectedByKind[kind];
-  const [formatFilter, setFormatFilter] = useState<string>('All');
-  const [sortBy, setSortBy] = useState<EntityWorkSort>('new');
+  const [formatFilter, setFormatFilter] = useState<string>(urlFormat);
+  const [sortBy, setSortBy] = useState<EntityWorkSort>(urlSort);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(urlPage);
   const [modalWork, setModalWork] = useState<EntityWorkItem | null>(null);
   const [openWorkMenuId, setOpenWorkMenuId] = useState<number | null>(null);
   const [loadedImageUrls, setLoadedImageUrls] = useState<Set<string>>(() => new Set());
@@ -131,6 +150,31 @@ export function StudiosClient({
     setFormatFilter('All');
     setCurrentPage(1);
   }, [kind]);
+
+  // Sync Studios/Creators state to URL so Back & refresh preserve selection, filters, and page
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (query.trim()) params.set('q', query.trim());
+    else params.delete('q');
+    if (selectedId) params.set('entity', String(selectedId));
+    else params.delete('entity');
+    if (currentPage > 1) params.set('spage', String(currentPage));
+    else params.delete('spage');
+    if (formatFilter && formatFilter !== 'All') params.set('sformat', formatFilter);
+    else params.delete('sformat');
+    if (sortBy !== 'new') params.set('ssort', sortBy);
+    else params.delete('ssort');
+    if (kind === 'creators' && creatorFilter !== 'all') params.set('srole', creatorFilter);
+    else params.delete('srole');
+
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [kind, query, selectedId, currentPage, formatFilter, sortBy, creatorFilter]);
 
   // Per-entity full works cache (populated from SSR for #1 when cached in DB, then stepped via server action)
   const [worksCache, setWorksCache] = useState<Record<string, LoadedWorksEntry>>(() => {
