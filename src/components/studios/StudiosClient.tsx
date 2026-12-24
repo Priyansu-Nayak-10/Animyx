@@ -31,7 +31,6 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { PageHero } from '@/components/ui/PageHero';
 import { useToast } from '@/components/ui/Toast';
 import { getReleaseBadgeMeta } from '@/components/library/libraryUtils';
-import { getStatusLabel, type LibraryStatus } from '@/lib/libraryStatus';
 import { cn } from '@/lib/utils';
 
 const LEADERBOARD_LIMIT = 16;
@@ -82,27 +81,6 @@ function formatMediaFormat(format: string | null | undefined): string {
 
 function getEntityCacheKey(kind: 'studios' | 'creators', id: number): string {
   return `${kind}:${id}`;
-}
-
-function LibraryStatusBadge({ status }: { status: LibraryStatus }) {
-  const tone =
-    status === 'completed'
-      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-      : status === 'watching'
-        ? 'border-purple-400/50 bg-purple-500/25 text-purple-100'
-        : status === 'plan_to_watch'
-          ? 'border-cyan-400/45 bg-cyan-500/20 text-cyan-200'
-          : 'border-rose-400/45 bg-rose-500/20 text-rose-200';
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[9.5px] font-bold backdrop-blur-md',
-        tone,
-      )}
-    >
-      {getStatusLabel(status)}
-    </span>
-  );
 }
 
 export function StudiosClient({
@@ -1063,7 +1041,6 @@ export function StudiosClient({
                 <div className="space-y-5">
                   <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                     {visibleWorks.map((w) => {
-                      const entry = entries.get(w.id);
                       const upcoming = isUpcomingWork(w);
                       const releaseBadge = getReleaseBadgeMeta(w.status, w.rawStatus);
                       const yearOrUpcoming = upcoming ? 'Upcoming' : String(w.year);

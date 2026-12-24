@@ -86,21 +86,23 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
 
   if (needsBackfill.length > 0) {
     const snapMap = await fetchAnimeSnapshotsBatch(needsBackfill.map((r) => r.anilist_id));
-    for (const row of needsBackfill) {
-      const snap = snapMap.get(row.anilist_id);
-      if (!snap) continue;
-      const nextGenres = snap.genres ?? [];
-      row.genres = nextGenres;
-      await supabase
-        .from('library_entries')
-        .update({
-          genres: nextGenres,
-          ...(snap.title ? { title: snap.title } : {}),
-          ...(snap.image_url ? { image_url: snap.image_url } : {}),
-        })
-        .eq('user_id', user.id)
-        .eq('anilist_id', row.anilist_id);
-    }
+    await Promise.all(
+      needsBackfill.map((row) => {
+        const snap = snapMap.get(row.anilist_id);
+        if (!snap) return Promise.resolve();
+        const nextGenres = snap.genres ?? [];
+        row.genres = nextGenres;
+        return supabase
+          .from('library_entries')
+          .update({
+            genres: nextGenres,
+            ...(snap.title ? { title: snap.title } : {}),
+            ...(snap.image_url ? { image_url: snap.image_url } : {}),
+          })
+          .eq('user_id', user.id)
+          .eq('anilist_id', row.anilist_id);
+      }),
+    );
   }
 
   const totalEntries = libRows.length;

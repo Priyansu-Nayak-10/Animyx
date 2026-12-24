@@ -1,10 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useState, useTransition } from 'react';
+import { Suspense, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, LogOut } from 'lucide-react';
-import type { AdminDashboardData } from '@/lib/actions/admin';
+import { getAdminDashboardAction, type AdminDashboardData } from '@/lib/actions/admin';
 import type { ProfileStatsData } from '@/lib/actions/profile';
+import { getSettingsInitialDataAction } from '@/lib/actions/settings';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SettingsClient, type SettingsInitialData } from '@/components/settings/SettingsClient';
 import { AnimeRowSkeleton, Skeleton } from '@/components/ui/Skeletons';
@@ -38,7 +39,7 @@ function ProfileContent({
   initialAdminData,
 }: {
   initialData: ProfileStatsData;
-  initialSettings: SettingsInitialData;
+  initialSettings: SettingsInitialData | null;
   initialAdminData: AdminDashboardData | null;
 }) {
   const router = useRouter();
@@ -46,6 +47,10 @@ function ProfileContent({
   const { user, signOut, signingOut } = useLibrary();
   const [isPending, startTransition] = useTransition();
   const [pendingTab, setPendingTab] = useState<ProfileTabKey | null>(null);
+  const [settingsData, setSettingsData] = useState<SettingsInitialData | null>(initialSettings);
+  const [adminData, setAdminData] = useState<AdminDashboardData | null>(initialAdminData);
+  const settingsInFlightRef = useRef(false);
+  const adminInFlightRef = useRef(false);
 
   const rawTab = searchParams.get('tab');
   const activeTab: ProfileTabKey =
@@ -77,6 +82,34 @@ function ProfileContent({
       doneTopLoader('profile-tab');
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'settings' && !settingsData && !settingsInFlightRef.current) {
+      settingsInFlightRef.current = true;
+      void getSettingsInitialDataAction()
+        .then((res) => {
+          if (res.data) setSettingsData(res.data);
+        })
+        .finally(() => {
+          settingsInFlightRef.current = false;
+        });
+    }
+    if (
+      activeTab === 'admin' &&
+      initialData.isAdmin &&
+      !adminData &&
+      !adminInFlightRef.current
+    ) {
+      adminInFlightRef.current = true;
+      void getAdminDashboardAction()
+        .then((res) => {
+          if (res.data) setAdminData(res.data);
+        })
+        .finally(() => {
+          adminInFlightRef.current = false;
+        });
+    }
+  }, [activeTab, settingsData, adminData, initialData.isAdmin]);
 
   const handleTabChange = (tab: ProfileTabKey) => {
     if (tab === activeTab && !pendingTab) {
@@ -128,22 +161,24 @@ function ProfileContent({
         onChange={handleTabChange}
       />
 
-      {isSwitchingTab ? (
+      {isSwitchingTab ||
+      (activeTab === 'settings' && !settingsData) ||
+      (activeTab === 'admin' && initialData.isAdmin && !adminData) ? (
         <ProfileTabSkeleton />
       ) : (
         <>
           {activeTab === 'overview' && <OverviewTab data={initialData} />}
           {activeTab === 'insights' && <InsightsTab data={initialData} />}
-          {activeTab === 'settings' && (
+          {activeTab === 'settings' && settingsData && (
             <SettingsClient
-              initialData={initialSettings}
+              initialData={settingsData}
               usernameOverride={username}
               onOpenEditProfile={() => setEditOpen(true)}
               onDataDeleted={() => router.refresh()}
             />
           )}
-          {activeTab === 'admin' && initialData.isAdmin && initialAdminData && (
-            <AdminTab initialData={initialAdminData} />
+          {activeTab === 'admin' && initialData.isAdmin && adminData && (
+            <AdminTab initialData={adminData} />
           )}
         </>
       )}
@@ -188,11 +223,11 @@ function ProfileContent({
 
 export function ProfileClient({
   initialData,
-  initialSettings,
+  initialSettings = null,
   initialAdminData = null,
 }: {
   initialData: ProfileStatsData;
-  initialSettings: SettingsInitialData;
+  initialSettings?: SettingsInitialData | null;
   initialAdminData?: AdminDashboardData | null;
 }) {
   return (

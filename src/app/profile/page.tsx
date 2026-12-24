@@ -8,10 +8,11 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionError } from '@/components/ui/SectionError';
 import ProfileLoading from './loading';
 
-async function ProfileContent() {
-  const [res, settingsRes] = await Promise.all([
+async function ProfileContent({ rawTab }: { rawTab?: string }) {
+  const [res, settingsRes, adminRes] = await Promise.all([
     getProfileDashboardAction(),
-    getSettingsInitialDataAction(),
+    rawTab === 'settings' ? getSettingsInitialDataAction() : Promise.resolve(null),
+    rawTab === 'admin' ? getAdminDashboardAction() : Promise.resolve(null),
   ]);
 
   if (res.error === 'Not authenticated') {
@@ -43,35 +44,26 @@ async function ProfileContent() {
     );
   }
 
-  const adminRes = res.data.isAdmin ? await getAdminDashboardAction() : null;
-
   return (
     <ProfileClient
       initialData={res.data}
-      initialAdminData={adminRes?.data ?? null}
-      initialSettings={
-        settingsRes.data ?? {
-          email: res.data.email ?? '',
-          username: res.data.username ?? '',
-          timezone: null,
-          avatarUrl: res.data.avatarUrl,
-          notifications: {
-            notify_new_episode: true,
-            notify_sequel: true,
-            notify_dub: true,
-          },
-          lastImportResult: null,
-          telegram: null,
-        }
-      }
+      initialAdminData={res.data.isAdmin ? (adminRes?.data ?? null) : null}
+      initialSettings={settingsRes?.data ?? null}
     />
   );
 }
 
-export default function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const rawTab = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
+
   return (
     <Suspense fallback={<ProfileLoading />}>
-      <ProfileContent />
+      <ProfileContent rawTab={rawTab} />
     </Suspense>
   );
 }
