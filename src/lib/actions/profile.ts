@@ -79,9 +79,9 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     duration_minutes: number | null;
   }>;
 
-  // Lazy batch backfill for genres (capped at 25 per call)
+  // Lazy batch backfill for missing genres (capped at 25 per call; skip already-attempted empty [])
   const needsBackfill = libRows
-    .filter((r) => !r.genres || r.genres.length === 0)
+    .filter((r) => r.genres === null)
     .slice(0, 25);
 
   if (needsBackfill.length > 0) {

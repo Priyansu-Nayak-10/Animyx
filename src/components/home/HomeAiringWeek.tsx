@@ -100,19 +100,21 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
   const [scope, setScope] = useState<'all' | 'mine'>('all');
   const [selectedDay, setSelectedDay] = useState<WeekdayKey | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const [browserTz, setBrowserTz] = useState('UTC');
 
-  const userTz = useMemo(() => {
-    if (profileTimezone) return profileTimezone;
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    } catch {
-      return 'UTC';
-    }
-  }, [profileTimezone]);
+  const userTz = profileTimezone || browserTz;
 
   useEffect(() => {
     const update = () => setNowMs(Date.now());
-    const init = window.setTimeout(update, 0);
+    const init = window.setTimeout(() => {
+      update();
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (tz) setBrowserTz(tz);
+      } catch {
+        // Keep UTC fallback
+      }
+    }, 0);
     const timer = window.setInterval(update, 30_000);
     return () => {
       window.clearTimeout(init);

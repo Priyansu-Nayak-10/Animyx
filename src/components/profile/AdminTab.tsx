@@ -12,12 +12,13 @@ function formatTimestamp(iso: string | null | undefined): string {
   if (!iso) return 'Never';
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString('en-US', {
+  return `${dt.toLocaleString('en-US', {
+    timeZone: 'UTC',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  });
+  })} UTC`;
 }
 
 export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {

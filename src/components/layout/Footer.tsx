@@ -43,7 +43,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-10 sm:gap-16">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-16">
           <nav aria-label="Footer navigation" className="space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-text">
               Browse

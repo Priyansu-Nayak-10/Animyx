@@ -91,12 +91,17 @@ export function CalendarClient({
 }) {
   const { user, entries, profileTimezone, openSignInPrompt } = useLibrary();
 
-  const browserTz = useMemo(() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    } catch {
-      return 'UTC';
-    }
+  const [browserTz, setBrowserTz] = useState('UTC');
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (tz) setBrowserTz(tz);
+      } catch {
+        // Keep UTC fallback
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
   }, []);
   const userTz = profileTimezone || browserTz;
 
