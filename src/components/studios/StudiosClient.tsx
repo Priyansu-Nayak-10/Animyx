@@ -56,6 +56,7 @@ interface LoadedWorksEntry {
   works: EntityWorkItem[];
   isCompleteList: boolean;
   totalWorks: number;
+  fetched: boolean;
   error?: string;
 }
 
@@ -137,6 +138,7 @@ export function StudiosClient({
           works: s.works,
           isCompleteList: Boolean(s.isCompleteList),
           totalWorks: s.totalWorks ?? s.works.length,
+          fetched: s.isCompleteList !== undefined,
         };
       }
     }
@@ -146,11 +148,25 @@ export function StudiosClient({
           works: c.works,
           isCompleteList: Boolean(c.isCompleteList),
           totalWorks: c.totalWorks ?? c.works.length,
+          fetched: c.isCompleteList !== undefined,
         };
       }
     }
     return initial;
   });
+  const fetchedKeysRef = useRef<Set<string>>(
+    new Set(
+      [
+        ...studios
+          .filter((s) => s.isCompleteList !== undefined)
+          .map((s) => getEntityCacheKey('studios', s.id)),
+        ...creators
+          .filter((c) => c.isCompleteList !== undefined)
+          .map((c) => getEntityCacheKey('creators', c.id)),
+      ],
+    ),
+  );
+  const inFlightKeysRef = useRef<Set<string>>(new Set());
   const [loadingEntityKey, setLoadingEntityKey] = useState<string | null>(null);
   const [followedKeys, setFollowedKeys] = useState<Set<string>>(new Set());
   const [followPending, setFollowPending] = useState(false);
@@ -240,15 +256,11 @@ export function StudiosClient({
   const loadEntityWorks = useCallback(
     async (targetKind: 'studios' | 'creators', item: StudioOrCreatorItem, force = false) => {
       const key = getEntityCacheKey(targetKind, item.id);
-      const existing = worksCache[key];
-      if (!force && existing && existing.isCompleteList && !existing.error) {
-        return;
-      }
-      // If studio already had a full or non-empty initial list without error, still upgrade to full list once
-      if (!force && existing && existing.works.length > 0 && existing.isCompleteList) {
+      if (!force && (fetchedKeysRef.current.has(key) || inFlightKeysRef.current.has(key))) {
         return;
       }
 
+      inFlightKeysRef.current.add(key);
       setLoadingEntityKey(key);
       try {
         const res = await getEntityWorksAction({
@@ -256,38 +268,41 @@ export function StudiosClient({
           id: item.id,
           occupations: item.occupations,
         });
+        fetchedKeysRef.current.add(key);
         setWorksCache((prev) => ({
           ...prev,
           [key]: {
             works: res.works.length > 0 ? res.works : prev[key]?.works ?? [],
             isCompleteList: res.isCompleteList,
             totalWorks: res.totalWorks || prev[key]?.totalWorks || 0,
+            fetched: true,
             error: res.error,
           },
         }));
       } finally {
+        inFlightKeysRef.current.delete(key);
         setLoadingEntityKey((curr) => (curr === key ? null : curr));
       }
     },
-    [worksCache],
+    [],
   );
 
   // Automatically load full filmography/roles for the active item when needed
   useEffect(() => {
     if (!activeItem || !activeKey) return;
-    const entry = worksCache[activeKey];
-    if (!entry || (!entry.isCompleteList && !entry.error)) {
-      let cancelled = false;
-      void Promise.resolve().then(() => {
-        if (!cancelled) {
-          void loadEntityWorks(kind, activeItem);
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
+    if (fetchedKeysRef.current.has(activeKey) || inFlightKeysRef.current.has(activeKey)) {
+      return;
     }
-  }, [activeItem, activeKey, kind, worksCache, loadEntityWorks]);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadEntityWorks(kind, activeItem);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeItem, activeKey, kind, loadEntityWorks]);
 
   const activeWorks = useMemo(() => activeLoaded?.works ?? [], [activeLoaded]);
 
