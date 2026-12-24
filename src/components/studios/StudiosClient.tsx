@@ -8,8 +8,6 @@ import {
   ChevronRight,
   ExternalLink,
   Heart,
-  LayoutGrid,
-  LayoutList,
   Loader2,
   RefreshCw,
   Search,
@@ -134,7 +132,6 @@ export function StudiosClient({
   const selectedId = selectedByKind[kind];
   const [formatFilter, setFormatFilter] = useState<string>('All');
   const [sortBy, setSortBy] = useState<EntityWorkSort>('new');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState(1);
   const [modalWork, setModalWork] = useState<EntityWorkItem | null>(null);
   const [loadedImageUrls, setLoadedImageUrls] = useState<Set<string>>(() => new Set());
@@ -959,7 +956,7 @@ export function StudiosClient({
                   })}
                 </div>
 
-                {/* Sort Pills + Grid/List Toggle */}
+                {/* Sort Pills */}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div
                     role="group"
@@ -988,43 +985,6 @@ export function StudiosClient({
                         </button>
                       );
                     })}
-                  </div>
-
-                  <div
-                    role="group"
-                    aria-label="View mode"
-                    className="inline-flex items-center rounded-xl border border-purple-400/20 bg-[#08060F] p-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('grid')}
-                      title="Grid view"
-                      aria-label="Grid view"
-                      aria-pressed={viewMode === 'grid'}
-                      className={cn(
-                        'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer',
-                        viewMode === 'grid'
-                          ? 'border-purple-400/40 bg-purple-600/35 text-white'
-                          : 'border-transparent text-slate-400 hover:text-white',
-                      )}
-                    >
-                      <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('list')}
-                      title="List view"
-                      aria-label="List view"
-                      aria-pressed={viewMode === 'list'}
-                      className={cn(
-                        'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer',
-                        viewMode === 'list'
-                          ? 'border-purple-400/40 bg-purple-600/35 text-white'
-                          : 'border-transparent text-slate-400 hover:text-white',
-                      )}
-                    >
-                      <LayoutList className="h-4 w-4" aria-hidden="true" />
-                    </button>
                   </div>
                 </div>
               </section>
@@ -1062,27 +1022,16 @@ export function StudiosClient({
                 </div>
               ) : null}
 
-              {/* Catalog Grid / List / Loading / Error */}
+              {/* Catalog List / Loading / Error */}
               {isLoadingActive ? (
-                viewMode === 'grid' ? (
-                  <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-                    {Array.from({ length: 10 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="h-[270px] animate-pulse rounded-2xl border border-purple-400/15 bg-[#151026]"
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="h-[88px] animate-pulse rounded-2xl border border-purple-400/15 bg-[#151026]"
-                      />
-                    ))}
-                  </div>
-                )
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="h-[88px] animate-pulse rounded-2xl border border-purple-400/15 bg-[#151026]"
+                    />
+                  ))}
+                </div>
               ) : activeLoaded?.error && activeWorks.length === 0 ? (
                 <div className="rounded-2xl border border-purple-400/20 bg-[#110D1E] p-10 text-center space-y-3">
                   <p className="text-sm font-semibold text-white">{activeLoaded.error}</p>
@@ -1112,13 +1061,7 @@ export function StudiosClient({
                 </div>
               ) : (
                 <div className="space-y-5">
-                  <div
-                    className={cn(
-                      viewMode === 'grid'
-                        ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5'
-                        : 'grid grid-cols-1 gap-3.5 md:grid-cols-2',
-                    )}
-                  >
+                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                     {visibleWorks.map((w) => {
                       const entry = entries.get(w.id);
                       const upcoming = isUpcomingWork(w);
@@ -1144,103 +1087,6 @@ export function StudiosClient({
                         airing_status: w.status,
                         year: w.year,
                       };
-
-                      if (viewMode === 'grid') {
-                        return (
-                          <article
-                            key={w.id}
-                            className="group flex flex-col overflow-hidden rounded-2xl border border-purple-300/15 bg-[#120E20] transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-400/50 hover:shadow-[0_14px_30px_-10px_rgba(3,2,10,0.9)] motion-reduce:transition-none motion-reduce:transform-none"
-                          >
-                            {/* Small Poster Area */}
-                            <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#08060F]">
-                              <button
-                                type="button"
-                                onClick={() => setModalWork(w)}
-                                aria-label={`View details for ${w.title}`}
-                                className="relative block h-full w-full cursor-pointer text-left"
-                              >
-                                {w.image && !failedWorkImageIds.has(w.id) ? (
-                                  <Image
-                                    src={w.image}
-                                    alt={w.title}
-                                    fill
-                                    unoptimized
-                                    sizes="(max-width: 640px) 45vw, (max-width: 1024px) 22vw, 180px"
-                                    onError={() =>
-                                      setFailedWorkImageIds((prev) => {
-                                        if (prev.has(w.id)) return prev;
-                                        const next = new Set(prev);
-                                        next.add(w.id);
-                                        return next;
-                                      })
-                                    }
-                                    className="object-cover"
-                                  />
-                                ) : (
-                                  <span className="flex h-full w-full items-center justify-center font-ax-display text-2xl text-white/45">
-                                    {w.title.slice(0, 2)}
-                                  </span>
-                                )}
-                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#120E20] via-[#120E20]/45 to-transparent" />
-                              </button>
-
-                              {/* Top-Left Rating or Upcoming Pill */}
-                              {upcoming ? (
-                                <span className="pointer-events-none absolute top-2 left-2 rounded-full border border-cyan-400/40 bg-[#08060F]/85 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300 backdrop-blur-md">
-                                  Upcoming
-                                </span>
-                              ) : w.score ? (
-                                <span className="pointer-events-none absolute top-2 left-2 rounded-full border border-amber-400/35 bg-[#08060F]/85 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 backdrop-blur-md">
-                                  ★ {w.score.toFixed(1)}
-                                </span>
-                              ) : null}
-
-                              {/* Top-Right Shared Status Menu */}
-                              <div className="absolute top-2 right-2 z-20">
-                                <AddToListMenu
-                                  anilistId={w.id}
-                                  airingStatus={w.status}
-                                  snapshot={workSnapshot}
-                                  variant="icon"
-                                />
-                              </div>
-
-                              {/* Bottom-Left Format Pill */}
-                              <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/15 bg-[#08060F]/85 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-200 backdrop-blur-md">
-                                {formatMediaFormat(w.format)}
-                              </span>
-                            </div>
-
-                            {/* Compact Card Body */}
-                            <button
-                              type="button"
-                              onClick={() => setModalWork(w)}
-                              className="flex flex-1 flex-col justify-between gap-1.5 p-2.5 text-left cursor-pointer"
-                            >
-                              <h3
-                                title={w.title}
-                                className="line-clamp-2 text-xs leading-snug font-bold text-white transition-colors group-hover:text-[#C084FC]"
-                              >
-                                {w.title}
-                              </h3>
-
-                              <div className="space-y-1">
-                                {roleLine && (
-                                  <span
-                                    title={roleLine}
-                                    className="block max-w-full truncate rounded-full border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 font-mono text-[9.5px] text-purple-200"
-                                  >
-                                    {roleLine}
-                                  </span>
-                                )}
-                                <div className="font-mono text-[10px] text-slate-400">
-                                  {epText ? `${epText} · ${yearOrUpcoming}` : yearOrUpcoming}
-                                </div>
-                              </div>
-                            </button>
-                          </article>
-                        );
-                      }
 
                       return (
                         <article
