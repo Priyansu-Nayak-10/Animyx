@@ -271,6 +271,8 @@ export function SettingsClient({
   const isTelegramConnected = Boolean(tgLink?.chat_id);
   const isTelegramBlocked = Boolean(tgLink && !tgLink.chat_id && tgLink.send_enabled === false);
   const [deepLink, setDeepLink] = useState<string | null>(null);
+  const [tgPopupBlocked, setTgPopupBlocked] = useState(false);
+  const [tgError, setTgError] = useState<string | null>(null);
   const [tgAction, setTgAction] = useState<'connect' | 'test' | 'disconnect' | null>(null);
   const tgBusy = tgAction !== null;
 
@@ -372,15 +374,28 @@ export function SettingsClient({
   const handleConnectTelegram = async () => {
     if (tgBusy) return;
     setTgAction('connect');
-    const res = await createTelegramLinkAction();
-    setTgAction(null);
-    if (res.error) {
-      showToast(res.error, 'error');
-      return;
-    }
-    if (res.deepLink) {
-      setDeepLink(res.deepLink);
-      window.open(res.deepLink, '_blank', 'noopener,noreferrer');
+    setTgError(null);
+    setTgPopupBlocked(false);
+    try {
+      const res = await createTelegramLinkAction();
+      if (res.error) {
+        setTgError(res.error);
+        showToast(res.error, 'error');
+        return;
+      }
+      if (res.deepLink) {
+        setDeepLink(res.deepLink);
+        const popup = window.open(res.deepLink, '_blank', 'noopener,noreferrer');
+        if (!popup || popup.closed) {
+          setTgPopupBlocked(true);
+        }
+      }
+    } catch {
+      const msg = 'Could not start Telegram connection. Please try again.';
+      setTgError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setTgAction(null);
     }
   };
 
@@ -789,10 +804,32 @@ export function SettingsClient({
                     </span>
                     {tgAction !== 'connect' && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
                   </button>
-                  <span className="text-xs text-[#a9a5c4]">
-                    {deepLink ? 'Open Telegram and tap Start to finish.' : 'Connect to turn these on.'}
-                  </span>
+                  {deepLink ? (
+                    <span className="flex flex-wrap items-center gap-2 text-xs text-[#a9a5c4]">
+                      <span>
+                        {tgPopupBlocked
+                          ? 'New tab was blocked.'
+                          : 'Open Telegram and tap Start to finish.'}
+                      </span>
+                      <a
+                        href={deepLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#c084fc] underline underline-offset-2 hover:text-[#e9d5ff]"
+                      >
+                        <span>Open Telegram</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-[#a9a5c4]">Connect to turn these on.</span>
+                  )}
                 </div>
+                {tgError && (
+                  <p role="alert" className="text-xs font-medium text-[#fca5a5]">
+                    {tgError}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-3 pt-1">
