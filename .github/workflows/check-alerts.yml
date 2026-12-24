@@ -29,3 +29,8 @@ jobs:
           curl --fail-with-body --silent --show-error -X POST \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             "${{ secrets.APP_URL }}/api/cron/check?job=daily"
+      - name: Refresh due series stacks
+        run: |
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_URL }}/api/series/refresh"

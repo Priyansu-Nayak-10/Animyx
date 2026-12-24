@@ -489,6 +489,8 @@ function LibraryContent() {
     return items;
   }, [dubWatches]);
 
+  const enrichedIdsRef = useRef<Set<number>>(new Set());
+
   const filteredIdsKey =
     activeTab === 'dub_watch'
       ? sortedDubWatches.map((d) => d.anilist_id).join(',')
@@ -496,11 +498,18 @@ function LibraryContent() {
 
   useEffect(() => {
     if (!filteredIdsKey) return;
+    const ids = filteredIdsKey
+      .split(',')
+      .map(Number)
+      .filter((id) => Boolean(id) && !enrichedIdsRef.current.has(id));
+    if (ids.length === 0) return;
+
     let cancelled = false;
-    const ids = filteredIdsKey.split(',').map(Number).filter(Boolean);
     void getBatchedAnimeCardsAction(ids)
       .then((map) => {
-        if (!cancelled) setEnrichedMap((prev) => ({ ...prev, ...map }));
+        if (cancelled) return;
+        for (const id of ids) enrichedIdsRef.current.add(id);
+        setEnrichedMap((prev) => ({ ...prev, ...map }));
       })
       .catch(() => {
         // Keep existing snapshot card data silently if enrichment fails
