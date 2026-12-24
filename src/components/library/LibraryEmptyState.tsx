@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { KanjiWatermark } from '@/components/ui/KanjiWatermark';
 
-type EmptyVariant = 'dub_watch' | 'filtered' | 'emptyTab';
+type EmptyVariant = 'dub_watch' | 'following' | 'filtered' | 'emptyTab';
 
 interface LibraryEmptyStateProps {
   variant: EmptyVariant;
@@ -18,6 +18,26 @@ export function LibraryEmptyState({
   message,
   onClearFilters,
 }: LibraryEmptyStateProps) {
+  if (variant === 'following') {
+    return (
+      <div className="ax-empty flex flex-col items-center px-4 py-12 text-center">
+        <KanjiWatermark kanji="追" className="text-[6rem] opacity-35" />
+        <h4 className="font-ax-display mt-2.5 mb-1.5 text-[1.8rem] tracking-[0.05em] text-[var(--ax-text)]">
+          No followed upcoming anime yet
+        </h4>
+        <p className="mb-[18px] max-w-md text-[0.9rem] text-[var(--ax-muted)]">
+          Tap Follow on any upcoming anime in Explore or Calendar to get notified when its release date is confirmed or it premieres.
+        </p>
+        <Link
+          href="/calendar#upcoming"
+          className="rounded-xl border border-[var(--ax-violet)] px-[22px] py-[11px] font-medium tracking-[0.06em] text-[var(--ax-text)] transition-all hover:border-transparent hover:bg-[linear-gradient(135deg,#7c3aed,#c026d3)] hover:shadow-[0_6px_22px_rgba(192,38,211,0.45)]"
+        >
+          ✦ Browse Upcoming
+        </Link>
+      </div>
+    );
+  }
+
   if (variant === 'dub_watch') {
     return (
       <div className="ax-empty flex flex-col items-center px-4 py-12 text-center">

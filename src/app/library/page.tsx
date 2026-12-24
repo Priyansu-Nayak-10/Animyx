@@ -26,6 +26,7 @@ import { useToast } from '@/components/ui/Toast';
 import { Button, IconButton } from '@/components/ui/primitives';
 import { LibraryEditModal } from '@/components/tracking/LibraryEditModal';
 import { DubWatchGrid } from '@/components/library/DubWatchGrid';
+import { FollowingGrid } from '@/components/library/FollowingGrid';
 import { LibraryHero } from '@/components/library/LibraryHero';
 import { StatusTabs, type StatusTabItem } from '@/components/library/StatusTabs';
 import { LibraryToolbar } from '@/components/library/LibraryToolbar';
@@ -36,7 +37,7 @@ import { StackDetailModal } from '@/components/library/StackDetailModal';
 import { cn } from '@/lib/utils';
 import type { LibraryTab, SortKey } from '@/components/library/libraryUtils';
 
-const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch'>, { title: string; message: string }> = {
+const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch' | 'following'>, { title: string; message: string }> = {
   watching: {
     title: 'Nothing in Watching yet',
     message: 'Find something airing or finished in Explore to start tracking.',
@@ -51,7 +52,7 @@ const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch'>, { title: string; 
   },
 };
 
-const STATUS_DOT: Record<Exclude<LibraryTab, 'dub_watch'>, string> = {
+const STATUS_DOT: Record<Exclude<LibraryTab, 'dub_watch' | 'following'>, string> = {
   watching: '#c4b5fd',
   plan_to_watch: '#fbbf24',
   completed: '#4ade80',
@@ -64,12 +65,14 @@ function LibraryContent() {
     user,
     authLoading,
     entries,
+    follows,
     dubWatches,
     dataLoading,
     dataError,
     retryLoadUserData,
     updateLibraryEntry,
     removeLibraryEntry,
+    toggleFollow,
     removeDubWatch,
   } = useLibrary();
 
@@ -77,9 +80,15 @@ function LibraryContent() {
   const activeTab: LibraryTab =
     rawTab === 'dub_watch'
       ? 'dub_watch'
-      : rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab)
-        ? (rawTab as Exclude<LibraryTab, 'dub_watch'>)
-        : 'watching';
+      : rawTab === 'following'
+        ? 'following'
+        : rawTab && LIBRARY_STATUSES.some((s) => s.value === rawTab)
+          ? (rawTab as Exclude<LibraryTab, 'dub_watch' | 'following'>)
+          : 'watching';
+
+  const rawFollowingPage = Number.parseInt(searchParams.get('fpage') || '1', 10);
+  const followingPage =
+    Number.isInteger(rawFollowingPage) && rawFollowingPage >= 1 ? rawFollowingPage : 1;
 
   const [isTabPending, startTabTransition] = useTransition();
   const [pendingTab, setPendingTab] = useState<LibraryTab | null>(null);
@@ -519,13 +528,44 @@ function LibraryContent() {
     };
   }, [filteredIdsKey]);
 
+  const sortedFollows = useMemo(() => Array.from(follows.values()), [follows]);
+
+  const handleUnfollowWithUndo = useCallback(
+    async (entry: import('@/components/providers/LibraryProvider').ReleaseFollowEntry) => {
+      const snap = {
+        mal_id: entry.mal_id ?? null,
+        title: entry.title ?? undefined,
+        image_url: entry.image_url ?? undefined,
+        format: entry.format ?? undefined,
+        episodes_total: entry.episodes_total ?? undefined,
+        genres: entry.genres ?? [],
+        airing_status: entry.airing_status ?? 'Not yet aired',
+        start_date: entry.start_date ?? null,
+      };
+      await toggleFollow(entry.anilist_id, snap);
+      showToast(`Unfollowed ${entry.title || `Anime #${entry.anilist_id}`}`, 'info', {
+        label: 'Undo',
+        onClick: () => {
+          void toggleFollow(entry.anilist_id, snap);
+        },
+      });
+    },
+    [toggleFollow, showToast],
+  );
+
   const tabItems: StatusTabItem[] = [
     ...LIBRARY_STATUSES.map((s) => ({
-      key: s.value as Exclude<LibraryTab, 'dub_watch'>,
+      key: s.value as Exclude<LibraryTab, 'dub_watch' | 'following'>,
       label: s.label,
       count: counts[s.value],
-      dotColor: STATUS_DOT[s.value as Exclude<LibraryTab, 'dub_watch'>],
+      dotColor: STATUS_DOT[s.value as Exclude<LibraryTab, 'dub_watch' | 'following'>],
     })),
+    {
+      key: 'following',
+      label: 'Following',
+      count: follows.size,
+      dotColor: '#38bdf8',
+    },
     {
       key: 'dub_watch',
       label: 'Dub Watch',
@@ -534,11 +574,11 @@ function LibraryContent() {
     },
   ];
 
-  if ((authLoading || dataLoading) && allEntries.length === 0 && dubWatches.size === 0) {
+  if ((authLoading || dataLoading) && allEntries.length === 0 && dubWatches.size === 0 && follows.size === 0) {
     return <AnimeRowSkeleton count={6} />;
   }
 
-  if (dataError && allEntries.length === 0 && dubWatches.size === 0) {
+  if (dataError && allEntries.length === 0 && dubWatches.size === 0 && follows.size === 0) {
     return (
       <div className="py-8">
         <ErrorState
@@ -562,8 +602,14 @@ function LibraryContent() {
         <div className="mt-6">
           <EmptyState
             icon={Bookmark}
-            title={activeTab === 'dub_watch' ? 'Sign in to view Dub Watch' : 'Sign in to view your library'}
-            message="Your tracked anime, ratings, and dub alerts are saved to your account."
+            title={
+              activeTab === 'dub_watch'
+                ? 'Sign in to view Dub Watch'
+                : activeTab === 'following'
+                  ? 'Sign in to view Following'
+                  : 'Sign in to view your library'
+            }
+            message="Your tracked anime, ratings, followed releases, and dub alerts are saved to your account."
             actionLabel="Sign in"
             actionHref={`/login?next=/library?tab=${activeTab}`}
             secondaryActionLabel="Create account"
@@ -584,7 +630,7 @@ function LibraryContent() {
       <LibraryHero
         view={view}
         onViewChange={toggleView}
-        showViewToggle={(pendingTab ?? activeTab) !== 'dub_watch'}
+        showViewToggle={(pendingTab ?? activeTab) !== 'dub_watch' && (pendingTab ?? activeTab) !== 'following'}
       />
 
       <StatusTabs
@@ -597,6 +643,22 @@ function LibraryContent() {
         <div className="mt-[26px]" aria-busy="true" aria-label="Loading library tab">
           <AnimeRowSkeleton count={6} />
         </div>
+      ) : activeTab === 'following' ? (
+        sortedFollows.length === 0 ? (
+          <div className="mt-[26px]">
+            <LibraryEmptyState variant="following" />
+          </div>
+        ) : (
+          <FollowingGrid
+            items={sortedFollows}
+            currentPage={followingPage}
+            onPageChange={(nextPage) => {
+              const qs = nextPage > 1 ? `?tab=following&fpage=${nextPage}` : '?tab=following';
+              router.replace(`/library${qs}`, { scroll: false });
+            }}
+            onUnfollow={(entry) => void handleUnfollowWithUndo(entry)}
+          />
+        )
       ) : activeTab === 'dub_watch' ? (
         sortedDubWatches.length === 0 ? (
           <div className="mt-[26px]">

@@ -2,7 +2,7 @@ import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import type { NextEpisodeInfo } from '@/lib/anilist/types';
 import type { DubStatus } from '@/lib/dubs/mydublist';
 
-export type LibraryTab = 'watching' | 'plan_to_watch' | 'completed' | 'dub_watch';
+export type LibraryTab = 'watching' | 'plan_to_watch' | 'completed' | 'following' | 'dub_watch';
 export type SortKey = 'updated' | 'title' | 'rating';
 
 export type DubWatchLabel = 'Waiting' | 'Dub started' | 'Fully dubbed';
