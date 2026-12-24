@@ -16,6 +16,7 @@ import {
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import type { DubStatus } from '@/lib/dubs/mydublist';
 import {
   DUB_WATCH_META,
   formatNextEpCountdown,
@@ -40,6 +41,7 @@ interface AnimeCardProps {
   onEdit?: (entry: LibraryEntry) => void;
   dubWatchLabel?: DubWatchLabel;
   onRemoveDubWatch?: () => void;
+  initialDubStatus?: DubStatus;
   footerSlot?: ReactNode;
 }
 
@@ -56,6 +58,7 @@ export function AnimeCard({
   onEdit,
   dubWatchLabel,
   onRemoveDubWatch,
+  initialDubStatus,
   footerSlot,
 }: AnimeCardProps) {
   const { entries, follows, toggleFollow } = useLibrary();
@@ -70,7 +73,7 @@ export function AnimeCard({
   }, [nowSecProp]);
 
   const nowSec = nowSecProp !== undefined ? nowSecProp : localNowSec;
-  const dubStatus = useDubStatus(anime.malId);
+  const dubStatus = useDubStatus(anime.malId, initialDubStatus);
   const entry = entryProp ?? entries.get(anime.id);
   const isUpcoming =
     variant === 'upcoming' ||

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Anime } from '@/lib/anilist/types';
+import type { DubStatus } from '@/lib/dubs/mydublist';
 import { getHomeRecommendationsAction } from '@/lib/actions/recommendations';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { AnimeCard } from '@/components/anime/AnimeCard';
@@ -12,6 +13,7 @@ import { SectionHeader } from './SectionHeader';
 export function HomeRecommended() {
   const { user, entries } = useLibrary();
   const [recs, setRecs] = useState<Anime[]>([]);
+  const [dubStatuses, setDubStatuses] = useState<Record<number, DubStatus> | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -44,9 +46,11 @@ export function HomeRecommended() {
           if (res.error) {
             setError(res.error);
             setRecs([]);
+            setDubStatuses(undefined);
           } else {
             setError(null);
             setRecs((res.data ?? []).slice(0, 6));
+            setDubStatuses(res.dubStatuses);
           }
         }
       })
@@ -54,6 +58,7 @@ export function HomeRecommended() {
         if (!cancelled) {
           setError('Can’t reach recommendations right now.');
           setRecs([]);
+          setDubStatuses(undefined);
         }
       })
       .finally(() => {
@@ -97,7 +102,13 @@ export function HomeRecommended() {
       />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {recs.map((anime, idx) => (
-          <AnimeCard key={anime.id} anime={anime} index={idx} metaMode="genre" />
+          <AnimeCard
+            key={anime.id}
+            anime={anime}
+            index={idx}
+            metaMode="genre"
+            initialDubStatus={anime.malId ? dubStatuses?.[anime.malId] : undefined}
+          />
         ))}
       </div>
     </section>

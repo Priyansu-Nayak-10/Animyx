@@ -5,8 +5,36 @@ import type { DubStatus } from '@/lib/dubs/mydublist';
 
 const clientDubCache = new Map<number, DubStatus>();
 const pendingIds = new Set<number>();
+const retryCounts = new Map<number, number>();
 const listeners = new Map<number, Set<(status: DubStatus) => void>>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+const MAX_CLIENT_RETRIES = 2;
+
+function scheduleRetry(ids: number[]) {
+  const retryable: number[] = [];
+  for (const id of ids) {
+    if (!listeners.has(id)) continue;
+    const count = retryCounts.get(id) ?? 0;
+    if (count >= MAX_CLIENT_RETRIES) continue;
+    retryCounts.set(id, count + 1);
+    retryable.push(id);
+  }
+  if (retryable.length === 0) return;
+
+  const delayMs = 1000 * Math.max(...retryable.map((id) => retryCounts.get(id) ?? 1));
+  setTimeout(() => {
+    for (const id of retryable) {
+      if (listeners.has(id) && !clientDubCache.has(id)) {
+        pendingIds.add(id);
+      }
+    }
+    if (pendingIds.size > 0 && !flushTimer) {
+      flushTimer = setTimeout(() => {
+        void flushBatch();
+      }, 30);
+    }
+  }, delayMs);
+}
 
 function notify(id: number, status: DubStatus) {
   const subs = listeners.get(id);
@@ -26,28 +54,44 @@ async function flushBatch() {
     const chunk = batch.slice(i, i + 100);
     try {
       const res = await fetch(`/api/dubs?ids=${chunk.join(',')}`);
-      if (!res.ok) continue;
+      if (!res.ok) {
+        scheduleRetry(chunk);
+        continue;
+      }
       const data = (await res.json()) as { statuses?: Record<string, DubStatus> };
       const statuses = data.statuses ?? {};
       for (const id of chunk) {
+        retryCounts.delete(id);
         const status = statuses[String(id)] ?? 'none';
         clientDubCache.set(id, status);
         notify(id, status);
       }
     } catch {
-      // Leave uncached so a later render can retry
+      // Leave uncached so a later render or scheduled retry can recover
+      scheduleRetry(chunk);
     }
   }
 }
 
-export function useDubStatus(malId: number | null | undefined): DubStatus {
+export function useDubStatus(
+  malId: number | null | undefined,
+  initialStatus?: DubStatus,
+): DubStatus {
   const validId = malId && Number.isInteger(malId) && malId > 0 ? malId : null;
   const [status, setStatus] = useState<DubStatus>(() =>
-    validId ? clientDubCache.get(validId) ?? 'none' : 'none',
+    initialStatus !== undefined
+      ? initialStatus
+      : validId
+        ? clientDubCache.get(validId) ?? 'none'
+        : 'none',
   );
 
   useEffect(() => {
     if (!validId) return;
+    if (initialStatus !== undefined) {
+      clientDubCache.set(validId, initialStatus);
+      return;
+    }
 
     const cached = clientDubCache.get(validId);
     if (cached) {
@@ -75,7 +119,11 @@ export function useDubStatus(malId: number | null | undefined): DubStatus {
         listeners.delete(validId);
       }
     };
-  }, [validId]);
+  }, [validId, initialStatus]);
 
-  return validId ? clientDubCache.get(validId) ?? status : 'none';
+  return initialStatus !== undefined
+    ? initialStatus
+    : validId
+      ? clientDubCache.get(validId) ?? status
+      : 'none';
 }
