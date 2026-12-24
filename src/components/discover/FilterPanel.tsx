@@ -281,7 +281,7 @@ export function FilterPanel({
           })}
         </div>
 
-        <div className="flex items-center gap-[10px] md:ml-auto max-md:w-full">
+        <div className="flex flex-wrap items-center gap-[10px] md:ml-auto max-md:w-full">
           {hasActiveFilters && (
             <button
               type="button"

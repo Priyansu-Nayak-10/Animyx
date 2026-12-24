@@ -19,7 +19,7 @@ export default function ContactPage() {
         Email:{' '}
         <a
           href={`mailto:${contactEmail}`}
-          className="font-medium text-accent underline-offset-4 hover:underline"
+          className="break-all font-medium text-accent underline-offset-4 hover:underline sm:break-normal"
         >
           {contactEmail}
         </a>

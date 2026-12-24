@@ -529,7 +529,7 @@ export function CalendarClient({
               <div
                 role="tablist"
                 aria-label="Days of week"
-                className="no-scrollbar relative mt-5 flex items-end gap-2.5 overflow-x-auto pt-2 pb-1 sm:grid sm:grid-cols-7 sm:overflow-visible sm:pb-0"
+                className="no-scrollbar relative mt-5 flex items-end gap-2.5 overflow-x-auto pt-2 pb-1 lg:grid lg:grid-cols-7 lg:overflow-visible lg:pb-0"
               >
                 {windowDays.map((tile) => {
                   const active = tile.ymd === activeDayMeta?.ymd;
@@ -548,7 +548,7 @@ export function CalendarClient({
                           'polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%)',
                       }}
                       className={cn(
-                        'relative flex min-w-[112px] shrink-0 flex-col justify-between overflow-hidden px-3.5 text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] sm:min-w-0 motion-reduce:transition-none',
+                        'relative flex min-w-[112px] shrink-0 flex-col justify-between overflow-hidden px-3.5 text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] lg:min-w-0 motion-reduce:transition-none',
                         active
                           ? 'min-h-[98px] -translate-y-0.5 bg-gradient-to-br from-[#8b5cf6] via-[#a855f7] to-[#d946ef] py-3 text-white shadow-[0_8px_30px_rgba(168,85,247,0.45)] motion-reduce:shadow-none'
                           : 'min-h-[88px] bg-[#14141f]/90 py-2.5 text-muted hover:bg-[#1a1a28]',

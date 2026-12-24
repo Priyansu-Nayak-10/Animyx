@@ -233,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* MAIN CONTENT AREA (offset by 14px + 120px rail + 32px gap = 166px on md+, 32px right/mobile padding) */}
-      <div className="flex min-h-screen min-w-0 flex-col px-8 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:pt-[14px] md:pr-8 md:pb-6 md:pl-[166px]">
+      <div className="flex min-h-screen min-w-0 flex-col px-4 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] sm:px-6 md:pt-[14px] md:pr-8 md:pb-6 md:pl-[166px]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
           {/* TOP BAR (md and up) */}
           <header className="relative z-30 mb-[14px] hidden h-16 items-center justify-between gap-4 rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex lg:gap-6">
@@ -342,7 +342,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute h-12 w-12 -skew-x-[10deg] rounded-[15px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
+                  className="absolute h-11 w-11 -skew-x-[10deg] rounded-[14px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
                 />
               )}
               {isProfileSlot && user ? (

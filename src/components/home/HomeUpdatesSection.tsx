@@ -82,7 +82,7 @@ export function HomeUpdatesSection({
           <div
             role="tablist"
             aria-label="Filter latest updates"
-            className="inline-flex items-center rounded-full border border-border bg-card p-1"
+            className="no-scrollbar inline-flex max-w-full items-center overflow-x-auto rounded-full border border-border bg-card p-1"
           >
             {FILTER_TABS.map((tab) => {
               const active = filter === tab.key;

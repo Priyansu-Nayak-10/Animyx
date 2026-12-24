@@ -173,7 +173,7 @@ export function LandingPage() {
             </span>
           </Link>
 
-          <nav aria-label="Primary Navigation" className="flex items-center gap-3 sm:gap-6">
+          <nav aria-label="Primary Navigation" className="flex items-center gap-2 sm:gap-6">
             <a
               href="#features"
               className="hidden text-sm font-medium text-slate-300 transition-colors hover:text-white md:inline-block"
@@ -194,14 +194,14 @@ export function LandingPage() {
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center rounded-full border border-purple-300/20 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-white transition-all hover:border-purple-300/45 hover:bg-white/[0.09] sm:text-sm"
+              className="inline-flex shrink-0 whitespace-nowrap items-center rounded-full border border-purple-300/20 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-white transition-all hover:border-purple-300/45 hover:bg-white/[0.09] sm:px-4 sm:text-sm"
             >
               Sign in
             </Link>
             <div className="drop-shadow-[0_6px_18px_rgba(168,85,247,0.45)]">
               <Link
                 href="/signup"
-                className="chamfer-btn inline-flex items-center rounded-tl-xl rounded-tr-xl rounded-bl-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] px-4 py-2.5 font-heading text-xs font-bold tracking-wide text-white transition-all hover:from-[#C084FC] hover:to-[#E879F9] active:scale-[0.98] sm:px-5 sm:text-sm"
+                className="chamfer-btn inline-flex shrink-0 whitespace-nowrap items-center rounded-tl-xl rounded-tr-xl rounded-bl-xl bg-gradient-to-r from-[#A855F7] to-[#D946EF] px-3.5 py-2.5 font-heading text-xs font-bold tracking-wide text-white transition-all hover:from-[#C084FC] hover:to-[#E879F9] active:scale-[0.98] sm:px-5 sm:text-sm"
               >
                 Get started
               </Link>

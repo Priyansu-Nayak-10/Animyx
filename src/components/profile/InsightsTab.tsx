@@ -184,7 +184,7 @@ export function InsightsTab({ data }: InsightsTabProps) {
                 </div>
               </div>
 
-              <ul className="min-w-0 flex-1 space-y-2">
+              <ul className="min-w-[160px] flex-1 space-y-2">
                 {topFormats.map((fmt, idx) => (
                   <li
                     key={fmt.name}
@@ -229,7 +229,7 @@ export function InsightsTab({ data }: InsightsTabProps) {
           </div>
 
           <div
-            className="mt-6 grid grid-cols-10 items-end gap-2"
+            className="mt-6 grid grid-cols-10 items-end gap-1 sm:gap-2"
             style={{ height: '140px' }}
           >
             {scoreDistribution.map((bucket) => {

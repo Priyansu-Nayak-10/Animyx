@@ -77,7 +77,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
       onTouchEnd={handleTouchEnd}
       className="relative overflow-hidden rounded-2xl border border-border bg-card"
     >
-      <div className="relative flex h-[300px] items-end p-5 md:h-[380px] md:items-center md:p-8">
+      <div className="relative flex min-h-[300px] items-end p-5 md:h-[380px] md:items-center md:p-8">
         {/* Background Artwork (right-weighted with left-to-right dark gradient) */}
         {bgSrc && (
           <div className="pointer-events-none absolute inset-0">
@@ -99,7 +99,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
         )}
 
         {/* Content */}
-        <div className="relative z-10 max-w-2xl space-y-2.5 pb-7 md:space-y-3 md:pb-0">
+        <div className="relative z-10 max-w-2xl space-y-2.5 pb-14 md:space-y-3 md:pb-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="accent-gradient inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white shadow-md">
               <Flame className="h-3.5 w-3.5" aria-hidden="true" />
