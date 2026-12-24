@@ -952,7 +952,7 @@ export function UpdatesClient({
                       type="button"
                       onClick={() => setPlayingTrailer(true)}
                       aria-label="Play PV trailer"
-                      className="relative z-10 flex h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-black/60 text-white shadow-2xl backdrop-blur-md transition-all hover:scale-105 hover:bg-purple-600/80 cursor-pointer"
+                      className="relative z-10 flex h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-black/60 text-white shadow-2xl backdrop-blur-md transition-all duration-200 hover:scale-[1.03] hover:bg-purple-600/80 motion-reduce:transition-none motion-reduce:transform-none cursor-pointer"
                     >
                       <Play className="ml-0.5 h-6 w-6 fill-current" />
                     </button>

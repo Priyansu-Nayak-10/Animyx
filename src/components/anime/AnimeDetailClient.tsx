@@ -660,7 +660,7 @@ export function AnimeDetailClient({
                             'repeating-linear-gradient(115deg, transparent 0 22px, rgba(196,181,253,0.04) 22px 24px)',
                         }}
                       />
-                      <span className="relative z-10 grid h-[76px] w-[76px] place-items-center rounded-full bg-[linear-gradient(135deg,#7c3aed,#c026d3)] shadow-[0_10px_36px_rgba(192,38,211,0.6)] transition-transform duration-300 group-hover:scale-110 motion-reduce:transition-none">
+                      <span className="relative z-10 grid h-[76px] w-[76px] place-items-center rounded-full bg-[linear-gradient(135deg,#7c3aed,#c026d3)] shadow-[0_10px_36px_rgba(192,38,211,0.6)] transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:transform-none">
                         <span
                           aria-hidden="true"
                           className="absolute -inset-2.5 animate-ping rounded-full border-2 border-[#e879f9]/45 motion-reduce:animate-none"
@@ -695,7 +695,7 @@ export function AnimeDetailClient({
                         <div key={c.id} className="group text-center">
                           <div
                             className={cn(
-                              'mx-auto grid h-[86px] w-[86px] place-items-center rounded-full p-[3px] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_10px_24px_rgba(192,38,211,0.5)] motion-reduce:transition-none',
+                              'mx-auto grid h-[86px] w-[86px] place-items-center rounded-full p-[3px] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_24px_rgba(192,38,211,0.5)] motion-reduce:transition-none motion-reduce:transform-none',
                               isMain
                                 ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)]'
                                 : 'bg-[rgba(196,181,253,0.25)]',
@@ -763,7 +763,7 @@ export function AnimeDetailClient({
                       <Link
                         key={rec.id}
                         href={`/anime/${rec.id}`}
-                        className="group block transition-all duration-300 hover:-translate-y-1.5 motion-reduce:transition-none"
+                        className="group block transition-all duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:transform-none"
                       >
                         <div
                           className="relative aspect-[2/3] w-full overflow-hidden bg-[#191927]"
@@ -779,7 +779,7 @@ export function AnimeDetailClient({
                               fill
                               unoptimized
                               sizes="(max-width: 768px) 33vw, 18vw"
-                              className="object-cover transition-transform duration-300 group-hover:scale-105"
+                              className="object-cover transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:transform-none"
                             />
                           ) : (
                             <span className="flex h-full w-full items-center justify-center font-[family-name:var(--font-display)] text-5xl text-white/15">
@@ -827,7 +827,7 @@ export function AnimeDetailClient({
                       <div key={c.id} className="group text-center">
                         <div
                           className={cn(
-                            'mx-auto grid h-[108px] w-[108px] place-items-center rounded-full p-[3px] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_10px_24px_rgba(192,38,211,0.5)] motion-reduce:transition-none',
+                            'mx-auto grid h-[108px] w-[108px] place-items-center rounded-full p-[3px] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_24px_rgba(192,38,211,0.5)] motion-reduce:transition-none motion-reduce:transform-none',
                             isMain
                               ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)]'
                               : 'bg-[rgba(196,181,253,0.25)]',
@@ -935,7 +935,7 @@ export function AnimeDetailClient({
                     <Link
                       key={rec.id}
                       href={`/anime/${rec.id}`}
-                      className="group block transition-all duration-300 hover:-translate-y-1.5 motion-reduce:transition-none"
+                      className="group block transition-all duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:transform-none"
                     >
                       <div
                         className="relative aspect-[2/3] w-full overflow-hidden bg-[#191927]"
@@ -951,7 +951,7 @@ export function AnimeDetailClient({
                             fill
                             unoptimized
                             sizes="(max-width: 768px) 33vw, 20vw"
-                            className="object-cover transition-transform duration-300 group-hover:scale-105"
+                            className="object-cover transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:transform-none"
                           />
                         ) : (
                           <span className="flex h-full w-full items-center justify-center font-[family-name:var(--font-display)] text-5xl text-white/15">

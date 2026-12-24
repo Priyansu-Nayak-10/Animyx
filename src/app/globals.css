@@ -169,13 +169,13 @@
   background: linear-gradient(160deg, rgba(21, 16, 36, 0.9) 0%, rgba(17, 13, 30, 0.96) 100%);
   border: 1px solid rgba(192, 132, 252, 0.14);
   box-shadow: 0 22px 50px -12px rgba(4, 2, 10, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.25s ease,
-              box-shadow 0.25s ease;
+  transition: transform 180ms ease-out,
+              border-color 180ms ease-out,
+              box-shadow 180ms ease-out;
 }
 
 .animyx-glass-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   border-color: rgba(168, 85, 247, 0.55);
   box-shadow: 0 26px 54px -10px rgba(4, 2, 10, 0.92),
               0 0 28px rgba(168, 85, 247, 0.22),
@@ -373,7 +373,7 @@
 @keyframes axUp {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -382,17 +382,17 @@
 }
 
 .ax-up {
-  animation: axUp 0.5s both;
+  animation: axUp 180ms ease-out both;
   animation-delay: var(--d, 0ms);
 }
 
 .ax-poster-wrap {
-  transition: transform 0.3s ease, filter 0.3s ease;
+  transition: transform 180ms ease-out, filter 180ms ease-out;
 }
 
 @media (hover: hover) {
   .ax-card:hover .ax-poster-wrap {
-    transform: translateY(-6px);
+    transform: translateY(-2px);
     filter: drop-shadow(0 10px 20px rgba(192, 38, 211, 0.5));
   }
 }
@@ -443,7 +443,7 @@
   overflow: hidden;
   background: var(--ax-card-2);
   border-radius: 14px;
-  transition: transform 0.25s ease, background-color 0.25s ease;
+  transition: transform 180ms ease-out, background-color 180ms ease-out;
 }
 
 .ax-row::before {
@@ -470,7 +470,7 @@
 }
 
 .ax-row:hover {
-  transform: translateX(6px);
+  transform: translateX(2px);
   background: #211f35;
 }
 
