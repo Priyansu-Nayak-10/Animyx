@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
@@ -39,7 +39,7 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
   const [password, setPassword] = useState('');
   const pending = usePendingStatus({
     slowAfterMs: 8000,
-    timeoutMs: 15000,
+    timeoutMs: 20000,
     timeoutMessage: 'Sign in timed out. Please try again.',
   });
   const [emailErr, setEmailErr] = useState('');
@@ -50,14 +50,62 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
       : '',
   );
   const [canRetry, setCanRetry] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
+  const redirectingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const loaderTokenRef = useRef<number | null>(null);
 
-  const loading = pending.isPending;
+  const loading = pending.isPending || redirecting;
   const safeTarget = safeNext(nextPath);
   const nextQuery = safeTarget !== '/' ? `?next=${encodeURIComponent(safeTarget)}` : '';
+
+  const clearPendingAndLoader = useCallback(() => {
+    pending.reset();
+    if (loaderTokenRef.current !== null) {
+      doneTopLoader(loaderTokenRef.current);
+      loaderTokenRef.current = null;
+    }
+  }, [pending]);
+
+  const completeSignInRedirect = useCallback(() => {
+    if (!mountedRef.current || redirectingRef.current) return;
+    redirectingRef.current = true;
+    submittingRef.current = false;
+    clearPendingAndLoader();
+    setNote('');
+    setCanRetry(false);
+    setRedirecting(true);
+    router.replace(safeTarget);
+    router.refresh();
+  }, [clearPendingAndLoader, router, safeTarget]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let unsubscribe: (() => void) | null = null;
+
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((event, session) => {
+        if (!mountedRef.current) return;
+        if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+          completeSignInRedirect();
+        }
+      });
+      unsubscribe = () => subscription.unsubscribe();
+    }
+
+    return () => {
+      mountedRef.current = false;
+      unsubscribe?.();
+      clearPendingAndLoader();
+    };
+  }, [clearPendingAndLoader, completeSignInRedirect]);
 
   const performSignIn = async () => {
     if (submittingRef.current) return;
@@ -99,16 +147,32 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
     const loaderToken = startTopLoader({
       id: 'signin',
       slowAfterMs: 8000,
-      timeoutMs: 15000,
+      timeoutMs: 20000,
       timeoutMessage: 'Sign in timed out. Please try again.',
     });
+    loaderTokenRef.current = loaderToken;
 
     const runId = pending.start(() => {
-      timedOut = true;
-      submittingRef.current = false;
-      setCanRetry(true);
-      setNote('Sign in timed out. Please try again.');
-      failTopLoader('Sign in timed out. Please try again.', undefined, loaderToken);
+      void (async () => {
+        if (!mountedRef.current || redirectingRef.current) return;
+        try {
+          const supabase = createClient();
+          const { data } = await supabase.auth.getSession();
+          if (!mountedRef.current || redirectingRef.current) return;
+          if (data?.session) {
+            completeSignInRedirect();
+            return;
+          }
+        } catch {
+          // Fall through to timeout UI if session check fails
+        }
+        if (!mountedRef.current || redirectingRef.current) return;
+        timedOut = true;
+        submittingRef.current = false;
+        setCanRetry(true);
+        setNote('Sign in timed out. Please try again.');
+        failTopLoader('Sign in timed out. Please try again.', undefined, loaderToken);
+      })();
     });
 
     try {
@@ -118,23 +182,24 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
         password,
       });
 
-      if (timedOut) return;
+      if (!mountedRef.current) return;
 
-      if (error) {
-        const msg = mapSignInError(error);
-        setNote(msg);
-        setCanRetry(false);
-        pending.fail(msg, runId);
-        failTopLoader(msg, undefined, loaderToken);
+      if (!error) {
+        navigating = true;
+        completeSignInRedirect();
         return;
       }
 
-      // Keep button disabled and spinner running until the next page appears (or safety timeout fires)
-      navigating = true;
-      router.replace(safeTarget);
-      router.refresh();
-    } catch {
       if (timedOut) return;
+
+      const msg = mapSignInError(error);
+      setNote(msg);
+      setCanRetry(false);
+      pending.fail(msg, runId);
+      failTopLoader(msg, undefined, loaderToken);
+      return;
+    } catch {
+      if (!mountedRef.current || timedOut) return;
       const msg = 'Something went wrong. Please try again.';
       setNote(msg);
       setCanRetry(true);
@@ -143,7 +208,6 @@ export function SignInForm({ nextPath, initialErrorCode }: SignInFormProps) {
     } finally {
       if (!navigating) {
         submittingRef.current = false;
-        doneTopLoader(loaderToken);
       }
     }
   };
