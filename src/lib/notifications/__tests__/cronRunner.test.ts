@@ -690,4 +690,46 @@ describe('cronRunner delivery reliability & preferences', () => {
     expect(db.anime_watch_state[0].last_notified_episode).toBe(1122);
     expect(db.anime_watch_state[0].next_episode).toBe(1123);
   });
+
+  it('sends one alert when last_notified_episode is null and episode 1 is due now', async () => {
+    const nowMs = Date.parse('2026-12-25T12:00:00.000Z');
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 701, status: 'watching', notify_episodes: true, title: 'Premiere Show' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 701,
+          last_status: 'RELEASING',
+          next_airing_at: Math.floor(nowMs / 1000) - 60,
+          next_episode: 1,
+          last_notified_episode: null,
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+    const anime = makeAnime({
+      id: 701,
+      title: 'Premiere Show',
+      nextEpisode: { episode: 2, airingAt: Math.floor(nowMs / 1000) + 7 * 86400 },
+    });
+
+    const res = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([anime]),
+      sendPhoto,
+      nowMs: () => nowMs,
+    });
+
+    expect(res.sent).toBe(1);
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+    expect(db.alerts).toHaveLength(1);
+    expect(db.alerts[0].dedupe_key).toBe('ep-1');
+    expect(db.anime_watch_state[0].last_notified_episode).toBe(1);
+    expect(db.anime_watch_state[0].next_episode).toBe(2);
+  });
 });

@@ -838,28 +838,35 @@ async function processAnimeEpisodeBatch(params: {
     const anilistId = row.anilist_id;
     const animeInfo = refreshedMap.get(anilistId);
 
-    // If last_notified_episode is null (no baseline), set baseline silently and do not backfill old episodes.
+    const highestAiredEp = computeHighestAiredEpisode(animeInfo, row, nowSec);
+
+    // If last_notified_episode is null (no baseline):
+    // - If Episode 1 is due/aired now (highestAiredEp === 1), notify Episode 1 normally (no backlog).
+    // - Otherwise, set a silent baseline and do not backfill old episodes.
     if (row.last_notified_episode === null || row.last_notified_episode === undefined) {
-      const baseline = computeBaselineEpisode(animeInfo, row, nowSec);
-      baselinedAnimeIds.add(anilistId);
-      await admin
-        .from('anime_watch_state')
-        .update({
-          last_notified_episode: baseline,
-          last_checked_at: new Date(nowMs()).toISOString(),
-        })
-        .eq('anilist_id', anilistId);
-      continue;
+      if (highestAiredEp !== 1) {
+        const baseline = computeBaselineEpisode(animeInfo, row, nowSec);
+        baselinedAnimeIds.add(anilistId);
+        await admin
+          .from('anime_watch_state')
+          .update({
+            last_notified_episode: baseline,
+            last_checked_at: new Date(nowMs()).toISOString(),
+          })
+          .eq('anilist_id', anilistId);
+        continue;
+      }
     }
 
-    const highestAiredEp = computeHighestAiredEpisode(animeInfo, row, nowSec);
-    if (highestAiredEp === null || highestAiredEp <= row.last_notified_episode) {
+    const effectiveLastNotified =
+      typeof row.last_notified_episode === 'number' ? row.last_notified_episode : 0;
+    if (highestAiredEp === null || highestAiredEp <= effectiveLastNotified) {
       // Nothing new aired; allow state refresh (next_airing_at / next_episode / last_status) below.
       terminalEpisodeAnimeIds.add(anilistId);
       continue;
     }
 
-    const fromEp = row.last_notified_episode + 1;
+    const fromEp = effectiveLastNotified + 1;
     const toEp = highestAiredEp;
     const total = row.episodes_total;
     const animeWatchers = watchersByAnime.get(anilistId) ?? [];
