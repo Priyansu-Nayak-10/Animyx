@@ -22,6 +22,8 @@ import { logNotificationError } from '@/lib/notifications/errorLog';
 
 export const BATCH_SIZE = 40;
 export const DEFAULT_TIME_BUDGET_MS = 45_000;
+export const DEFAULT_RECHECK_CAP = 40;
+export const RECHECK_COOLDOWN_MS = 3 * 60 * 60 * 1000;
 export const MAX_ALERT_ATTEMPTS = 3;
 export const STALE_CLAIM_MS = 2 * 60 * 1000;
 
@@ -121,6 +123,8 @@ export interface CronDeps {
   sendPhoto?: SendPhotoFn;
   nowMs?: () => number;
   timeBudgetMs?: number;
+  recheckCap?: number;
+  recheckCooldownMs?: number;
   staleClaimMs?: number;
   batchSize?: number;
   appUrl?: string;
@@ -708,6 +712,327 @@ async function sendFinishedAiringForAnime(params: {
   return { sent, allTerminal };
 }
 
+function computeHighestAiredEpisode(
+  animeInfo: Anime | undefined,
+  row: { next_episode?: number | null; next_airing_at?: number | null },
+  nowSec: number,
+): number | null {
+  if (animeInfo) {
+    if (
+      animeInfo.rawStatus === 'FINISHED' &&
+      typeof animeInfo.episodes === 'number' &&
+      animeInfo.episodes > 0
+    ) {
+      return animeInfo.episodes;
+    }
+    if (typeof animeInfo.nextEpisode?.episode === 'number') {
+      if (animeInfo.nextEpisode.airingAt <= nowSec) {
+        return animeInfo.nextEpisode.episode;
+      }
+      return animeInfo.nextEpisode.episode > 1 ? animeInfo.nextEpisode.episode - 1 : null;
+    }
+  }
+  if (
+    typeof row.next_episode === 'number' &&
+    typeof row.next_airing_at === 'number' &&
+    row.next_airing_at <= nowSec
+  ) {
+    return row.next_episode;
+  }
+  return null;
+}
+
+function computeBaselineEpisode(
+  animeInfo: Anime | undefined,
+  row: { next_episode?: number | null; next_airing_at?: number | null },
+  nowSec: number,
+): number | null {
+  if (animeInfo) {
+    return computeInitialLastNotifiedEpisode(animeInfo, nowSec);
+  }
+  if (typeof row.next_episode === 'number') {
+    if (typeof row.next_airing_at === 'number' && row.next_airing_at <= nowSec) {
+      return row.next_episode;
+    }
+    return Math.max(0, row.next_episode - 1);
+  }
+  return null;
+}
+
+interface WatchStateBatchRow {
+  anilist_id: number;
+  next_airing_at: number | null;
+  next_episode: number | null;
+  last_notified_episode: number | null;
+  episodes_total: number | null;
+  last_status: string | null;
+}
+
+async function processAnimeEpisodeBatch(params: {
+  admin: ReturnType<typeof createAdminClient>;
+  tgMap: Map<string, TelegramRecipient>;
+  sendPhoto: SendPhotoFn;
+  fetchAnimeByIds: (ids: number[]) => Promise<Anime[]>;
+  nowMs: () => number;
+  deadlineMs: number;
+  staleClaimMs: number;
+  appUrl: string;
+  rows: WatchStateBatchRow[];
+  jobLabel: string;
+}): Promise<{ sent: number }> {
+  const {
+    admin,
+    tgMap,
+    sendPhoto,
+    fetchAnimeByIds,
+    nowMs,
+    deadlineMs,
+    staleClaimMs,
+    appUrl,
+    rows,
+  } = params;
+
+  if (rows.length === 0) return { sent: 0 };
+
+  const batchIds = rows.map((d) => d.anilist_id);
+  let refreshed: Anime[] = [];
+  try {
+    refreshed = await fetchAnimeByIds(batchIds);
+    if (refreshed.length === 0 && batchIds.length > 0) {
+      console.warn('[cron] runEpisodesJob AniList returned empty response for batch:', batchIds.length);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('[cron] runEpisodesJob AniList fetch failed:', msg);
+    void logNotificationError({
+      admin,
+      source: 'cronRunner',
+      job: params.jobLabel,
+      message: `AniList fetch failed: ${msg}`,
+    });
+    refreshed = [];
+  }
+  const refreshedMap = new Map(refreshed.map((a) => [a.id, a]));
+
+  const { data: watchers } = await admin
+    .from('library_entries')
+    .select('user_id, anilist_id, mal_id, title, image_url, episodes_total, status')
+    .in('anilist_id', batchIds)
+    .eq('status', 'watching')
+    .eq('notify_episodes', true);
+
+  const watchersByAnime = new Map<number, typeof watchers>();
+  for (const w of watchers ?? []) {
+    const list = watchersByAnime.get(w.anilist_id as number) ?? [];
+    list.push(w);
+    watchersByAnime.set(w.anilist_id as number, list);
+  }
+
+  let sent = 0;
+  const nowSec = Math.floor(nowMs() / 1000);
+  const terminalEpisodeAnimeIds = new Set<number>();
+  const baselinedAnimeIds = new Set<number>();
+
+  for (const row of rows) {
+    if (nowMs() >= deadlineMs) break;
+    const anilistId = row.anilist_id;
+    const animeInfo = refreshedMap.get(anilistId);
+
+    // If last_notified_episode is null (no baseline), set baseline silently and do not backfill old episodes.
+    if (row.last_notified_episode === null || row.last_notified_episode === undefined) {
+      const baseline = computeBaselineEpisode(animeInfo, row, nowSec);
+      baselinedAnimeIds.add(anilistId);
+      await admin
+        .from('anime_watch_state')
+        .update({
+          last_notified_episode: baseline,
+          last_checked_at: new Date(nowMs()).toISOString(),
+        })
+        .eq('anilist_id', anilistId);
+      continue;
+    }
+
+    const highestAiredEp = computeHighestAiredEpisode(animeInfo, row, nowSec);
+    if (highestAiredEp === null || highestAiredEp <= row.last_notified_episode) {
+      // Nothing new aired; allow state refresh (next_airing_at / next_episode / last_status) below.
+      terminalEpisodeAnimeIds.add(anilistId);
+      continue;
+    }
+
+    const fromEp = row.last_notified_episode + 1;
+    const toEp = highestAiredEp;
+    const total = row.episodes_total;
+    const animeWatchers = watchersByAnime.get(anilistId) ?? [];
+    const rangeKeys: string[] = [];
+    for (let epNum = fromEp; epNum <= toEp; epNum += 1) {
+      rangeKeys.push(`ep-${epNum}`);
+    }
+
+    let allTerminal = true;
+    for (const w of animeWatchers) {
+      const userId = w.user_id as string;
+      const title = (w.title as string) || animeInfo?.title || `Anime #${anilistId}`;
+      const epTotal = (w.episodes_total as number | null) ?? total ?? animeInfo?.episodes ?? null;
+      const safeTitle = escapeTelegramHtml(title);
+      const imageUrl = pickAlertImage(animeInfo, w.image_url as string | null);
+      const malId = (w.mal_id as number | null) ?? animeInfo?.malId ?? null;
+
+      let unsentEps: number[] = [];
+      if (toEp === fromEp) {
+        unsentEps = [toEp];
+      } else {
+        const { data: existingAlerts } = await admin
+          .from('alerts')
+          .select('dedupe_key')
+          .eq('user_id', userId)
+          .eq('type', 'new_episode')
+          .eq('anilist_id', anilistId)
+          .in('dedupe_key', rangeKeys);
+        const existingSet = new Set((existingAlerts ?? []).map((a) => a.dedupe_key as string));
+        for (let epNum = fromEp; epNum <= toEp; epNum += 1) {
+          if (!existingSet.has(`ep-${epNum}`)) {
+            unsentEps.push(epNum);
+          }
+        }
+      }
+
+      if (unsentEps.length === 0) {
+        continue;
+      }
+
+      if (unsentEps.length === 1) {
+        const ep = unsentEps[0];
+        const epLabel = epTotal ? `Episode ${ep} / ${epTotal}` : `Episode ${ep}`;
+        const res = await sendDedupedTelegramCard({
+          admin,
+          tgMap,
+          sendPhoto,
+          nowMs,
+          staleClaimMs,
+          userId,
+          type: 'new_episode',
+          anilistId,
+          malId,
+          title,
+          imageUrl,
+          dedupeKey: `ep-${ep}`,
+          plainMessage: `${title} — ${epLabel} is out now!`,
+          htmlCaption: `<b>📺 New Episode</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(epLabel)} is out now!`,
+          inlineKeyboard: buildAlertKeyboard({
+            appUrl,
+            anilistId,
+            type: 'new_episode',
+            libraryStatus: w.status as string,
+          }),
+        });
+        if (res.sent) sent += 1;
+        if (!res.terminal) allTerminal = false;
+      } else {
+        const firstEp = unsentEps[0];
+        const lastEp = unsentEps[unsentEps.length - 1];
+        const rangeText = `Episodes ${firstEp}–${lastEp} have aired`;
+        const res = await sendDedupedTelegramCard({
+          admin,
+          tgMap,
+          sendPhoto,
+          nowMs,
+          staleClaimMs,
+          userId,
+          type: 'new_episode',
+          anilistId,
+          malId,
+          title,
+          imageUrl,
+          dedupeKey: `ep-${lastEp}`,
+          plainMessage: `${title} — ${rangeText}`,
+          htmlCaption: `<b>📺 New Episodes</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(rangeText)}`,
+          inlineKeyboard: buildAlertKeyboard({
+            appUrl,
+            anilistId,
+            type: 'new_episode',
+            libraryStatus: w.status as string,
+          }),
+        });
+        if (res.sent) sent += 1;
+        if (!res.terminal) allTerminal = false;
+
+        if (res.sent || res.reason === 'quiet_deferred') {
+          const recipient = tgMap.get(userId);
+          const nowIso = new Date(nowMs()).toISOString();
+          const extraRows = unsentEps
+            .filter((epNum) => epNum !== lastEp)
+            .map((epNum) => ({
+              user_id: userId,
+              type: 'new_episode',
+              anilist_id: anilistId,
+              mal_id: malId,
+              title,
+              image_url: imageUrl,
+              message: `${title} — ${rangeText}`,
+              dedupe_key: `ep-${epNum}`,
+              bot_env: recipient?.botEnv ?? 'prod',
+              status: 'sent',
+              attempts: 1,
+              claimed_at: nowIso,
+              sent_at: nowIso,
+            }));
+          if (extraRows.length > 0) {
+            await admin.from('alerts').insert(extraRows);
+          }
+        }
+      }
+    }
+
+    if (allTerminal) {
+      terminalEpisodeAnimeIds.add(anilistId);
+      await admin
+        .from('anime_watch_state')
+        .update({ last_notified_episode: toEp, last_checked_at: new Date(nowMs()).toISOString() })
+        .eq('anilist_id', anilistId);
+    }
+  }
+
+  if (nowMs() >= deadlineMs) return { sent };
+
+  for (const anime of refreshed) {
+    let finishedAllTerminal = true;
+    if (anime.rawStatus === 'FINISHED' && !baselinedAnimeIds.has(anime.id)) {
+      const finRes = await sendFinishedAiringForAnime({
+        admin,
+        tgMap,
+        sendPhoto,
+        nowMs,
+        staleClaimMs,
+        appUrl,
+        anime,
+      });
+      sent += finRes.sent;
+      finishedAllTerminal = finRes.allTerminal;
+    }
+
+    const canAdvanceEpisode =
+      terminalEpisodeAnimeIds.has(anime.id) || baselinedAnimeIds.has(anime.id);
+    await admin
+      .from('anime_watch_state')
+      .update({
+        ...(anime.rawStatus === 'FINISHED' && !finishedAllTerminal
+          ? {}
+          : { last_status: anime.rawStatus ?? null }),
+        ...(canAdvanceEpisode
+          ? {
+              next_airing_at: anime.nextEpisode?.airingAt ?? null,
+              next_episode: anime.nextEpisode?.episode ?? null,
+            }
+          : {}),
+        episodes_total: anime.episodes ?? null,
+        last_checked_at: new Date(nowMs()).toISOString(),
+      })
+      .eq('anilist_id', anime.id);
+  }
+
+  return { sent };
+}
+
 export async function runEpisodesJob(
   admin: ReturnType<typeof createAdminClient>,
   tgMap: Map<string, TelegramRecipient>,
@@ -720,11 +1045,14 @@ export async function runEpisodesJob(
   const staleClaimMs = deps.staleClaimMs ?? STALE_CLAIM_MS;
   const batchSize = deps.batchSize ?? BATCH_SIZE;
   const timeBudgetMs = deps.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
+  const recheckCap = deps.recheckCap ?? DEFAULT_RECHECK_CAP;
+  const recheckCooldownMs = deps.recheckCooldownMs ?? RECHECK_COOLDOWN_MS;
   const deadlineMs = nowMs() + timeBudgetMs;
   const appUrl = deps.appUrl ?? getAppBaseUrl();
 
   let sent = 0;
   let dueChecked = 0;
+  let rechecked = 0;
 
   // 0. Retry previously failed or crashed-after-claim alerts first
   const retryRes = await retryPendingAlerts({
@@ -755,136 +1083,28 @@ export async function runEpisodesJob(
         typeof r.next_episode === 'number' &&
         !seenAnimeIds.has(r.anilist_id as number) &&
         (r.last_notified_episode === null || r.last_notified_episode < r.next_episode),
-    );
+    ) as WatchStateBatchRow[];
 
     if (due.length === 0) break;
 
     for (const r of due) {
-      seenAnimeIds.add(r.anilist_id as number);
+      seenAnimeIds.add(r.anilist_id);
     }
     dueChecked += due.length;
 
-    const dueIds = due.map((d) => d.anilist_id as number);
-    let refreshed: Anime[] = [];
-    try {
-      refreshed = await fetchAnimeByIds(dueIds);
-      if (refreshed.length === 0 && dueIds.length > 0) {
-        console.warn('[cron] runEpisodesJob AniList returned empty response for batch:', dueIds.length);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn('[cron] runEpisodesJob AniList fetch failed:', msg);
-      void logNotificationError({
-        admin,
-        source: 'cronRunner',
-        job: 'episodes',
-        message: `AniList fetch failed: ${msg}`,
-      });
-      refreshed = [];
-    }
-    const refreshedMap = new Map(refreshed.map((a) => [a.id, a]));
-
-    const { data: watchers } = await admin
-      .from('library_entries')
-      .select('user_id, anilist_id, mal_id, title, image_url, episodes_total, status')
-      .in('anilist_id', dueIds)
-      .eq('status', 'watching')
-      .eq('notify_episodes', true);
-
-    const watchersByAnime = new Map<number, typeof watchers>();
-    for (const w of watchers ?? []) {
-      const list = watchersByAnime.get(w.anilist_id as number) ?? [];
-      list.push(w);
-      watchersByAnime.set(w.anilist_id as number, list);
-    }
-
-    const terminalEpisodeAnimeIds = new Set<number>();
-    for (const row of due) {
-      if (nowMs() >= deadlineMs) break;
-      const anilistId = row.anilist_id as number;
-      const ep = row.next_episode as number;
-      const total = row.episodes_total as number | null;
-      const animeWatchers = watchersByAnime.get(anilistId) ?? [];
-      const animeInfo = refreshedMap.get(anilistId);
-
-      let allTerminal = true;
-      for (const w of animeWatchers) {
-        const title = (w.title as string) || animeInfo?.title || `Anime #${anilistId}`;
-        const epTotal = (w.episodes_total as number | null) ?? total ?? animeInfo?.episodes ?? null;
-        const epLabel = epTotal ? `Episode ${ep} / ${epTotal}` : `Episode ${ep}`;
-        const safeTitle = escapeTelegramHtml(title);
-
-        const res = await sendDedupedTelegramCard({
-          admin,
-          tgMap,
-          sendPhoto,
-          nowMs,
-          staleClaimMs,
-          userId: w.user_id as string,
-          type: 'new_episode',
-          anilistId,
-          malId: (w.mal_id as number | null) ?? animeInfo?.malId ?? null,
-          title,
-          imageUrl: pickAlertImage(animeInfo, w.image_url as string | null),
-          dedupeKey: `ep-${ep}`,
-          plainMessage: `${title} — ${epLabel} is out now!`,
-          htmlCaption: `<b>📺 New Episode</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(epLabel)} is out now!`,
-          inlineKeyboard: buildAlertKeyboard({
-            appUrl,
-            anilistId,
-            type: 'new_episode',
-            libraryStatus: w.status as string,
-          }),
-        });
-        if (res.sent) sent += 1;
-        if (!res.terminal) allTerminal = false;
-      }
-
-      if (allTerminal) {
-        terminalEpisodeAnimeIds.add(anilistId);
-        await admin
-          .from('anime_watch_state')
-          .update({ last_notified_episode: ep, last_checked_at: new Date(nowMs()).toISOString() })
-          .eq('anilist_id', anilistId);
-      }
-    }
-
-    if (nowMs() >= deadlineMs) break;
-
-    for (const anime of refreshed) {
-      let finishedAllTerminal = true;
-      if (anime.rawStatus === 'FINISHED') {
-        const finRes = await sendFinishedAiringForAnime({
-          admin,
-          tgMap,
-          sendPhoto,
-          nowMs,
-          staleClaimMs,
-          appUrl,
-          anime,
-        });
-        sent += finRes.sent;
-        finishedAllTerminal = finRes.allTerminal;
-      }
-
-      const canAdvanceEpisode = terminalEpisodeAnimeIds.has(anime.id);
-      await admin
-        .from('anime_watch_state')
-        .update({
-          ...(anime.rawStatus === 'FINISHED' && !finishedAllTerminal
-            ? {}
-            : { last_status: anime.rawStatus ?? null }),
-          ...(canAdvanceEpisode
-            ? {
-                next_airing_at: anime.nextEpisode?.airingAt ?? null,
-                next_episode: anime.nextEpisode?.episode ?? null,
-              }
-            : {}),
-          episodes_total: anime.episodes ?? null,
-          last_checked_at: new Date(nowMs()).toISOString(),
-        })
-        .eq('anilist_id', anime.id);
-    }
+    const batchRes = await processAnimeEpisodeBatch({
+      admin,
+      tgMap,
+      sendPhoto,
+      fetchAnimeByIds,
+      nowMs,
+      deadlineMs,
+      staleClaimMs,
+      appUrl,
+      rows: due,
+      jobLabel: 'episodes',
+    });
+    sent += batchRes.sent;
 
     if (due.length < batchSize) break;
   }
@@ -1114,7 +1334,75 @@ export async function runEpisodesJob(
     }
   }
 
-  return { dueChecked, retried: retryRes.retried, sent };
+  // 3. Recheck tracked RELEASING anime with missing or past/stuck next_airing_at (oldest-checked first, capped)
+  if (nowMs() < deadlineMs && recheckCap > 0) {
+    const { data: trackedWatchRows } = await admin
+      .from('library_entries')
+      .select('anilist_id')
+      .eq('status', 'watching')
+      .eq('notify_episodes', true);
+
+    const trackedIds = Array.from(
+      new Set((trackedWatchRows ?? []).map((r) => r.anilist_id as number)),
+    ).filter((id) => !seenAnimeIds.has(id));
+
+    if (trackedIds.length > 0) {
+      const nowSec = Math.floor(nowMs() / 1000);
+      const { data: watchStates } = await admin
+        .from('anime_watch_state')
+        .select(
+          'anilist_id, next_airing_at, next_episode, last_notified_episode, episodes_total, last_status, last_checked_at',
+        )
+        .in('anilist_id', trackedIds);
+
+      const candidates = (watchStates ?? [])
+        .filter((r) => {
+          const aid = r.anilist_id as number;
+          if (seenAnimeIds.has(aid)) return false;
+          const st = r.last_status as string | null;
+          if (st !== 'RELEASING' && st !== null && st !== undefined) return false;
+          const nextAt = r.next_airing_at as number | null | undefined;
+          if (nextAt !== null && nextAt !== undefined && nextAt > nowSec) return false;
+          const lastChecked = r.last_checked_at as string | null | undefined;
+          if (lastChecked) {
+            const lastMs = Date.parse(lastChecked);
+            if (!Number.isNaN(lastMs) && nowMs() - lastMs < recheckCooldownMs) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const sa = (a.last_checked_at as string | null) ?? '';
+          const sb = (b.last_checked_at as string | null) ?? '';
+          return sa.localeCompare(sb);
+        })
+        .slice(0, recheckCap) as WatchStateBatchRow[];
+
+      for (let i = 0; i < candidates.length; i += batchSize) {
+        if (nowMs() >= deadlineMs) break;
+        const batch = candidates.slice(i, i + batchSize);
+        for (const r of batch) seenAnimeIds.add(r.anilist_id);
+        rechecked += batch.length;
+
+        const batchRes = await processAnimeEpisodeBatch({
+          admin,
+          tgMap,
+          sendPhoto,
+          fetchAnimeByIds,
+          nowMs,
+          deadlineMs,
+          staleClaimMs,
+          appUrl,
+          rows: batch,
+          jobLabel: 'episodes',
+        });
+        sent += batchRes.sent;
+      }
+    }
+  }
+
+  return { dueChecked, rechecked, recheckCap, retried: retryRes.retried, sent };
 }
 
 export async function runDailyJob(

@@ -515,4 +515,179 @@ describe('cronRunner delivery reliability & preferences', () => {
     expect(sendPhoto).toHaveBeenCalledTimes(1);
     expect(db.alerts[0].status).toBe('sent');
   });
+
+  it('rechecks tracked RELEASING anime with missing/stuck next_airing_at, caps rechecks, and skips FINISHED', async () => {
+    const nowMs = Date.parse('2026-12-25T12:00:00.000Z');
+    const oldChecked = '2026-12-25T06:00:00.000Z';
+    const recentChecked = '2026-12-25T11:30:00.000Z';
+
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 1, status: 'watching', notify_episodes: true, title: 'Null Next' },
+        { user_id: 'u1', anilist_id: 2, status: 'watching', notify_episodes: true, title: 'Stuck Past' },
+        { user_id: 'u1', anilist_id: 3, status: 'watching', notify_episodes: true, title: 'Finished Show' },
+        { user_id: 'u1', anilist_id: 4, status: 'watching', notify_episodes: true, title: 'Recent Cooldown' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 1,
+          last_status: 'RELEASING',
+          next_airing_at: null,
+          next_episode: null,
+          last_notified_episode: 4,
+          last_checked_at: oldChecked,
+        },
+        {
+          anilist_id: 2,
+          last_status: 'RELEASING',
+          next_airing_at: Math.floor(nowMs / 1000) - 7200,
+          next_episode: 5,
+          last_notified_episode: 5,
+          last_checked_at: '2026-12-25T07:00:00.000Z',
+        },
+        {
+          anilist_id: 3,
+          last_status: 'FINISHED',
+          next_airing_at: null,
+          next_episode: null,
+          last_notified_episode: 12,
+          last_checked_at: oldChecked,
+        },
+        {
+          anilist_id: 4,
+          last_status: 'RELEASING',
+          next_airing_at: null,
+          next_episode: null,
+          last_notified_episode: 2,
+          last_checked_at: recentChecked,
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+    const fetchAnimeByIds = vi.fn().mockResolvedValue([
+      makeAnime({
+        id: 1,
+        title: 'Null Next',
+        nextEpisode: { episode: 6, airingAt: Math.floor(nowMs / 1000) + 86400 },
+      }),
+    ]);
+
+    const res = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds,
+      sendPhoto,
+      nowMs: () => nowMs,
+      recheckCap: 1,
+    });
+
+    expect(res.dueChecked).toBe(0);
+    expect(res.rechecked).toBe(1);
+    expect(res.recheckCap).toBe(1);
+    // Oldest-checked eligible (id 1) was rechecked; id 3 (FINISHED) and id 4 (cooldown) were skipped; id 2 capped
+    expect(fetchAnimeByIds).toHaveBeenCalledWith([1]);
+    // Ep 5 aired between checks (4 -> 5, next is 6)
+    expect(res.sent).toBe(1);
+    expect(db.alerts).toHaveLength(1);
+    expect(db.alerts[0].dedupe_key).toBe('ep-5');
+    expect(db.anime_watch_state[0].next_episode).toBe(6);
+  });
+
+  it('sends ONE combined message for multiple missed episodes, records every ep key, and never duplicates', async () => {
+    const nowMs = Date.parse('2026-12-25T12:00:00.000Z');
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 501, status: 'watching', notify_episodes: true, title: 'Multi Ep Show' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 501,
+          last_status: 'RELEASING',
+          next_airing_at: Math.floor(nowMs / 1000) - 3600,
+          next_episode: 4,
+          last_notified_episode: 3,
+          last_checked_at: '2026-12-25T06:00:00.000Z',
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+    const anime = makeAnime({
+      id: 501,
+      title: 'Multi Ep Show',
+      nextEpisode: { episode: 7, airingAt: Math.floor(nowMs / 1000) + 86400 },
+    });
+
+    const first = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([anime]),
+      sendPhoto,
+      nowMs: () => nowMs,
+    });
+
+    expect(first.sent).toBe(1);
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+    expect(sendPhoto.mock.calls[0][0].caption).toContain('Episodes 4–6 have aired');
+    expect(db.alerts.map((a) => a.dedupe_key).sort()).toEqual(['ep-4', 'ep-5', 'ep-6']);
+    expect(db.anime_watch_state[0].last_notified_episode).toBe(6);
+
+    // Second run must send nothing
+    const second = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([anime]),
+      sendPhoto,
+      nowMs: () => nowMs + 600_000,
+    });
+    expect(second.sent).toBe(0);
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets a silent baseline and sends no backlog for a 1,000+ episode anime with no baseline', async () => {
+    const nowMs = Date.parse('2026-12-25T12:00:00.000Z');
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 21, status: 'watching', notify_episodes: true, title: 'One Piece' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 21,
+          last_status: 'RELEASING',
+          next_airing_at: null,
+          next_episode: null,
+          last_notified_episode: null,
+          last_checked_at: '2026-12-25T06:00:00.000Z',
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+    const onePiece = makeAnime({
+      id: 21,
+      title: 'One Piece',
+      episodes: null,
+      nextEpisode: { episode: 1123, airingAt: Math.floor(nowMs / 1000) + 86400 },
+    });
+
+    const res = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([onePiece]),
+      sendPhoto,
+      nowMs: () => nowMs,
+    });
+
+    expect(res.rechecked).toBe(1);
+    expect(res.sent).toBe(0);
+    expect(sendPhoto).not.toHaveBeenCalled();
+    expect(db.alerts).toHaveLength(0);
+    expect(db.anime_watch_state[0].last_notified_episode).toBe(1122);
+    expect(db.anime_watch_state[0].next_episode).toBe(1123);
+  });
 });
