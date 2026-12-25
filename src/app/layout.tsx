@@ -4,6 +4,7 @@ import './globals.css';
 import { ToastProvider } from '@/components/ui/Toast';
 import { LibraryProvider } from '@/components/providers/LibraryProvider';
 import { AppShell } from '@/components/layout/AppShell';
+import { ServiceWorkerRegister } from '@/components/pwa/ServiceWorkerRegister';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -50,6 +51,11 @@ export const metadata: Metadata = {
   },
   description: 'Track anime, explore seasonal releases, and get release alerts with Animyx.',
   manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Animyx',
+  },
   icons: {
     icon: [
       { url: '/icon.png', type: 'image/png', sizes: '512x512' },
@@ -77,6 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${inter.variable} ${sora.variable} ${bebasNeue.variable} ${outfit.variable} ${notoSansJp.variable}`}
     >
       <body className="min-h-screen bg-bg text-text antialiased">
+        <ServiceWorkerRegister />
         <ToastProvider>
           <LibraryProvider>
             <AppShell>{children}</AppShell>
