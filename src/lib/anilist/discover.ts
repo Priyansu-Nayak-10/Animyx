@@ -120,9 +120,25 @@ export async function discoverAnime(input: DiscoverQueryInput): Promise<Discover
     };
   }
 
-  // Large result set (> 50 items): AniList total/lastPage are inaccurate,
-  // so paginate at 18/page driven solely by hasNextPage.
+  // Large result set (> 50 items): estimate totalPages from AniList pageInfo.total
+  // and refine with hasNextPage so Paginator always shows 1, 2 ... lastPage.
+  const rawTotal = firstPage.pagination.total;
+  const estimatedTotalPages =
+    rawTotal > 0 ? Math.max(2, Math.ceil(rawTotal / PAGE_SIZE)) : 0;
+
   if (requestedPage === 1) {
+    if (estimatedTotalPages > 0) {
+      return {
+        mode: 'exact',
+        items: firstPage.data.slice(0, PAGE_SIZE),
+        currentPage: 1,
+        totalPages: estimatedTotalPages,
+        totalCount: rawTotal,
+        hasNextPage: true,
+        correctedQuery,
+        originalQuery,
+      };
+    }
     return {
       mode: 'unknown',
       items: firstPage.data.slice(0, PAGE_SIZE),
@@ -134,6 +150,19 @@ export async function discoverAnime(input: DiscoverQueryInput): Promise<Discover
   }
 
   if (requestedPage === 2 && firstPage.data.length >= PAGE_SIZE * 2) {
+    const hasMore = firstPage.data.length > PAGE_SIZE * 2 || estimatedTotalPages > 2;
+    if (estimatedTotalPages > 0) {
+      return {
+        mode: 'exact',
+        items: firstPage.data.slice(PAGE_SIZE, PAGE_SIZE * 2),
+        currentPage: 2,
+        totalPages: Math.max(hasMore ? 3 : 2, estimatedTotalPages),
+        totalCount: rawTotal,
+        hasNextPage: hasMore,
+        correctedQuery,
+        originalQuery,
+      };
+    }
     return {
       mode: 'unknown',
       items: firstPage.data.slice(PAGE_SIZE, PAGE_SIZE * 2),
@@ -153,11 +182,44 @@ export async function discoverAnime(input: DiscoverQueryInput): Promise<Discover
 
   if (pageRes.data.length === 0) {
     // Out-of-range page fallback
+    if (estimatedTotalPages > 0) {
+      return {
+        mode: 'exact',
+        items: firstPage.data.slice(0, PAGE_SIZE),
+        currentPage: 1,
+        totalPages: estimatedTotalPages,
+        totalCount: rawTotal,
+        hasNextPage: true,
+        correctedQuery,
+        originalQuery,
+      };
+    }
     return {
       mode: 'unknown',
       items: firstPage.data.slice(0, PAGE_SIZE),
       currentPage: 1,
       hasNextPage: true,
+      correctedQuery,
+      originalQuery,
+    };
+  }
+
+  const pageTotal = pageRes.pagination.total || rawTotal;
+  const pageLast = pageRes.pagination.hasNextPage
+    ? Math.max(
+        requestedPage + 1,
+        pageRes.pagination.lastPage > 1 ? pageRes.pagination.lastPage : estimatedTotalPages,
+      )
+    : requestedPage;
+
+  if (pageLast > 0) {
+    return {
+      mode: 'exact',
+      items: pageRes.data,
+      currentPage: requestedPage,
+      totalPages: pageLast,
+      totalCount: pageTotal > 0 ? pageTotal : undefined,
+      hasNextPage: pageRes.pagination.hasNextPage,
       correctedQuery,
       originalQuery,
     };

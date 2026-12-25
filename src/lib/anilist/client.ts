@@ -720,7 +720,9 @@ export async function searchReleasedAnime(
     ) {
       Page(page: $page, perPage: $perPage) {
         pageInfo {
+          total
           currentPage
+          lastPage
           hasNextPage
           perPage
         }
@@ -801,14 +803,18 @@ export async function searchReleasedAnime(
   }>('SearchReleasedAnime', query, variables, ANILIST_REVALIDATE.SEARCH);
 
   const pageInfo = data.Page?.pageInfo;
+  const perPage = pageInfo?.perPage ?? (params.limit ?? 20);
+  const total = pageInfo?.total ?? 0;
+  const lastPage =
+    pageInfo?.lastPage ?? (total > 0 ? Math.max(1, Math.ceil(total / perPage)) : 1);
   return {
     data: (data.Page?.media ?? []).map(normalizeAnime),
     pagination: {
-      total: 0,
+      total,
       currentPage: pageInfo?.currentPage ?? (params.page ?? 1),
-      lastPage: 1,
+      lastPage,
       hasNextPage: Boolean(pageInfo?.hasNextPage),
-      perPage: pageInfo?.perPage ?? (params.limit ?? 20),
+      perPage,
     },
   };
 }

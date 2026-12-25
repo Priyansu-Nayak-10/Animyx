@@ -1629,7 +1629,7 @@ export function StudiosClient({
                   </div>
 
                   <Paginator
-                    mode={isInitialIncomplete ? 'unknown' : 'exact'}
+                    mode="exact"
                     currentPage={safePage}
                     totalPages={totalPages}
                     hasNextPage={safePage < totalPages || isInitialIncomplete}
