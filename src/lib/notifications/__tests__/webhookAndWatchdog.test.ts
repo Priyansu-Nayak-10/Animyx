@@ -96,6 +96,8 @@ describe('webhook link tokens, shared chat guard, and watchdog/dev alerts', () =
       cron_job_runs: [
         { id: 1, job: 'episodes', status: 'success', started_at: threeHoursAgo, finished_at: threeHoursAgo },
         { id: 2, job: 'daily', status: 'success', started_at: oneHourAgo, finished_at: oneHourAgo },
+        { id: 3, job: 'sequels', status: 'success', started_at: oneHourAgo, finished_at: oneHourAgo },
+        { id: 4, job: 'dubs', status: 'success', started_at: oneHourAgo, finished_at: oneHourAgo },
       ],
     });
     const admin = createMockAdminClient(dbState.db) as never;
@@ -104,6 +106,8 @@ describe('webhook link tokens, shared chat guard, and watchdog/dev alerts', () =
     const first = await runWatchdogCheck(admin, now, sendAlert);
     expect(first.episodesOverdue).toBe(true);
     expect(first.dailyOverdue).toBe(false);
+    expect(first.sequelsOverdue).toBe(false);
+    expect(first.dubsOverdue).toBe(false);
     expect(first.alertsSent).toBe(1);
 
     // Second check during same outage does not spam
@@ -113,7 +117,7 @@ describe('webhook link tokens, shared chat guard, and watchdog/dev alerts', () =
     // Recovery after episodes cron succeeds
     const freshIso = new Date(now + 35 * 60_000).toISOString();
     dbState.db.cron_job_runs.push({
-      id: 3,
+      id: 5,
       job: 'episodes',
       status: 'success',
       started_at: freshIso,
@@ -123,6 +127,38 @@ describe('webhook link tokens, shared chat guard, and watchdog/dev alerts', () =
     expect(recovered.episodesOverdue).toBe(false);
     expect(recovered.recoveriesSent).toBe(1);
     expect(sendAlert).toHaveBeenCalledTimes(2);
+  });
+
+  it('watchdog covers sequels and dubs overdue and recovery alerts', async () => {
+    const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const recentIso = new Date(now - 30 * 60_000).toISOString();
+    const staleIso = new Date(now - 15 * 60 * 60 * 1000).toISOString();
+
+    dbState.db = createMockDb({
+      cron_job_runs: [
+        { id: 1, job: 'episodes', status: 'success', started_at: recentIso, finished_at: recentIso },
+        { id: 2, job: 'daily', status: 'success', started_at: recentIso, finished_at: recentIso },
+        { id: 3, job: 'sequels', status: 'success', started_at: staleIso, finished_at: staleIso },
+        { id: 4, job: 'dubs', status: 'success', started_at: staleIso, finished_at: staleIso },
+      ],
+    });
+    const admin = createMockAdminClient(dbState.db) as never;
+    const sendAlert = vi.fn().mockResolvedValue({ ok: true });
+
+    const overdue = await runWatchdogCheck(admin, now, sendAlert);
+    expect(overdue.sequelsOverdue).toBe(true);
+    expect(overdue.dubsOverdue).toBe(true);
+    expect(overdue.alertsSent).toBe(2);
+
+    const recoveredIso = new Date(now + 10 * 60_000).toISOString();
+    dbState.db.cron_job_runs.push(
+      { id: 5, job: 'sequels', status: 'success', started_at: recoveredIso, finished_at: recoveredIso },
+      { id: 6, job: 'dubs', status: 'success', started_at: recoveredIso, finished_at: recoveredIso },
+    );
+    const rec = await runWatchdogCheck(admin, now + 15 * 60_000, sendAlert);
+    expect(rec.sequelsOverdue).toBe(false);
+    expect(rec.dubsOverdue).toBe(false);
+    expect(rec.recoveriesSent).toBe(2);
   });
 
   it('sends 403 spike alert and daily health summary to DEV_TELEGRAM_CHAT_ID', async () => {

@@ -2,7 +2,7 @@ export type DubStatus = 'full' | 'partial' | 'none';
 
 const MYDUBLIST_URL =
   'https://raw.githubusercontent.com/Joelis57/MyDubList/main/dubs/counts/dubbed_english.json';
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const CACHE_TTL_MS = 11 * 60 * 60 * 1000; // 11 hours (<= 12h for twice-daily cron)
 const FETCH_TIMEOUT_MS = 15_000;
 const FETCH_MAX_ATTEMPTS = 2;
 const FETCH_RETRY_DELAY_MS = 300;

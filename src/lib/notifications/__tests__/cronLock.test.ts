@@ -16,8 +16,16 @@ describe('cronLock per-job DB lease', () => {
     const otherJob = await acquireCronLock(admin, 'daily');
     expect(otherJob.acquired).toBe(true);
 
+    const sequelsJob = await acquireCronLock(admin, 'sequels');
+    expect(sequelsJob.acquired).toBe(true);
+
+    const dubsJob = await acquireCronLock(admin, 'dubs');
+    expect(dubsJob.acquired).toBe(true);
+
     await releaseCronLock(admin, 'episodes', first);
     await releaseCronLock(admin, 'daily', otherJob);
+    await releaseCronLock(admin, 'sequels', sequelsJob);
+    await releaseCronLock(admin, 'dubs', dubsJob);
 
     const afterRelease = await acquireCronLock(admin, 'episodes');
     expect(afterRelease.acquired).toBe(true);

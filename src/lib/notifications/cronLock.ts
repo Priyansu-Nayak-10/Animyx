@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
-export type CronLockJob = 'episodes' | 'daily' | 'digest';
+export type CronLockJob = 'episodes' | 'daily' | 'digest' | 'sequels' | 'dubs';
 
 export interface CronLease {
   acquired: boolean;

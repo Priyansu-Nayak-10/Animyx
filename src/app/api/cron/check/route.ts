@@ -4,7 +4,9 @@ import { safeEqual } from '@/lib/security';
 import {
   getActiveTelegramMap,
   runDailyJob,
+  runDubsJob,
   runEpisodesJob,
+  runSequelsJob,
   type SendPhotoFn,
 } from '@/lib/notifications/cronRunner';
 import { sendTelegramPhoto } from '@/lib/notifications/telegram';
@@ -27,8 +29,11 @@ function isProductionCronRuntime(): boolean {
   );
 }
 
-function normalizeJobName(raw: string | null): 'episodes' | 'daily' | 'all' {
-  if (raw === 'daily' || raw === 'all') return raw;
+type CronCheckJob = 'episodes' | 'daily' | 'sequels' | 'dubs' | 'all';
+type CronCheckLockJob = 'episodes' | 'daily' | 'sequels' | 'dubs';
+
+function normalizeJobName(raw: string | null): CronCheckJob {
+  if (raw === 'daily' || raw === 'sequels' || raw === 'dubs' || raw === 'all') return raw;
   return 'episodes';
 }
 
@@ -56,9 +61,9 @@ async function handleCron(req: Request) {
     });
   }
 
-  const lockNames: Array<'episodes' | 'daily'> =
-    job === 'all' ? ['episodes', 'daily'] : [job];
-  const acquiredLeases: Array<{ job: 'episodes' | 'daily'; lease: CronLease }> = [];
+  const lockNames: CronCheckLockJob[] =
+    job === 'all' ? ['episodes', 'daily', 'sequels', 'dubs'] : [job];
+  const acquiredLeases: Array<{ job: CronCheckLockJob; lease: CronLease }> = [];
 
   for (const lockName of lockNames) {
     const lease = await acquireCronLock(admin, lockName);
@@ -141,11 +146,73 @@ async function handleCron(req: Request) {
       return NextResponse.json({ ok: true, job: 'daily', ...daily, alertsFailed });
     }
 
+    if (job === 'sequels') {
+      const sequels = await runSequelsJob(admin, tgMap, deps);
+      if (runId !== null) {
+        await admin
+          .from('cron_job_runs')
+          .update({
+            status: 'success',
+            finished_at: new Date().toISOString(),
+            alerts_sent: sequels.sent,
+            alerts_failed: alertsFailed,
+            summary: sequels,
+            error_message: lastSendError,
+          })
+          .eq('id', runId);
+      }
+      await Promise.all([
+        maybeSendFailureWarning({
+          admin,
+          runId,
+          job: 'sequels',
+          status: 'success',
+          alertsSent: sequels.sent,
+          alertsFailed,
+          errorMessage: lastSendError,
+        }).catch(() => null),
+        maybeSend403SpikeAlert(admin).catch(() => null),
+      ]);
+      return NextResponse.json({ ok: true, job: 'sequels', ...sequels, alertsFailed });
+    }
+
+    if (job === 'dubs') {
+      const dubs = await runDubsJob(admin, tgMap, deps);
+      if (runId !== null) {
+        await admin
+          .from('cron_job_runs')
+          .update({
+            status: 'success',
+            finished_at: new Date().toISOString(),
+            alerts_sent: dubs.sent,
+            alerts_failed: alertsFailed,
+            summary: dubs,
+            error_message: lastSendError,
+          })
+          .eq('id', runId);
+      }
+      await Promise.all([
+        maybeSendFailureWarning({
+          admin,
+          runId,
+          job: 'dubs',
+          status: 'success',
+          alertsSent: dubs.sent,
+          alertsFailed,
+          errorMessage: lastSendError,
+        }).catch(() => null),
+        maybeSend403SpikeAlert(admin).catch(() => null),
+      ]);
+      return NextResponse.json({ ok: true, job: 'dubs', ...dubs, alertsFailed });
+    }
+
     if (job === 'all') {
       const episodes = await runEpisodesJob(admin, tgMap, deps);
       const daily = await runDailyJob(admin, tgMap, deps);
-      const totalSent = episodes.sent + daily.sent;
-      const summary = { episodes, daily };
+      const sequels = await runSequelsJob(admin, tgMap, deps);
+      const dubs = await runDubsJob(admin, tgMap, deps);
+      const totalSent = episodes.sent + daily.sent + sequels.sent + dubs.sent;
+      const summary = { episodes, daily, sequels, dubs };
       if (runId !== null) {
         await admin
           .from('cron_job_runs')
@@ -173,7 +240,7 @@ async function handleCron(req: Request) {
         sendDailyHealthSummary(admin, daily.skipped).catch(() => null),
         pruneOldErrorLogs(admin).catch(() => 0),
       ]);
-      return NextResponse.json({ ok: true, job: 'all', episodes, daily, alertsFailed });
+      return NextResponse.json({ ok: true, job: 'all', episodes, daily, sequels, dubs, alertsFailed });
     }
 
     const episodes = await runEpisodesJob(admin, tgMap, deps);

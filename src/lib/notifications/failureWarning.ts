@@ -8,6 +8,8 @@ const SPIKE_403_THRESHOLD = 5;
 const SPIKE_403_WINDOW_MS = 60 * 60 * 1000;
 export const EPISODES_OVERDUE_MS = 2 * 60 * 60 * 1000;
 export const DAILY_OVERDUE_MS = 26 * 60 * 60 * 1000;
+export const SEQUELS_OVERDUE_MS = 14 * 60 * 60 * 1000;
+export const DUBS_OVERDUE_MS = 14 * 60 * 60 * 1000;
 
 export type SendAlertFn = typeof sendTelegramAlert;
 
@@ -85,7 +87,7 @@ async function sendToDevChat(
 export async function maybeSendFailureWarning(params: {
   admin: ReturnType<typeof createAdminClient>;
   runId: number | null;
-  job: 'episodes' | 'daily' | 'all';
+  job: 'episodes' | 'daily' | 'sequels' | 'dubs' | 'all';
   status: 'success' | 'failed';
   alertsSent: number;
   alertsFailed: number;
@@ -290,6 +292,8 @@ export async function runWatchdogCheck(
 ): Promise<{
   episodesOverdue: boolean;
   dailyOverdue: boolean;
+  sequelsOverdue: boolean;
+  dubsOverdue: boolean;
   alertsSent: number;
   recoveriesSent: number;
 }> {
@@ -311,10 +315,24 @@ export async function runWatchdogCheck(
       jobs: ['daily', 'all'],
       overdueMs: DAILY_OVERDUE_MS,
     },
+    {
+      key: 'watchdog_sequels',
+      label: 'Sequels Cron',
+      jobs: ['sequels', 'all'],
+      overdueMs: SEQUELS_OVERDUE_MS,
+    },
+    {
+      key: 'watchdog_dubs',
+      label: 'Dubs Cron',
+      jobs: ['dubs', 'all'],
+      overdueMs: DUBS_OVERDUE_MS,
+    },
   ];
 
   let episodesOverdue = false;
   let dailyOverdue = false;
+  let sequelsOverdue = false;
+  let dubsOverdue = false;
   let alertsSent = 0;
   let recoveriesSent = 0;
   const nowIso = new Date(nowMs).toISOString();
@@ -343,6 +361,8 @@ export async function runWatchdogCheck(
 
     if (check.key === 'watchdog_episodes') episodesOverdue = isOverdue;
     if (check.key === 'watchdog_daily') dailyOverdue = isOverdue;
+    if (check.key === 'watchdog_sequels') sequelsOverdue = isOverdue;
+    if (check.key === 'watchdog_dubs') dubsOverdue = isOverdue;
 
     if (isOverdue && !wasAlerting) {
       const ageLabel = lastSuccessMs
@@ -387,5 +407,12 @@ export async function runWatchdogCheck(
     }
   }
 
-  return { episodesOverdue, dailyOverdue, alertsSent, recoveriesSent };
+  return {
+    episodesOverdue,
+    dailyOverdue,
+    sequelsOverdue,
+    dubsOverdue,
+    alertsSent,
+    recoveriesSent,
+  };
 }

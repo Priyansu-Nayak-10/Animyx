@@ -4,7 +4,9 @@ import {
   MAX_ALERT_ATTEMPTS,
   retryPendingAlerts,
   runDailyJob,
+  runDubsJob,
   runEpisodesJob,
+  runSequelsJob,
   sendDedupedTelegramCard,
 } from '@/lib/notifications/cronRunner';
 import { runDigestJob } from '@/lib/notifications/digest';
@@ -37,7 +39,7 @@ function makeAnime(overrides: Partial<Anime> = {}): Anime {
 }
 
 describe('cronRunner delivery reliability & preferences', () => {
-  it('daily job survives an AniList timeout, skips state advance, and still runs sequels/dubs', async () => {
+  it('daily job survives an AniList timeout and skips state advance, while sequels/dubs jobs run independently', async () => {
     const db = createMockDb({
       profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
       telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
@@ -71,8 +73,18 @@ describe('cronRunner delivery reliability & preferences', () => {
     const tgMap = await getActiveTelegramMap(admin);
     const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
 
-    const res = await runDailyJob(admin, tgMap, {
+    const dailyRes = await runDailyJob(admin, tgMap, {
       fetchAnimeByIds: vi.fn().mockRejectedValue(new Error('AniList timeout')),
+      sendPhoto,
+      nowMs: () => 1_700_000_500_000,
+    });
+
+    expect(dailyRes.skipped).toBeGreaterThanOrEqual(1);
+    expect(db.alerts).toHaveLength(0);
+    // Baseline for 101 not overwritten by failed fetch
+    expect(db.anime_watch_state[0].last_status).toBe('RELEASING');
+
+    const seqRes = await runSequelsJob(admin, tgMap, {
       fetchSequelsByIds: vi.fn().mockResolvedValue([
         {
           id: 101,
@@ -92,18 +104,19 @@ describe('cronRunner delivery reliability & preferences', () => {
           ],
         },
       ]),
+      sendPhoto,
+      nowMs: () => 1_700_000_500_000,
+    });
+    expect(seqRes.sequelsChecked).toBe(1);
+
+    const dubRes = await runDubsJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([]),
       fetchDubStatusMap: vi.fn().mockResolvedValue({ 2020: 'partial' }),
       sendPhoto,
       nowMs: () => 1_700_000_500_000,
     });
-
-    expect(res.skipped).toBeGreaterThanOrEqual(1);
-    expect(res.sequelsChecked).toBe(1);
-    expect(res.dubsChecked).toBe(1);
-    // Sequel + Dub alerts sent, no false finished/episode alerts
+    expect(dubRes.dubsChecked).toBe(1);
     expect(db.alerts.map((a) => a.type).sort()).toEqual(['dub_started', 'next_season']);
-    // Baseline for 101 not overwritten by failed fetch
-    expect(db.anime_watch_state[0].last_status).toBe('RELEASING');
   });
 
   it('empty or failed AniList data never triggers new_episode, next_season, or dub alerts', async () => {
@@ -731,5 +744,87 @@ describe('cronRunner delivery reliability & preferences', () => {
     expect(db.alerts[0].dedupe_key).toBe('ep-1');
     expect(db.anime_watch_state[0].last_notified_episode).toBe(1);
     expect(db.anime_watch_state[0].next_episode).toBe(2);
+  });
+
+  it('runSequelsJob and runDubsJob process oldest-checked first and respect timeBudgetMs', async () => {
+    const nowMs = Date.parse('2026-12-25T15:30:00.000Z');
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 10, status: 'watching', title: 'Older Checked' },
+        { user_id: 'u1', anilist_id: 20, status: 'completed', title: 'Newer Checked' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 10,
+          known_sequel_ids: [],
+          sequels_checked_at: '2026-12-20T00:00:00.000Z',
+          last_checked_at: '2026-12-20T00:00:00.000Z',
+        },
+        {
+          anilist_id: 20,
+          known_sequel_ids: [],
+          sequels_checked_at: '2026-12-24T00:00:00.000Z',
+          last_checked_at: '2026-12-24T00:00:00.000Z',
+        },
+      ],
+      dub_watches: [
+        {
+          id: 1,
+          user_id: 'u1',
+          anilist_id: 301,
+          mal_id: 3010,
+          title: 'Recent Dub',
+          airing_status: 'Airing',
+          initial_dub_status: 'none',
+          last_dub_status: 'none',
+          last_checked_at: '2026-12-24T12:00:00.000Z',
+        },
+        {
+          id: 2,
+          user_id: 'u1',
+          anilist_id: 302,
+          mal_id: 3020,
+          title: 'Never Checked Dub',
+          airing_status: 'Airing',
+          initial_dub_status: 'none',
+          last_dub_status: 'none',
+          last_checked_at: null,
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+
+    let seqTick = 0;
+    const fetchSequelsByIds = vi.fn().mockResolvedValue([
+      { id: 10, sourceTitle: 'Older Checked', sequels: [] },
+    ]);
+    const seqRes = await runSequelsJob(admin, tgMap, {
+      fetchSequelsByIds,
+      sendPhoto,
+      batchSize: 1,
+      nowMs: () => nowMs + (seqTick++) * 1000,
+      timeBudgetMs: 2500,
+    });
+    expect(seqRes.sequelsChecked).toBe(1);
+    expect(fetchSequelsByIds).toHaveBeenCalledWith([10]);
+
+    let dubTick = 0;
+    const dubRes = await runDubsJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([]),
+      fetchDubStatusMap: vi.fn().mockResolvedValue({ 3010: 'none', 3020: 'partial' }),
+      sendPhoto,
+      nowMs: () => nowMs + (dubTick++) * 1000,
+      timeBudgetMs: 4500,
+    });
+    expect(dubRes.dubsChecked).toBe(1);
+    expect(dubRes.sent).toBe(1);
+    // Unchecked (id 2, null last_checked_at) was processed before id 1
+    expect(db.dub_watches.find((r) => r.id === 2)?.last_checked_at).toBeTruthy();
+    expect(db.dub_watches.find((r) => r.id === 1)?.last_checked_at).toBe('2026-12-24T12:00:00.000Z');
   });
 });
