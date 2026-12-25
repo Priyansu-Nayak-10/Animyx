@@ -12,7 +12,7 @@ interface PaginatorProps {
 }
 
 function getPageNumbers(current: number, last: number): Array<number | 'ellipsis'> {
-  if (last <= 7) {
+  if (last <= 4) {
     return Array.from({ length: last }, (_, i) => i + 1);
   }
   const pages: Array<number | 'ellipsis'> = [1];
