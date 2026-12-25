@@ -37,12 +37,12 @@ export function PageHero({
       )}
 
       <div className="relative z-10 flex flex-wrap items-end justify-between gap-3.5">
-        <div>
-          <h1 className="font-ax-display ax-title-gradient m-0 text-[2.4rem] leading-none tracking-[0.04em] sm:text-[3rem]">
+        <div className="min-w-0">
+          <h1 className="font-ax-display ax-title-gradient m-0 break-words text-[1.9rem] leading-tight tracking-[0.04em] sm:text-[3rem] sm:leading-none">
             {title}{' '}
             <span
               aria-hidden="true"
-              className="align-[0.3em] text-[1.5rem] [webkit-text-fill-color:#e879f9] text-[#e879f9]"
+              className="align-[0.3em] text-[1.2rem] [webkit-text-fill-color:#e879f9] text-[#e879f9] sm:text-[1.5rem]"
             >
               ✦
             </span>

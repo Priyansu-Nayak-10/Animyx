@@ -553,7 +553,7 @@ export function SettingsClient({
       <section className="space-y-3">
         <SectionHeading label="Account" barColor="#c4b5fd" />
 
-        <div className="grid grid-cols-1 gap-6 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6 lg:grid-cols-2">
           {/* Left: Sign-in details */}
           <div className="space-y-4">
             <h3 className="text-base font-bold text-[#f2f0fa]">Sign-in details</h3>
@@ -665,7 +665,7 @@ export function SettingsClient({
           {/* Timezone Card */}
           <form
             onSubmit={handleSaveTimezone}
-            className="flex flex-col justify-between space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6"
+            className="flex flex-col justify-between space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6"
           >
             <div className="space-y-4">
               <div>
@@ -733,7 +733,7 @@ export function SettingsClient({
           </form>
 
           {/* Notifications Card */}
-          <div className="flex flex-col justify-between space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <div className="flex flex-col justify-between space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -880,7 +880,7 @@ export function SettingsClient({
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Import from MyAnimeList */}
-          <div className="space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <div className="space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
             <div>
               <h3 className="text-base font-bold text-[#f2f0fa]">Import from MyAnimeList</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
@@ -945,7 +945,7 @@ export function SettingsClient({
           </div>
 
           {/* Export */}
-          <div className="space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <div className="space-y-4 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
             <div>
               <h3 className="text-base font-bold text-[#f2f0fa]">Export</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
@@ -979,7 +979,7 @@ export function SettingsClient({
       <section className="space-y-3">
         <SectionHeading label="Danger zone" barColor="#fca5a5" />
 
-        <div className="divide-y divide-[#7f2a2a]/50 rounded-[20px] border border-[#7f2a2a] bg-[#1a1114] px-6">
+        <div className="divide-y divide-[#7f2a2a]/50 rounded-[20px] border border-[#7f2a2a] bg-[#1a1114] px-4 sm:px-6">
           <div className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-center">
             <div>
               <h3 className="text-sm font-bold text-[#f2f0fa]">Delete my data</h3>

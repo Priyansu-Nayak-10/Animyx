@@ -145,7 +145,7 @@ export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {
       </section>
 
       {/* Alert Job Runs */}
-      <section className="space-y-3 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <section className="space-y-3 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
         <h2 className="text-base font-bold text-[#f2f0fa]">Alert Jobs (Last Run)</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {initialData.jobs.map((job) => {
@@ -185,7 +185,7 @@ export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {
       </section>
 
       {/* Recent Errors */}
-      <section className="space-y-3 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <section className="space-y-3 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-[#fca5a5]" aria-hidden="true" />

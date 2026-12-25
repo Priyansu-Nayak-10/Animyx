@@ -351,7 +351,7 @@ export function LandingPage() {
                   <span className="reticle-corner pointer-events-none absolute bottom-2.5 left-2.5 h-3 w-3 rounded-bl-sm border-b-2 border-l-2 border-[#D946EF]/60" />
                   <span className="reticle-corner pointer-events-none absolute right-2.5 bottom-2.5 h-3 w-3 rounded-br-sm border-r-2 border-b-2 border-[#D946EF]/60" />
 
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <div className="inline-flex items-center gap-2">
                       <span className="h-2 w-2 rounded-full bg-[#D946EF] shadow-[0_0_8px_#D946EF]" />
                       <span className="font-mono text-[10px] font-bold tracking-[0.16em] uppercase text-[#C084FC]">
@@ -374,7 +374,7 @@ export function LandingPage() {
                             aria-selected={active}
                             onClick={() => setAlertKey(key)}
                             className={cn(
-                              'cursor-pointer rounded-md px-2.5 py-1 transition-all',
+                              'cursor-pointer rounded-md px-2 py-1 transition-all sm:px-2.5',
                               active
                                 ? 'border border-purple-400/35 bg-gradient-to-r from-[#A855F7]/30 to-[#D946EF]/30 font-semibold text-white'
                                 : 'border border-transparent text-slate-400 hover:text-white',

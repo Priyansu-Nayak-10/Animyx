@@ -249,12 +249,12 @@ export function AnimeDetailClient({
   ];
 
   const cardSurfaceClass =
-    'rounded-[22px] border border-[rgba(196,181,253,0.12)] bg-[radial-gradient(500px_200px_at_10%_-10%,rgba(124,58,237,0.13),transparent),#13131c] p-4 sm:p-[22px]';
+    'min-w-0 rounded-[22px] border border-[rgba(196,181,253,0.12)] bg-[radial-gradient(500px_200px_at_10%_-10%,rgba(124,58,237,0.13),transparent),#13131c] p-4 sm:p-[22px]';
   const headingClass =
     'font-[family-name:var(--font-display)] text-[1.7rem] leading-none tracking-[0.06em] bg-[linear-gradient(90deg,#fff,#c4b5fd)] bg-clip-text text-transparent';
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] pb-14 pt-2">
+    <div className="mx-auto w-full min-w-0 max-w-[1500px] pb-14 pt-2">
       {/* CINEMATIC HERO */}
       <section className="relative flex min-h-0 items-end overflow-hidden rounded-[26px] border border-[rgba(196,181,253,0.12)] lg:min-h-[380px]">
         {/* Backdrop */}
@@ -348,7 +348,7 @@ export function AnimeDetailClient({
 
           {/* Title, Meta, Genres, Actions */}
           <div className="min-w-0 flex-1">
-            <h1 className="m-0 break-words bg-[linear-gradient(90deg,#fff,#e4d8ff_60%,#f0abfc)] bg-clip-text font-[family-name:var(--font-display)] text-[2.5rem] leading-[0.98] tracking-[0.03em] text-transparent text-balance sm:text-[3.1rem] xl:text-[3.6rem]">
+            <h1 className="m-0 break-words bg-[linear-gradient(90deg,#fff,#e4d8ff_60%,#f0abfc)] bg-clip-text font-[family-name:var(--font-display)] text-[1.85rem] leading-[1.04] tracking-[0.03em] text-transparent text-balance sm:text-[3.1rem] sm:leading-[0.98] xl:text-[3.6rem]">
               {title}
             </h1>
 
@@ -606,7 +606,7 @@ export function AnimeDetailClient({
       </nav>
 
       {/* TWO-COLUMN CONTENT */}
-      <div className="grid grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* MAIN COLUMN */}
         <div className="grid min-w-0 gap-[22px]">
           {tab === 'overview' && (
@@ -614,7 +614,7 @@ export function AnimeDetailClient({
               {/* Synopsis beside Trailer */}
               <div
                 className={cn(
-                  'grid grid-cols-1 gap-[22px]',
+                  'grid min-w-0 grid-cols-1 gap-[22px]',
                   youtubeId ? 'md:grid-cols-[minmax(0,1fr)_minmax(300px,44%)]' : '',
                 )}
               >
@@ -988,7 +988,7 @@ export function AnimeDetailClient({
         </div>
 
         {/* SIDEBAR */}
-        <aside className="grid grid-cols-1 gap-[22px] md:grid-cols-2 xl:grid-cols-1">
+        <aside className="grid min-w-0 grid-cols-1 gap-[22px] md:grid-cols-2 xl:grid-cols-1">
           {/* Your Library */}
           <section className={cardSurfaceClass}>
             <div className="mb-4 flex items-center justify-between gap-2.5">

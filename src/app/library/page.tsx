@@ -592,7 +592,7 @@ function LibraryContent() {
 
   if (!user) {
     return (
-      <div className="theme-anime -mx-4 pb-14 sm:mx-0 sm:w-full">
+      <div className="theme-anime w-full pb-14">
         <LibraryHero view={view} onViewChange={toggleView} showViewToggle={false} />
         <StatusTabs
           items={tabItems}
@@ -626,7 +626,7 @@ function LibraryContent() {
   const isSwitchingTab = Boolean(pendingTab && pendingTab !== activeTab);
 
   return (
-    <div className="theme-anime -mx-4 pb-14 sm:mx-0 sm:w-full">
+    <div className="theme-anime w-full pb-14">
       <LibraryHero
         view={view}
         onViewChange={toggleView}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { AiringScheduleEntry } from '@/lib/anilist/types';
@@ -103,6 +103,9 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
   const [browserTz, setBrowserTz] = useState('UTC');
 
   const userTz = profileTimezone || browserTz;
+  const stripRef = useRef<HTMLDivElement>(null);
+  const todayBtnRef = useRef<HTMLButtonElement>(null);
+  const didAutoScrollToday = useRef(false);
 
   useEffect(() => {
     const update = () => setNowMs(Date.now());
@@ -126,6 +129,16 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
     if (nowMs === null) return null;
     return getDatePartsInTz(new Date(nowMs), userTz);
   }, [nowMs, userTz]);
+
+  useEffect(() => {
+    if (!todayInfo || didAutoScrollToday.current) return;
+    const container = stripRef.current;
+    const btn = todayBtnRef.current;
+    if (!container || !btn) return;
+    didAutoScrollToday.current = true;
+    const target = btn.offsetLeft - (container.clientWidth - btn.offsetWidth) / 2;
+    container.scrollLeft = Math.max(0, target);
+  }, [todayInfo]);
 
   const weekDays = useMemo(() => {
     if (!todayInfo || nowMs === null) {
@@ -251,12 +264,16 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
       />
 
       {/* 7-day selector strip */}
-      <div className="no-scrollbar grid grid-flow-col auto-cols-[minmax(88px,1fr)] gap-2 overflow-x-auto pb-1 md:grid-flow-row md:grid-cols-7 md:overflow-visible md:pb-0">
+      <div
+        ref={stripRef}
+        className="no-scrollbar grid grid-flow-col auto-cols-[minmax(88px,1fr)] gap-2 overflow-x-auto pb-1 md:grid-flow-row md:grid-cols-7 md:overflow-visible md:pb-0"
+      >
         {weekDays.map((day) => {
           const isSelected = day.key === activeDay;
           return (
             <button
               key={day.key}
+              ref={day.isToday ? todayBtnRef : undefined}
               type="button"
               onClick={() => setSelectedDay(day.key)}
               aria-pressed={isSelected}

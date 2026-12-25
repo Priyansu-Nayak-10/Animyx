@@ -128,7 +128,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
           {/* Headline + Chips */}
           <div className="relative z-10 mt-6 min-[960px]:mt-0">
-            <h2 className="font-ax-display m-0 text-[3rem] leading-[0.95] tracking-[0.02em] text-[#f5f3ff] min-[960px]:text-[4.6rem]">
+            <h2 className="font-ax-display m-0 text-[2.25rem] leading-[0.95] tracking-[0.02em] text-[#f5f3ff] sm:text-[3rem] min-[960px]:text-[4.6rem]">
               Every episode.
               <span className="block bg-[linear-gradient(90deg,#c4b5fd,#e879f9)] bg-clip-text text-transparent">
                 Never miss a drop.

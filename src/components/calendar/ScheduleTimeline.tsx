@@ -44,12 +44,12 @@ const TimelineRow = memo(function TimelineRow({
     <div
       ref={setRowRef}
       aria-current={isHighlighted ? 'true' : undefined}
-      className="relative flex items-stretch gap-3 sm:gap-5"
+      className="relative flex items-stretch gap-2 sm:gap-5"
     >
       {isHighlighted && <span className="sr-only">Airing next</span>}
 
       {/* Left Time Label */}
-      <div className="flex w-12 shrink-0 items-center justify-end sm:w-14">
+      <div className="flex w-11 shrink-0 items-center justify-end sm:w-14">
         <span
           className={cn(
             'font-heading text-xs font-bold tabular-nums sm:text-sm',
@@ -96,7 +96,7 @@ const TimelineRow = memo(function TimelineRow({
       <Link
         href={`/anime/${item.anime.id}`}
         className={cn(
-          'ax-shine group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-[background-color,border-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
+          'ax-shine group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-[background-color,border-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] sm:gap-3 sm:px-4 sm:py-3 motion-reduce:transition-none',
           isFollowed
             ? 'border-accent/50 bg-[#171727]/95 ring-1 ring-accent/20 hover:border-accent'
             : 'border-white/[0.06] bg-[#141420]/90 hover:border-purple-500/40 hover:bg-[#191928]',
@@ -119,7 +119,7 @@ const TimelineRow = memo(function TimelineRow({
 
         <span
           className={cn(
-            'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-all motion-reduce:transition-none',
+            'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-all sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs motion-reduce:transition-none',
             isHighlighted
               ? 'bg-gradient-to-r from-[#7c3aed] to-[#a855f7] text-white shadow-[0_2px_14px_rgba(168,85,247,0.45)] motion-reduce:shadow-none'
               : 'border border-purple-500/20 bg-purple-500/10 text-purple-200/80 group-hover:border-purple-400/40 group-hover:text-white',

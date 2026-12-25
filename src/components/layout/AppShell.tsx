@@ -234,7 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* MAIN CONTENT AREA (offset by 14px + 120px rail + 32px gap = 166px on md+, 32px right/mobile padding) */}
       <div className="flex min-h-screen min-w-0 flex-col px-4 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] sm:px-6 md:pt-[14px] md:pr-8 md:pb-6 md:pl-[166px]">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
+        <div className="mx-auto flex w-full min-w-0 max-w-[1440px] flex-1 flex-col">
           {/* TOP BAR (md and up) */}
           <header className="relative z-30 mb-[14px] hidden h-16 items-center justify-between gap-4 rounded-[22px] border border-[#26223a] bg-[#12101a] px-5 md:flex lg:gap-6">
             {/* Faint screentone dots in right 380px (clipped to bar radius without clipping search dropdown) */}
@@ -310,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SearchBar placeholder="Search anime..." showShortcutHint={false} />
           </div>
 
-          <main className="animate-page-fade w-full flex-1">
+          <main className="animate-page-fade w-full min-w-0 flex-1">
             {children}
           </main>
           <Footer />
@@ -321,7 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav
         aria-label="Main"
         style={{ bottom: 'calc(14px + env(safe-area-inset-bottom))' }}
-        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-6 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-2 shadow-2xl md:hidden"
+        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-6 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-1.5 shadow-2xl sm:px-2 md:hidden"
       >
         {RAIL_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -342,7 +342,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute h-11 w-11 -skew-x-[10deg] rounded-[14px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] motion-reduce:shadow-none"
+                  className="absolute h-10 w-10 -skew-x-[10deg] rounded-[14px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] sm:h-11 sm:w-11 motion-reduce:shadow-none"
                 />
               )}
               {isProfileSlot && user ? (

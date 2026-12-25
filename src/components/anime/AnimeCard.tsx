@@ -281,7 +281,7 @@ export function AnimeCard({
           </div>
         </Link>
 
-        {/* Top-right: Follow bell for unadded Upcoming, or non-clickable status label (hides on hover/focus) */}
+        {/* Top-right: Follow bell for unadded Upcoming; on mobile (<md), interactive badge/+ button; on desktop (md+), non-clickable status label */}
         {!entry && isUpcoming ? (
           <button
             type="button"
@@ -306,21 +306,37 @@ export function AnimeCard({
             <Bell className={cn('h-3 w-3', isFollowing && 'fill-current')} aria-hidden="true" />
             <span>{isFollowing ? 'Following' : 'Follow'}</span>
           </button>
-        ) : statusMeta ? (
-          <span
-            className={cn(
-              'pointer-events-none absolute top-2 right-2 z-30 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.03em] backdrop-blur-[6px] transition-opacity duration-200 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
-              menuOpen && 'opacity-0',
+        ) : (
+          <>
+            {!onRemoveDubWatch && (!isUpcoming || entry) && (
+              <div className="absolute top-2 right-2 z-30 md:hidden">
+                <AddToListMenu
+                  anilistId={anime.id}
+                  airingStatus={airingStatus}
+                  snapshot={snapshot}
+                  variant="badge"
+                  onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
+                  onOpenChange={setMenuOpen}
+                />
+              </div>
             )}
-            style={{
-              color: statusMeta.color,
-              backgroundColor: statusMeta.bg,
-              border: `1px solid ${statusMeta.border}`,
-            }}
-          >
-            {statusMeta.label}
-          </span>
-        ) : null}
+            {statusMeta && (
+              <span
+                className={cn(
+                  'pointer-events-none absolute top-2 right-2 z-30 hidden rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.03em] backdrop-blur-[6px] transition-opacity duration-200 md:inline-block motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
+                  menuOpen && 'opacity-0',
+                )}
+                style={{
+                  color: statusMeta.color,
+                  backgroundColor: statusMeta.bg,
+                  border: `1px solid ${statusMeta.border}`,
+                }}
+              >
+                {statusMeta.label}
+              </span>
+            )}
+          </>
+        )}
 
         {/* Hover / Keyboard Focus Overlay (synopsis shown only in grid layouts) */}
         <div
@@ -438,11 +454,11 @@ export function AnimeCard({
         <div
           className={cn(
             'mt-[7px] flex items-center justify-between gap-2 px-0.5',
-            !airingCountdown && '[@media(hover:hover)]:hidden',
+            !airingCountdown && 'max-md:hidden [@media(hover:hover)]:hidden',
           )}
         >
           {airingCountdown ? (
-            <span className="inline-block rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[#c4b5fd] tabular-nums">
+            <span className="inline-block whitespace-nowrap rounded-full border border-[rgba(124,58,237,0.38)] bg-[rgba(124,58,237,0.16)] px-2.5 py-1 text-[0.7rem] font-semibold tracking-[0.08em] text-[#c4b5fd] tabular-nums">
               {airingCountdown}
             </span>
           ) : (
@@ -450,7 +466,7 @@ export function AnimeCard({
           )}
 
           {!onRemoveDubWatch && (!isUpcoming || entry) && (
-            <div className="hidden [@media(hover:none)]:block">
+            <div className="hidden md:[@media(hover:none)]:block">
               <AddToListMenu
                 anilistId={anime.id}
                 airingStatus={airingStatus}

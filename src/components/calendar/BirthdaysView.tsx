@@ -193,9 +193,9 @@ export function BirthdaysView({
           ))}
         </div>
 
-        <div className="mt-2 grid grid-cols-7 gap-[5px] sm:gap-2">
+        <div className="mt-2 grid grid-cols-7 gap-1 sm:gap-2">
           {Array.from({ length: firstWeekdayMon }).map((_, i) => (
-            <div key={`empty-${i}`} aria-hidden="true" className="invisible min-h-[56px] sm:min-h-[86px]" />
+            <div key={`empty-${i}`} aria-hidden="true" className="invisible min-h-[46px] sm:min-h-[86px]" />
           ))}
 
           {Array.from({ length: daysInMonth }, (_, idx) => {
@@ -226,7 +226,7 @@ export function BirthdaysView({
                     : undefined
                 }
                 className={cn(
-                  'relative flex min-h-[56px] flex-col justify-between rounded-[14px] border p-[7px] text-left transition-all duration-200 cursor-pointer sm:min-h-[86px] sm:p-[9px] motion-reduce:transition-none',
+                  'relative flex min-h-[46px] flex-col justify-between rounded-[12px] border p-1 text-left transition-all duration-200 cursor-pointer sm:min-h-[86px] sm:rounded-[14px] sm:p-[9px] motion-reduce:transition-none',
                   isToday
                     ? 'border-transparent bg-[image:var(--ax-brand)] shadow-[0_8px_22px_rgba(192,38,211,0.5)]'
                     : isSelected
@@ -237,7 +237,7 @@ export function BirthdaysView({
               >
                 <b
                   className={cn(
-                    'text-[0.85rem] font-semibold',
+                    'text-xs font-semibold sm:text-[0.85rem]',
                     isToday
                       ? 'text-white'
                       : list.length > 0
