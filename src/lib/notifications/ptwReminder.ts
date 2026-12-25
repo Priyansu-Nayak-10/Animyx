@@ -14,7 +14,8 @@ import type { TelegramRecipient } from '@/lib/notifications/cronRunner';
 import { logNotificationError } from '@/lib/notifications/errorLog';
 
 export const PTW_REMINDER_HOUR_LOCAL = 9;
-const MAX_TITLES_IN_MESSAGE = 8;
+export const PTW_REMINDER_START_YEAR = 2027;
+const MAX_TITLES_IN_MESSAGE = 5;
 
 export interface PtwProfile {
   id: string;
@@ -41,7 +42,8 @@ export function shouldSendPtwReminderNow(nowMs: number, profile: PtwProfile): bo
 
   const tz = resolveValidTimezone(profile.timezone);
   const local = getLocalDateParts(nowMs, tz);
-  if (local.hour !== PTW_REMINDER_HOUR_LOCAL) return false;
+  if (local.year < PTW_REMINDER_START_YEAR) return false;
+  if (local.day === 1 && local.hour < PTW_REMINDER_HOUR_LOCAL) return false;
 
   const currentMonthKey = `${local.year}-${String(local.month).padStart(2, '0')}`;
   if (profile.last_ptw_reminder_at) {

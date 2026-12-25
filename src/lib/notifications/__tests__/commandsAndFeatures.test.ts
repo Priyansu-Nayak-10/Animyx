@@ -193,6 +193,25 @@ describe('quiet hours, final-episode toggle, digest, dev auth, pagination & erro
         last_digest_sent_at: new Date(mon912Ist - 10 * 60_000).toISOString(),
       }),
     ).toBe(false);
+    // Catch-up at 11:30 IST (before 12 noon) -> true; at 12:00 IST -> false
+    const mon1130Ist = Date.UTC(2026, 11, 21, 6, 0, 0);
+    const mon1200Ist = Date.UTC(2026, 11, 21, 6, 30, 0);
+    expect(
+      shouldSendDigestNow(mon1130Ist, {
+        id: 'u1',
+        timezone: 'Asia/Kolkata',
+        digest_frequency: 'daily',
+        last_digest_sent_at: null,
+      }),
+    ).toBe(true);
+    expect(
+      shouldSendDigestNow(mon1200Ist, {
+        id: 'u1',
+        timezone: 'Asia/Kolkata',
+        digest_frequency: 'daily',
+        last_digest_sent_at: null,
+      }),
+    ).toBe(false);
 
     dbState.db = createMockDb({
       profiles: [

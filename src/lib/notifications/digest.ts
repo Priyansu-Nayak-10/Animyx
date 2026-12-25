@@ -17,6 +17,7 @@ import type { TelegramRecipient } from '@/lib/notifications/cronRunner';
 import { logNotificationError } from '@/lib/notifications/errorLog';
 
 export const DIGEST_HOUR_LOCAL = 9;
+export const DIGEST_CATCHUP_END_HOUR_LOCAL = 12;
 export const DIGEST_TIME_BUDGET_MS = 45_000;
 
 export interface DigestProfile {
@@ -34,7 +35,7 @@ export function shouldSendDigestNow(nowMs: number, profile: DigestProfile): bool
 
   const tz = resolveValidTimezone(profile.timezone);
   const local = getLocalDateParts(nowMs, tz);
-  if (local.hour !== DIGEST_HOUR_LOCAL) return false;
+  if (local.hour < DIGEST_HOUR_LOCAL || local.hour >= DIGEST_CATCHUP_END_HOUR_LOCAL) return false;
   if (freq === 'weekly' && local.weekday !== 1) return false;
 
   if (profile.last_digest_sent_at) {

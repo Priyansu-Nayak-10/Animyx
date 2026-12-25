@@ -4,7 +4,7 @@ import { runPtwMonthlyReminder } from '@/lib/notifications/ptwReminder';
 import { createMockAdminClient, createMockDb } from './mockSupabase';
 
 describe('Plan to Watch monthly reminder', () => {
-  const nineAmUtcMs = Date.parse('2026-12-01T09:00:00.000Z');
+  const nineAmUtcMs = Date.parse('2027-01-01T09:00:00.000Z');
 
   it('defaults to dry-run when env flag is not enabled (logs counts, sends nothing)', async () => {
     const prev = process.env.ENABLE_PTW_MONTHLY_REMINDER;
@@ -111,8 +111,8 @@ describe('Plan to Watch monthly reminder', () => {
     expect(sendAlert).not.toHaveBeenCalled();
     expect(db.alerts).toHaveLength(1);
     expect(db.alerts[0].status).toBe('pending');
-    expect(db.alerts[0].dedupe_key).toBe('ptw-2026-12');
-    expect(db.alerts[0].deliver_after).toBe('2026-12-01T12:00:00.000Z');
+    expect(db.alerts[0].dedupe_key).toBe('ptw-2027-01');
+    expect(db.alerts[0].deliver_after).toBe('2027-01-01T12:00:00.000Z');
   });
 
   it('marks failed send as failed for later retry without setting last_ptw_reminder_at', async () => {
@@ -204,5 +204,60 @@ describe('Plan to Watch monthly reminder', () => {
     });
     expect(sendAlert).not.toHaveBeenCalled();
     infoSpy.mockRestore();
+  });
+
+  it('skips December 2026, supports catch-up from Jan 1 2027, and limits picks to 5', async () => {
+    const dec2026Ms = Date.parse('2026-12-25T10:00:00.000Z');
+    const jan1Morning8Am = Date.parse('2027-01-01T08:00:00.000Z');
+    const jan2CatchupMs = Date.parse('2027-01-02T14:00:00.000Z');
+
+    const db = createMockDb({
+      profiles: [{ id: 'u1', timezone: 'UTC', notify_ptw_monthly: true, last_ptw_reminder_at: null }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'c1', bot_env: 'prod', send_enabled: true }],
+      library_entries: Array.from({ length: 7 }, (_, i) => ({
+        user_id: 'u1',
+        anilist_id: i + 1,
+        status: 'plan_to_watch',
+        title: `Show ${i + 1}`,
+      })),
+    });
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendAlert = vi.fn().mockResolvedValue({ ok: true });
+
+    // Dec 2026 -> sends nothing
+    const decRes = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: false,
+      nowMs: () => dec2026Ms,
+      sendAlert,
+    });
+    expect(decRes.sent).toBe(0);
+
+    // Jan 1 at 8 AM (before 9 AM) -> sends nothing
+    const earlyRes = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: false,
+      nowMs: () => jan1Morning8Am,
+      sendAlert,
+    });
+    expect(earlyRes.sent).toBe(0);
+
+    // Jan 2 catch-up -> sends once with 5 picks + "...and 2 more"
+    const catchupRes = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: false,
+      nowMs: () => jan2CatchupMs,
+      sendAlert,
+    });
+    expect(catchupRes.sent).toBe(1);
+    const html = sendAlert.mock.calls[0][0].htmlMessage as string;
+    expect(html).toContain('and 2 more');
+
+    // Second run later in Jan 2027 -> sends nothing
+    const again = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: false,
+      nowMs: () => jan2CatchupMs + 3600_000,
+      sendAlert,
+    });
+    expect(again.sent).toBe(0);
+    expect(sendAlert).toHaveBeenCalledTimes(1);
   });
 });
