@@ -314,7 +314,7 @@ export function AnimeDetailClient({
         </div>
 
         {/* Hero Foreground Grid */}
-        <div className="relative z-10 grid w-full grid-cols-1 items-end gap-5 p-5 sm:gap-8 sm:p-9 md:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)_230px]">
+        <div className="relative z-10 grid w-full grid-cols-1 items-end gap-5 p-4 sm:gap-8 sm:p-9 md:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)_230px]">
           {/* Cut-Corner Poster with Violet/Magenta Drop Shadow */}
           <div
             className="shrink-0"
@@ -506,7 +506,7 @@ export function AnimeDetailClient({
           </div>
 
           {/* Right Stats Panel */}
-          <div className="grid grid-cols-2 items-center gap-3 rounded-[20px] border border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.62)] p-[18px] backdrop-blur-md md:col-span-2 md:grid-cols-[auto_1fr_1fr] xl:col-span-1 xl:grid-cols-1">
+          <div className="grid grid-cols-2 items-center gap-2.5 rounded-[20px] border border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.62)] p-3.5 backdrop-blur-md sm:gap-3 sm:p-[18px] md:col-span-2 md:grid-cols-[auto_1fr_1fr] xl:col-span-1 xl:grid-cols-1">
             <div
               className="relative col-span-2 grid h-[62px] w-[62px] place-items-center justify-self-center md:col-span-1 xl:mb-1"
               aria-label={
@@ -547,14 +547,14 @@ export function AnimeDetailClient({
               </b>
             </div>
 
-            <span className="inline-flex w-full items-center gap-2 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.7)] px-3.5 py-2 text-[0.82rem] font-medium text-[#d9d5f2] backdrop-blur-sm">
+            <span className="inline-flex min-w-0 w-full items-center gap-1.5 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.7)] px-2.5 py-1.5 text-[0.76rem] font-medium text-[#d9d5f2] backdrop-blur-sm sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[0.82rem]">
               <Trophy className="h-[15px] w-[15px] shrink-0 text-[#e879f9]" aria-hidden="true" />
               <span className="truncate">
                 {topRank ? `Rank #${topRank.rank}` : 'Unranked'}
               </span>
             </span>
 
-            <span className="inline-flex w-full items-center gap-2 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.7)] px-3.5 py-2 text-[0.82rem] font-medium text-[#d9d5f2] backdrop-blur-sm">
+            <span className="inline-flex min-w-0 w-full items-center gap-1.5 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(13,13,21,0.7)] px-2.5 py-1.5 text-[0.76rem] font-medium text-[#d9d5f2] backdrop-blur-sm sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[0.82rem]">
               <Heart
                 className="h-[15px] w-[15px] shrink-0 fill-current text-[#e879f9]"
                 aria-hidden="true"
@@ -763,7 +763,7 @@ export function AnimeDetailClient({
                       View all ({anime.recommendations.length})
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-x-4 gap-y-6 lg:grid-cols-6">
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-6">
                     {anime.recommendations.slice(0, 6).map((rec) => (
                       <Link
                         key={rec.id}
@@ -825,7 +825,7 @@ export function AnimeDetailClient({
                   No character data available.
                 </p>
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(135px,1fr))] gap-x-4 gap-y-6">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(135px,1fr))] sm:gap-x-4 sm:gap-y-6">
                   {anime.characters.map((c) => {
                     const isMain = c.role.toUpperCase() === 'MAIN';
                     return (
@@ -935,7 +935,7 @@ export function AnimeDetailClient({
                   No recommendations available yet.
                 </p>
               ) : (
-                <div className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 lg:grid-cols-5">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-5">
                   {anime.recommendations.map((rec) => (
                     <Link
                       key={rec.id}
@@ -1130,16 +1130,16 @@ export function AnimeDetailClient({
             <div className="mb-4 flex items-center justify-between gap-2.5">
               <h2 className={headingClass}>Information</h2>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
               {infoItems.map((item) => (
                 <div
                   key={item.label}
-                  className="rounded-[14px] border border-[rgba(196,181,253,0.12)] bg-[#0f0f18] px-4 py-3.5 transition-all hover:-translate-y-0.5 hover:border-[rgba(124,58,237,0.5)]"
+                  className="min-w-0 rounded-[14px] border border-[rgba(196,181,253,0.12)] bg-[#0f0f18] px-3 py-3 transition-all hover:-translate-y-0.5 hover:border-[rgba(124,58,237,0.5)] sm:px-4 sm:py-3.5"
                 >
                   <small className="block text-[0.66rem] uppercase tracking-[0.16em] text-[#7a76a0]">
                     {item.label}
                   </small>
-                  <b className="mt-1.5 block truncate text-[0.98rem] font-semibold text-[#f5f3ff]">
+                  <b className="mt-1.5 block truncate text-[0.88rem] font-semibold text-[#f5f3ff] sm:text-[0.98rem]">
                     {item.isStudio ? (
                       <Link
                         href={`/explore?tab=studios&q=${encodeURIComponent(item.value)}`}
