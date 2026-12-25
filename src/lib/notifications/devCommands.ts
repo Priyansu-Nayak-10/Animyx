@@ -198,7 +198,7 @@ export function buildDevTestAlertHtml(
     return [
       '<b>[TEST] 📺 New Episode</b>',
       '<b>Sample Anime Title</b>',
-      'Episode 5 / 12 is out now!',
+      'Episode 5 / 12 has aired!',
       `<a href="${escapeTelegramHtml(appUrl)}">Open in Animyx</a>`,
       '<i>Sample test alert — no real state modified.</i>',
     ].join('\n');
@@ -207,7 +207,7 @@ export function buildDevTestAlertHtml(
     return [
       '<b>[TEST] 🏁 Finished Airing</b>',
       '<b>Sample Anime Title</b>',
-      '12 episodes are now out.',
+      '12 episodes have aired.',
       `<a href="${escapeTelegramHtml(appUrl)}">Open in Animyx</a>`,
       '<i>Sample test alert — no real state modified.</i>',
     ].join('\n');

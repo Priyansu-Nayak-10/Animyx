@@ -10,6 +10,7 @@ import {
   sendDedupedTelegramCard,
 } from '@/lib/notifications/cronRunner';
 import { runDigestJob } from '@/lib/notifications/digest';
+import { runPtwMonthlyReminder } from '@/lib/notifications/ptwReminder';
 import type { AiringScheduleEntry, Anime } from '@/lib/anilist/types';
 import { createMockAdminClient, createMockDb } from './mockSupabase';
 
@@ -826,5 +827,293 @@ describe('cronRunner delivery reliability & preferences', () => {
     // Unchecked (id 2, null last_checked_at) was processed before id 1
     expect(db.dub_watches.find((r) => r.id === 2)?.last_checked_at).toBeTruthy();
     expect(db.dub_watches.find((r) => r.id === 1)?.last_checked_at).toBe('2026-12-24T12:00:00.000Z');
+  });
+
+  it('skips user_sequel_watches alerts when source anime is no longer watching/completed, without affecting release_follows', async () => {
+    const nowMs = Date.parse('2026-12-25T10:00:00.000Z');
+    const todayStr = '2026-12-25';
+    const tomorrowStr = '2026-12-26';
+
+    const db = createMockDb({
+      profiles: [{ id: 'u1', notify_new_episode: true, notify_sequel: true, notify_dub: true }],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        // Source 100 was dropped -> sequel 101 must NOT alert
+        { user_id: 'u1', anilist_id: 100, status: 'dropped', title: 'Dropped Source' },
+      ],
+      user_sequel_watches: [
+        {
+          id: 1,
+          user_id: 'u1',
+          source_anilist_id: 100,
+          sequel_anilist_id: 101,
+          title: 'Sequel Of Dropped',
+          start_date: tomorrowStr,
+          sent_day_before: false,
+          sent_release_day: false,
+        },
+      ],
+      release_follows: [
+        {
+          id: 2,
+          user_id: 'u1',
+          anilist_id: 201,
+          title: 'Manual Follow',
+          start_date: todayStr,
+          sent_day_before: false,
+          sent_release_day: false,
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+
+    const epRes = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([
+        makeAnime({ id: 201, title: 'Manual Follow', rawStatus: 'NOT_YET_RELEASED' }),
+      ]),
+      sendPhoto,
+      nowMs: () => nowMs,
+    });
+
+    expect(epRes.sent).toBe(1);
+    expect(db.alerts).toHaveLength(1);
+    expect(db.alerts[0].anilist_id).toBe(201);
+  });
+
+  it('sends ONE message for final episode (episode == episodes_total), says aired, and blocks later FINISHED duplicate', async () => {
+    const nowMs = Date.parse('2026-12-25T12:00:00.000Z');
+    const db = createMockDb({
+      profiles: [
+        { id: 'u1', notify_new_episode: true, notify_final_episode: true, notify_sequel: true, notify_dub: true },
+        { id: 'u2', notify_new_episode: true, notify_final_episode: true, notify_sequel: true, notify_dub: true },
+      ],
+      telegram_links: [
+        { user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true },
+        { user_id: 'u2', chat_id: 'chat-2', bot_env: 'prod', send_enabled: true },
+      ],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 888, status: 'watching', notify_episodes: true, episodes_total: 12, title: 'Final Show' },
+        { user_id: 'u2', anilist_id: 888, status: 'plan_to_watch', notify_episodes: false, episodes_total: 12, title: 'Final Show' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 888,
+          last_status: 'RELEASING',
+          next_airing_at: Math.floor(nowMs / 1000) - 60,
+          next_episode: 12,
+          last_notified_episode: 11,
+          episodes_total: 12,
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+
+    // Episode 12 == episodes_total, AniList still reports FINISHED in the same response
+    const finalAnime = makeAnime({
+      id: 888,
+      title: 'Final Show',
+      episodes: 12,
+      rawStatus: 'FINISHED',
+      status: 'Finished',
+      nextEpisode: null,
+    });
+
+    const epRes = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([finalAnime]),
+      sendPhoto,
+      nowMs: () => nowMs,
+    });
+
+    // u1 (watching) gets 1 combined message; u2 (plan_to_watch) gets 1 finished_airing message
+    expect(epRes.sent).toBe(2);
+    const u1Calls = sendPhoto.mock.calls.filter((c) => c[0].userId === 'u1');
+    expect(u1Calls).toHaveLength(1);
+    expect(u1Calls[0][0].caption).toContain('aired');
+    expect(u1Calls[0][0].caption).not.toContain('out now');
+
+    // Later daily job sees FINISHED -> must send nothing to u1 or u2
+    const dailyRes = await runDailyJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([finalAnime]),
+      sendPhoto,
+      nowMs: () => nowMs + 3600_000,
+    });
+    expect(dailyRes.sent).toBe(0);
+    expect(sendPhoto).toHaveBeenCalledTimes(2);
+  });
+
+  it('running any job twice in a row sends nothing the second time', async () => {
+    const jan1NineAm = Date.parse('2027-01-01T09:00:00.000Z');
+    const db = createMockDb({
+      profiles: [
+        {
+          id: 'u1',
+          timezone: 'UTC',
+          digest_frequency: 'daily',
+          last_digest_sent_at: null,
+          notify_new_episode: true,
+          notify_final_episode: true,
+          notify_sequel: true,
+          notify_dub: true,
+          notify_ptw_monthly: true,
+          last_ptw_reminder_at: null,
+        },
+      ],
+      telegram_links: [{ user_id: 'u1', chat_id: 'chat-1', bot_env: 'prod', send_enabled: true }],
+      library_entries: [
+        { user_id: 'u1', anilist_id: 101, status: 'watching', notify_episodes: true, title: 'Ep Show' },
+        { user_id: 'u1', anilist_id: 102, status: 'plan_to_watch', title: 'PTW Show' },
+      ],
+      anime_watch_state: [
+        {
+          anilist_id: 101,
+          last_status: 'RELEASING',
+          next_airing_at: Math.floor(jan1NineAm / 1000) - 60,
+          next_episode: 3,
+          last_notified_episode: 2,
+          known_sequel_ids: [],
+          sequels_checked_at: '2026-12-01T00:00:00.000Z',
+          last_checked_at: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      dub_watches: [
+        {
+          id: 1,
+          user_id: 'u1',
+          anilist_id: 202,
+          mal_id: 2020,
+          title: 'Dub Show',
+          airing_status: 'Airing',
+          initial_dub_status: 'none',
+          last_dub_status: 'none',
+        },
+      ],
+    });
+
+    const admin = createMockAdminClient(db) as never;
+    const tgMap = await getActiveTelegramMap(admin);
+    const sendPhoto = vi.fn().mockResolvedValue({ ok: true });
+    const sendAlert = vi.fn().mockResolvedValue({ ok: true });
+
+    const epAnime = makeAnime({
+      id: 101,
+      title: 'Ep Show',
+      nextEpisode: { episode: 4, airingAt: Math.floor(jan1NineAm / 1000) + 86400 },
+    });
+    const ep1 = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([epAnime]),
+      sendPhoto,
+      nowMs: () => jan1NineAm,
+    });
+    const ep2 = await runEpisodesJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([epAnime]),
+      sendPhoto,
+      nowMs: () => jan1NineAm + 60_000,
+    });
+    expect(ep1.sent).toBe(1);
+    expect(ep2.sent).toBe(0);
+
+    const seqRel = [
+      {
+        id: 101,
+        sourceTitle: 'Ep Show',
+        sequels: [
+          {
+            id: 303,
+            malId: 3030,
+            title: 'Ep Show S2',
+            format: 'TV',
+            rawStatus: 'NOT_YET_RELEASED',
+            status: 'Not yet aired',
+            image: 'https://img.example/s2.jpg',
+            banner: null,
+            startDate: null,
+          },
+        ],
+      },
+    ];
+    const seq1 = await runSequelsJob(admin, tgMap, {
+      fetchSequelsByIds: vi.fn().mockResolvedValue(seqRel),
+      sendPhoto,
+      nowMs: () => jan1NineAm,
+    });
+    const seq2 = await runSequelsJob(admin, tgMap, {
+      fetchSequelsByIds: vi.fn().mockResolvedValue(seqRel),
+      sendPhoto,
+      nowMs: () => jan1NineAm + 60_000,
+    });
+    expect(seq1.sent).toBe(1);
+    expect(seq2.sent).toBe(0);
+
+    const dub1 = await runDubsJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([]),
+      fetchDubStatusMap: vi.fn().mockResolvedValue({ 2020: 'partial' }),
+      sendPhoto,
+      nowMs: () => jan1NineAm,
+    });
+    const dub2 = await runDubsJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([]),
+      fetchDubStatusMap: vi.fn().mockResolvedValue({ 2020: 'partial' }),
+      sendPhoto,
+      nowMs: () => jan1NineAm + 60_000,
+    });
+    expect(dub1.sent).toBe(1);
+    expect(dub2.sent).toBe(0);
+
+    const daily1 = await runDailyJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([epAnime]),
+      sendPhoto,
+      nowMs: () => jan1NineAm,
+    });
+    const daily2 = await runDailyJob(admin, tgMap, {
+      fetchAnimeByIds: vi.fn().mockResolvedValue([epAnime]),
+      sendPhoto,
+      nowMs: () => jan1NineAm + 60_000,
+    });
+    expect(daily1.sent).toBe(0);
+    expect(daily2.sent).toBe(0);
+
+    const sched: AiringScheduleEntry[] = [
+      {
+        id: 1,
+        episode: 4,
+        airingAt: Math.floor((jan1NineAm + 3600_000) / 1000),
+        media: makeAnime({
+          id: 101,
+          title: 'Ep Show',
+          nextEpisode: null,
+        }),
+      },
+    ];
+    const dig1 = await runDigestJob(admin, tgMap, {
+      nowMs: () => jan1NineAm,
+      sendAlert,
+      scheduleEntries: sched,
+    });
+    const dig2 = await runDigestJob(admin, tgMap, {
+      nowMs: () => jan1NineAm + 60_000,
+      sendAlert,
+      scheduleEntries: sched,
+    });
+    expect(dig1.sent).toBe(1);
+    expect(dig2.sent).toBe(0);
+
+    const ptw1 = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: false,
+      nowMs: () => jan1NineAm,
+      sendAlert,
+    });
+    const ptw2 = await runPtwMonthlyReminder(admin, tgMap, {
+      dryRun: false,
+      nowMs: () => jan1NineAm + 60_000,
+      sendAlert,
+    });
+    expect(ptw1.sent).toBe(1);
+    expect(ptw2.sent).toBe(0);
   });
 });

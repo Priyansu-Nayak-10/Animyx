@@ -671,7 +671,7 @@ async function sendFinishedAiringForAnime(params: {
         imageUrl,
         dedupeKey,
         plainMessage: `${anime.title} has finished airing.`,
-        htmlCaption: `<b>🏁 Finished Airing</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(totalLabel)} are now out.`,
+        htmlCaption: `<b>🏁 Finished Airing</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(totalLabel)} have aired.`,
         inlineKeyboard: buildAlertKeyboard({
           appUrl,
           anilistId: anime.id,
@@ -883,6 +883,9 @@ async function processAnimeEpisodeBatch(params: {
       const safeTitle = escapeTelegramHtml(title);
       const imageUrl = pickAlertImage(animeInfo, w.image_url as string | null);
       const malId = (w.mal_id as number | null) ?? animeInfo?.malId ?? null;
+      const isFinalEpisode =
+        (typeof epTotal === 'number' && epTotal > 0 && toEp >= epTotal) ||
+        animeInfo?.rawStatus === 'FINISHED';
 
       let unsentEps: number[] = [];
       if (toEp === fromEp) {
@@ -907,10 +910,50 @@ async function processAnimeEpisodeBatch(params: {
         continue;
       }
 
+      const recipient = tgMap.get(userId);
+      const recordFinishedKeyForUser = async () => {
+        if (!isFinalEpisode) return;
+        const finKey = `finished:${anilistId}:${userId}`;
+        const { data: existingFin } = await admin
+          .from('alerts')
+          .select('id')
+          .eq('user_id', userId)
+          .eq('type', 'finished_airing')
+          .eq('anilist_id', anilistId)
+          .eq('dedupe_key', finKey)
+          .maybeSingle();
+        if (!existingFin) {
+          const nowIso = new Date(nowMs()).toISOString();
+          await admin.from('alerts').insert({
+            user_id: userId,
+            type: 'finished_airing',
+            anilist_id: anilistId,
+            mal_id: malId,
+            title,
+            image_url: imageUrl,
+            message: `${title} has finished airing.`,
+            dedupe_key: finKey,
+            bot_env: recipient?.botEnv ?? 'prod',
+            status: 'sent',
+            attempts: 1,
+            claimed_at: nowIso,
+            sent_at: nowIso,
+          });
+        }
+      };
+
       if (unsentEps.length === 1) {
         const ep = unsentEps[0];
         const epLabel = epTotal ? `Episode ${ep} / ${epTotal}` : `Episode ${ep}`;
-        const res = await sendDedupedTelegramCard({
+        const useFinalFormat = isFinalEpisode && recipient?.notifyFinalEpisode !== false;
+        const plainMessage = useFinalFormat
+          ? `${title} — ${epLabel} (Final Episode) has aired!`
+          : `${title} — ${epLabel} has aired!`;
+        const htmlCaption = useFinalFormat
+          ? `<b>🏁 Final Episode Aired</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(epLabel)} has aired.`
+          : `<b>📺 New Episode</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(epLabel)} has aired!`;
+
+        let res = await sendDedupedTelegramCard({
           admin,
           tgMap,
           sendPhoto,
@@ -923,21 +966,50 @@ async function processAnimeEpisodeBatch(params: {
           title,
           imageUrl,
           dedupeKey: `ep-${ep}`,
-          plainMessage: `${title} — ${epLabel} is out now!`,
-          htmlCaption: `<b>📺 New Episode</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(epLabel)} is out now!`,
+          plainMessage,
+          htmlCaption,
           inlineKeyboard: buildAlertKeyboard({
             appUrl,
             anilistId,
-            type: 'new_episode',
+            type: useFinalFormat ? 'finished_airing' : 'new_episode',
             libraryStatus: w.status as string,
           }),
         });
+        if (res.reason === 'opted_out' && isFinalEpisode && recipient?.notifyFinalEpisode) {
+          res = await sendDedupedTelegramCard({
+            admin,
+            tgMap,
+            sendPhoto,
+            nowMs,
+            staleClaimMs,
+            userId,
+            type: 'finished_airing',
+            anilistId,
+            malId,
+            title,
+            imageUrl,
+            dedupeKey: `finished:${anilistId}:${userId}`,
+            plainMessage: `${title} — ${epLabel} (Final Episode) has aired!`,
+            htmlCaption: `<b>🏁 Final Episode Aired</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(epLabel)} has aired.`,
+            inlineKeyboard: buildAlertKeyboard({
+              appUrl,
+              anilistId,
+              type: 'finished_airing',
+              libraryStatus: w.status as string,
+            }),
+          });
+        }
         if (res.sent) sent += 1;
         if (!res.terminal) allTerminal = false;
+        if (res.sent || res.reason === 'quiet_deferred' || res.reason === 'opted_out') {
+          await recordFinishedKeyForUser();
+        }
       } else {
         const firstEp = unsentEps[0];
         const lastEp = unsentEps[unsentEps.length - 1];
-        const rangeText = `Episodes ${firstEp}–${lastEp} have aired`;
+        const rangeText = isFinalEpisode
+          ? `Episodes ${firstEp}–${lastEp} (Final) have aired`
+          : `Episodes ${firstEp}–${lastEp} have aired`;
         const res = await sendDedupedTelegramCard({
           admin,
           tgMap,
@@ -952,11 +1024,13 @@ async function processAnimeEpisodeBatch(params: {
           imageUrl,
           dedupeKey: `ep-${lastEp}`,
           plainMessage: `${title} — ${rangeText}`,
-          htmlCaption: `<b>📺 New Episodes</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(rangeText)}`,
+          htmlCaption: isFinalEpisode
+            ? `<b>🏁 Final Episodes Aired</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(rangeText)}`
+            : `<b>📺 New Episodes</b>\n<b>${safeTitle}</b>\n${escapeTelegramHtml(rangeText)}`,
           inlineKeyboard: buildAlertKeyboard({
             appUrl,
             anilistId,
-            type: 'new_episode',
+            type: isFinalEpisode ? 'finished_airing' : 'new_episode',
             libraryStatus: w.status as string,
           }),
         });
@@ -964,7 +1038,6 @@ async function processAnimeEpisodeBatch(params: {
         if (!res.terminal) allTerminal = false;
 
         if (res.sent || res.reason === 'quiet_deferred') {
-          const recipient = tgMap.get(userId);
           const nowIso = new Date(nowMs()).toISOString();
           const extraRows = unsentEps
             .filter((epNum) => epNum !== lastEp)
@@ -986,6 +1059,7 @@ async function processAnimeEpisodeBatch(params: {
           if (extraRows.length > 0) {
             await admin.from('alerts').insert(extraRows);
           }
+          await recordFinishedKeyForUser();
         }
       }
     }
@@ -1140,12 +1214,12 @@ export async function runEpisodesJob(
         .eq('sent_release_day', false),
       admin
         .from('user_sequel_watches')
-        .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date')
+        .select('id, user_id, source_anilist_id, sequel_anilist_id, mal_id, title, image_url, start_date')
         .eq('start_date', tomorrowStr)
         .eq('sent_day_before', false),
       admin
         .from('user_sequel_watches')
-        .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date')
+        .select('id, user_id, source_anilist_id, sequel_anilist_id, mal_id, title, image_url, start_date')
         .eq('start_date', todayStr)
         .eq('sent_release_day', false),
     ]);
@@ -1183,6 +1257,24 @@ export async function runEpisodesJob(
     for (const [key, st] of libStatusMap.entries()) {
       if (st === 'watching' || st === 'completed') {
         skipSeqLibSet.add(key);
+      }
+    }
+
+    const seqSourceIds = Array.from(
+      new Set([
+        ...(seqDayBeforeRows ?? []).map((r) => r.source_anilist_id as number),
+        ...(seqReleaseDayRows ?? []).map((r) => r.source_anilist_id as number),
+      ]),
+    ).filter((id) => Number.isInteger(id) && id > 0);
+    const activeSeqSourceSet = new Set<string>();
+    if (seqSourceIds.length > 0) {
+      const { data: activeSources } = await admin
+        .from('library_entries')
+        .select('user_id, anilist_id')
+        .in('anilist_id', seqSourceIds)
+        .in('status', ['watching', 'completed']);
+      for (const s of activeSources ?? []) {
+        activeSeqSourceSet.add(`${s.user_id}:${s.anilist_id}`);
       }
     }
 
@@ -1226,7 +1318,11 @@ export async function runEpisodesJob(
       if (nowMs() >= deadlineMs) break;
       const anilistId = row.sequel_anilist_id as number;
       const userId = row.user_id as string;
-      if (skipSeqLibSet.has(`${userId}:${anilistId}`)) {
+      const sourceId = row.source_anilist_id as number;
+      if (
+        skipSeqLibSet.has(`${userId}:${anilistId}`) ||
+        !activeSeqSourceSet.has(`${userId}:${sourceId}`)
+      ) {
         await admin.from('user_sequel_watches').update({ sent_day_before: true }).eq('id', row.id);
         continue;
       }
@@ -1303,7 +1399,11 @@ export async function runEpisodesJob(
       if (nowMs() >= deadlineMs) break;
       const anilistId = row.sequel_anilist_id as number;
       const userId = row.user_id as string;
-      if (skipSeqLibSet.has(`${userId}:${anilistId}`)) {
+      const sourceId = row.source_anilist_id as number;
+      if (
+        skipSeqLibSet.has(`${userId}:${anilistId}`) ||
+        !activeSeqSourceSet.has(`${userId}:${sourceId}`)
+      ) {
         await admin.from('user_sequel_watches').update({ sent_release_day: true }).eq('id', row.id);
         continue;
       }
@@ -1464,7 +1564,7 @@ export async function runDailyJob(
       .select('id, user_id, anilist_id, mal_id, title, image_url, start_date, sent_release_day'),
     admin
       .from('user_sequel_watches')
-      .select('id, user_id, sequel_anilist_id, mal_id, title, image_url, start_date, sent_release_day'),
+      .select('id, user_id, source_anilist_id, sequel_anilist_id, mal_id, title, image_url, start_date, sent_release_day'),
   ]);
 
   const trackedLibraryIds = new Set<number>([
@@ -1496,6 +1596,21 @@ export async function runDailyJob(
       .in('status', ['watching', 'completed']);
     for (const le of libExisting ?? []) {
       skipSeqLibSet.add(`${le.user_id}:${le.anilist_id}`);
+    }
+  }
+
+  const dailySeqSourceIds = Array.from(
+    new Set((sequelWatchRows ?? []).map((r) => r.source_anilist_id as number)),
+  ).filter((id) => Number.isInteger(id) && id > 0);
+  const dailyActiveSeqSourceSet = new Set<string>();
+  if (dailySeqSourceIds.length > 0) {
+    const { data: activeSources } = await admin
+      .from('library_entries')
+      .select('user_id, anilist_id')
+      .in('anilist_id', dailySeqSourceIds)
+      .in('status', ['watching', 'completed']);
+    for (const s of activeSources ?? []) {
+      dailyActiveSeqSourceSet.add(`${s.user_id}:${s.anilist_id}`);
     }
   }
 
@@ -1655,7 +1770,7 @@ export async function runDailyJob(
                 dedupeKey: `released-${anime.id}`,
                 legacyDedupeKeys: [`release-day-${todayStr}`, `release-day-${yesterdayStr}`],
                 plainMessage: `${anime.title} is now airing!`,
-                htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
+                htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 has aired!`,
                 expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
                 inlineKeyboard: buildAlertKeyboard({
                   appUrl,
@@ -1741,7 +1856,13 @@ export async function runDailyJob(
         const seqWatchers = seqWatchesByAnime.get(anime.id) ?? [];
         for (const sw of seqWatchers) {
           const userId = sw.user_id as string;
-          if (skipSeqLibSet.has(`${userId}:${anime.id}`)) continue;
+          const sourceId = sw.source_anilist_id as number;
+          if (
+            skipSeqLibSet.has(`${userId}:${anime.id}`) ||
+            !dailyActiveSeqSourceSet.has(`${userId}:${sourceId}`)
+          ) {
+            continue;
+          }
 
           const currentSeqDate = (sw.start_date as string | null) ?? prevStartDate;
           let seqAlertTerminal = true;
@@ -1765,7 +1886,7 @@ export async function runDailyJob(
                 dedupeKey: `released-${anime.id}`,
                 legacyDedupeKeys: [`release-day-${todayStr}`, `release-day-${yesterdayStr}`],
                 plainMessage: `${anime.title} is now airing!`,
-                htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 is out now!`,
+                htmlCaption: `<b>🎉 Now Airing</b>\n<b>${escapeTelegramHtml(anime.title)}</b>\nEpisode 1 has aired!`,
                 expiresAt: new Date(nowMs() + 24 * 3600 * 1000).toISOString(),
                 inlineKeyboard: buildAlertKeyboard({
                   appUrl,
