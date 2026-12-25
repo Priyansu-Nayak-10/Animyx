@@ -86,7 +86,6 @@ export function HorizontalAnimeRow({
               anime={anime}
               index={idx}
               rankBadge={showRank ? rankStart + idx : undefined}
-              showHoverSynopsis={false}
             />
           </div>
         ))}

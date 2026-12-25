@@ -22,13 +22,7 @@ export function stripHtmlTags(raw?: string | null): string {
 export function getAnimeSynopsis(anime: Anime): string {
   const clean = stripHtmlTags(anime.synopsis);
   if (clean) return clean;
-  const parts = [
-    anime.format || 'Anime',
-    anime.year ? String(anime.year) : null,
-    anime.studios?.[0] || null,
-    ...(anime.genres ?? []).slice(0, 2),
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : 'Anime series on Animyx.';
+  return 'No synopsis available.';
 }
 
 export function formatStartDateString(d?: FuzzyDate | null): string | null {

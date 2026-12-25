@@ -251,7 +251,7 @@ describe('studios & creators helpers', () => {
       genres: ['Drama'],
     });
     expect(emptyDesc.synopsis).toBe('');
-    expect(getAnimeSynopsis(emptyDesc)).toBe('MOVIE · 2026 · Drama');
+    expect(getAnimeSynopsis(emptyDesc)).toBe('No synopsis available.');
 
     // Existing finished cache without synopses stays visible while marked stale for background backfill
     const fakeAdmin = {
