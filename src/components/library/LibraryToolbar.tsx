@@ -96,6 +96,7 @@ export function LibraryToolbar({
         onChange={onTagChange}
         searchable={allTags.length > 8}
         options={tagOptions}
+        panelClassName={allTags.length === 0 ? 'max-w-[min(320px,calc(100vw-24px))]' : undefined}
         triggerClassName="h-[46px] w-full whitespace-nowrap rounded-xl border-[var(--ax-line)] bg-[#0d0d15] px-3.5 text-[0.88rem] font-medium text-[var(--ax-text)] focus-visible:border-[var(--ax-violet)] focus-visible:shadow-[0_0_0_3px_rgba(124,58,237,0.28)]"
       />
     </section>

@@ -287,6 +287,7 @@ export function Dropdown(props: DropdownProps) {
           : {
               left: coords.left,
               minWidth: coords.width,
+              maxWidth: Math.max(coords.width, window.innerWidth - coords.left - 12),
               ...(coords.openUpward
                 ? { bottom: window.innerHeight - coords.top }
                 : { top: coords.top }),
@@ -383,9 +384,11 @@ export function Dropdown(props: DropdownProps) {
                         : 'text-text hover:bg-white/[0.05]',
                   )}
                 >
-                  <span className="flex items-center gap-2 truncate">
+                  <span className={cn('flex items-center gap-2', !opt.disabled && 'truncate')}>
                     {opt.icon}
-                    <span className="truncate">{opt.label}</span>
+                    <span className={opt.disabled ? 'whitespace-normal leading-relaxed' : 'truncate'}>
+                      {opt.label}
+                    </span>
                   </span>
                   {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />}
                 </button>
