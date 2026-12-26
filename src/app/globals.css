@@ -483,3 +483,40 @@
   border-radius: 20px;
   background: radial-gradient(400px 160px at 50% 0, rgba(124, 58, 237, 0.18), transparent);
 }
+
+@keyframes ax-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ax-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+.ax-toast-enter {
+  animation: ax-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ax-toast-exit {
+  animation: ax-toast-out 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-toast-enter,
+  .ax-toast-exit {
+    animation: none;
+  }
+}

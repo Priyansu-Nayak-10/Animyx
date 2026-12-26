@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Flame, Info, Star } from 'lucide-react';
-import { useReducedMotion } from 'framer-motion';
 import type { Anime } from '@/lib/anilist/types';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 import { AddToListMenu } from './AddToListMenu';
@@ -15,10 +14,18 @@ interface HeroCarouselProps {
 }
 
 export function HeroCarousel({ items }: HeroCarouselProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     if (items.length <= 1 || paused || prefersReducedMotion) return;
