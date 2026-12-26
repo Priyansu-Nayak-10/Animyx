@@ -5,6 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { WatchOrderItem } from '@/lib/anilist/watchOrder';
 import type { FuzzyDate } from '@/lib/anilist/types';
+import { useLibrary } from '@/components/providers/LibraryProvider';
+import { CardStatusBadge } from '@/components/ui/CardStatusBadge';
 import { cn } from '@/lib/utils';
 
 const DESKTOP_SCROLL_THRESHOLD = 4;
@@ -49,6 +51,7 @@ export function WatchOrderSection({
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
   const [desktopMaxHeight, setDesktopMaxHeight] = useState<number | null>(null);
+  const { user, entries, dubWatches } = useLibrary();
 
   const scrollBoxRef = useRef<HTMLOListElement>(null);
   const currentRowRef = useRef<HTMLLIElement>(null);
@@ -57,6 +60,12 @@ export function WatchOrderSection({
   const needsMobileToggle = watchOrder.length > MOBILE_WINDOW_SIZE;
   const currentIndex = watchOrder.findIndex((item) => item.id === currentAnimeId);
   const mobileWindow = getMobileWatchOrderWindow(watchOrder.length, currentIndex);
+  const completedCount = user
+    ? watchOrder.reduce(
+        (count, item) => (entries.get(item.id)?.status === 'completed' ? count + 1 : count),
+        0,
+      )
+    : 0;
 
   const updateScrollFades = useCallback(() => {
     const el = scrollBoxRef.current;
@@ -124,11 +133,19 @@ export function WatchOrderSection({
 
   return (
     <section className={cardSurfaceClass}>
-      <div className="mb-4 flex items-center justify-between gap-2.5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <h2 className={headingClass}>Watch order (by release date)</h2>
-        <span className="text-xs font-medium text-[#7a76a0] tabular-nums">
-          {watchOrder.length} entries
-        </span>
+        <div className="flex items-center gap-2 text-xs font-medium text-[#7a76a0] tabular-nums">
+          <span>{watchOrder.length} entries</span>
+          {user && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-emerald-400">
+                {completedCount} of {watchOrder.length} completed
+              </span>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="relative">
@@ -165,6 +182,8 @@ export function WatchOrderSection({
               !needsMobileToggle ||
               (idx >= mobileWindow.start && idx < mobileWindow.end);
             const releaseLabel = formatFuzzyRelease(item.startDate, item.year);
+            const entry = user ? entries.get(item.id) : undefined;
+            const dubWatch = user ? dubWatches.get(item.id) : undefined;
 
             const rowContent = (
               <div
@@ -203,27 +222,35 @@ export function WatchOrderSection({
                     />
                   )}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#f5f3ff]">
-                    {item.title}
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#a9a5c4]">
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                        isCurrent
-                          ? 'bg-[#a855f7]/25 text-[#e9d5ff]'
-                          : 'border border-[rgba(124,58,237,0.36)] bg-[rgba(124,58,237,0.16)] text-[#c4b5fd]',
+                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-[#f5f3ff]">
+                      {item.title}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#a9a5c4]">
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                          isCurrent
+                            ? 'bg-[#a855f7]/25 text-[#e9d5ff]'
+                            : 'border border-[rgba(124,58,237,0.36)] bg-[rgba(124,58,237,0.16)] text-[#c4b5fd]',
+                        )}
+                      >
+                        {isCurrent ? 'Current' : item.relationLabel}
+                      </span>
+                      {item.format && <span>{item.format}</span>}
+                      {item.episodes && (
+                        <span className="tabular-nums">· {item.episodes} eps</span>
                       )}
-                    >
-                      {isCurrent ? 'Current' : item.relationLabel}
-                    </span>
-                    {item.format && <span>{item.format}</span>}
-                    {item.episodes && (
-                      <span className="tabular-nums">· {item.episodes} eps</span>
-                    )}
-                    <span className="tabular-nums">· {releaseLabel}</span>
+                      <span className="tabular-nums">· {releaseLabel}</span>
+                    </div>
                   </div>
+                  {(entry || dubWatch) && (
+                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 sm:justify-end">
+                      {entry && <CardStatusBadge status={entry.status} />}
+                      {dubWatch && <CardStatusBadge status="waiting_for_dub" />}
+                    </div>
+                  )}
                 </div>
               </div>
             );

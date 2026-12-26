@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { CardStatusBadge } from '@/components/ui/CardStatusBadge';
 import { Paginator } from '@/components/discover/Paginator';
 import {
   getEntityFollowsAction,
@@ -1336,20 +1337,14 @@ export function StudiosClient({
                                   <Bell className={cn('h-3 w-3', isFollowing && 'fill-current')} aria-hidden="true" />
                                   <span>{isFollowing ? 'Following' : 'Follow'}</span>
                                 </button>
-                              ) : statusMeta ? (
-                                <span
+                              ) : entry ? (
+                                <CardStatusBadge
+                                  status={entry.status}
                                   className={cn(
-                                    'pointer-events-none absolute top-2 right-2 z-20 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
+                                    'pointer-events-none absolute top-2 right-2 z-20 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
                                     isMenuOpen && 'opacity-0',
                                   )}
-                                  style={{
-                                    color: statusMeta.color,
-                                    backgroundColor: statusMeta.bg,
-                                    border: `1px solid ${statusMeta.border}`,
-                                  }}
-                                >
-                                  {statusMeta.label}
-                                </span>
+                                />
                               ) : null}
 
                               {/* Bottom-Left Format Pill */}

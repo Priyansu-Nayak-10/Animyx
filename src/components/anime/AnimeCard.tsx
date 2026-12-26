@@ -15,6 +15,7 @@ import {
 } from '@/lib/utils';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { CardStatusBadge } from '@/components/ui/CardStatusBadge';
 import { useDubStatus } from '@/lib/dubs/useDubStatus';
 import type { DubStatus } from '@/lib/dubs/mydublist';
 import {
@@ -22,7 +23,6 @@ import {
   formatNextEpCountdown,
   getFallbackGradient,
   getReleaseBadgeMeta,
-  STATUS_META,
   type DubWatchLabel,
 } from '@/components/library/libraryUtils';
 
@@ -107,7 +107,6 @@ export function AnimeCard({
   const initial = title.trim().slice(0, 1).toUpperCase() || 'A';
 
   const displayScore = entry?.rating ?? entry?.score ?? anime.score ?? null;
-  const statusMeta = entry ? STATUS_META[entry.status] : null;
   const releaseBadge = getReleaseBadgeMeta(airingStatus, anime.rawStatus ?? anime.status);
   const dubWatchMeta = dubWatchLabel ? DUB_WATCH_META[dubWatchLabel] : null;
   const nextEpLabel = formatNextEpCountdown(
@@ -320,20 +319,14 @@ export function AnimeCard({
                 />
               </div>
             )}
-            {statusMeta && (
-              <span
+            {entry && (
+              <CardStatusBadge
+                status={entry.status}
                 className={cn(
-                  'pointer-events-none absolute top-2 right-2 z-30 hidden rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.03em] backdrop-blur-[6px] transition-opacity duration-200 md:inline-block motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
+                  'pointer-events-none absolute top-2 right-2 z-30 hidden transition-opacity duration-200 md:inline-flex motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
                   menuOpen && 'opacity-0',
                 )}
-                style={{
-                  color: statusMeta.color,
-                  backgroundColor: statusMeta.bg,
-                  border: `1px solid ${statusMeta.border}`,
-                }}
-              >
-                {statusMeta.label}
-              </span>
+              />
             )}
           </>
         )}
