@@ -71,4 +71,39 @@ describe('updateLibraryTagsBatchAction (stack & single-entry tagging)', () => {
       20: ['Peak'],
     });
   });
+
+  it('preserves existing long tags and returns partial DB state on batch failure', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+    const legacyLongTag = 'LegacyVeryLongTagNameBeyond24Chars';
+
+    mockFrom.mockImplementation(() => ({
+      select: () => ({
+        eq: () => ({
+          in: async () => ({
+            data: [
+              { anilist_id: 10, tags: [legacyLongTag] },
+              { anilist_id: 20, tags: ['Other'] },
+            ],
+            error: null,
+          }),
+        }),
+      }),
+      update: () => ({
+        eq: () => ({
+          eq: async (_col: string, id: number) => {
+            if (id === 20) return { error: { message: 'DB write failed' } };
+            return { error: null };
+          },
+        }),
+      }),
+    }));
+
+    const res = await updateLibraryTagsBatchAction([10, 20], { type: 'add', tag: 'NewTag' });
+    expect(res.error).toBe('DB write failed');
+    expect(res.updatedIds).toEqual([10]);
+    expect(res.tagsById).toEqual({
+      10: [legacyLongTag, 'NewTag'],
+      20: ['Other'],
+    });
+  });
 });

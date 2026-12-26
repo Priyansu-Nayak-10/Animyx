@@ -4,6 +4,7 @@ import {
   collectUniqueUserTags,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_ENTRY,
+  mergeSubmittedTags,
   normalizeTags,
   removeTagFromList,
   validateTagInput,
@@ -51,5 +52,22 @@ describe('tagUtils validation and normalization', () => {
       { tags: ['rewatch', 'Action'] },
     ]);
     expect(unique).toEqual(['Action', 'Comfort', 'Rewatch']);
+  });
+
+  it('preserves existing tags longer than MAX_TAG_LENGTH without truncating or blocking saves', () => {
+    const legacyLongTag = 'A'.repeat(MAX_TAG_LENGTH + 10);
+    const added = addTagToList([legacyLongTag], 'Peak');
+    expect(added).toEqual({ ok: true, tags: [legacyLongTag, 'Peak'], added: 'Peak' });
+
+    const removed = removeTagFromList([legacyLongTag, 'Peak'], 'peak');
+    expect(removed).toEqual([legacyLongTag]);
+
+    const merged = mergeSubmittedTags(
+      [legacyLongTag, 'B'.repeat(MAX_TAG_LENGTH + 5)],
+      [legacyLongTag],
+    );
+    expect(merged).toEqual([legacyLongTag, 'B'.repeat(MAX_TAG_LENGTH)]);
+
+    expect(collectUniqueUserTags([{ tags: [legacyLongTag] }])).toEqual([legacyLongTag]);
   });
 });

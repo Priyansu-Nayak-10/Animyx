@@ -667,11 +667,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const res = await updateLibraryTagsBatchAction(anilistIds, op);
       if (res.error) {
         setEntries((cur) => {
-          const rollback = new Map(cur);
+          const reconciled = new Map(cur);
           for (const [id, prev] of prevSnapshots) {
-            rollback.set(id, prev);
+            const serverTags = res.tagsById?.[id];
+            if (serverTags) {
+              const current = reconciled.get(id) ?? prev;
+              reconciled.set(id, { ...current, tags: serverTags });
+            } else {
+              reconciled.set(id, prev);
+            }
           }
-          return rollback;
+          return reconciled;
         });
         showToast(res.error, 'error');
         return false;

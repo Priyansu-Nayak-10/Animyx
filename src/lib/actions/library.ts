@@ -14,8 +14,9 @@ import { isStatusAllowed } from '@/lib/libraryStatus';
 import {
   addTagToList,
   MAX_TAG_LENGTH,
-  normalizeTags,
+  mergeSubmittedTags,
   removeTagFromList,
+  sanitizeExistingTags,
 } from '@/lib/tagUtils';
 
 export async function upsertLibraryEntryAction(input: {
@@ -64,9 +65,9 @@ export async function upsertLibraryEntryAction(input: {
   const rawNotes = input.notes !== undefined ? input.notes : (existing?.notes ?? null);
   const cleanNotes =
     typeof rawNotes === 'string' ? rawNotes.trim().slice(0, 2000) || null : null;
-  const cleanTags = normalizeTags(
-    Array.isArray(input.tags) ? input.tags : ((existing?.tags as string[] | null) ?? []),
-  );
+  const cleanTags = Array.isArray(input.tags)
+    ? mergeSubmittedTags(input.tags, existing?.tags ?? [])
+    : sanitizeExistingTags(existing?.tags ?? []);
 
   const payload = {
     user_id: user.id,
@@ -205,9 +206,10 @@ export async function updateLibraryTagsBatchAction(
   const now = new Date().toISOString();
   const updatedIds: number[] = [];
   const tagsById: Record<number, string[]> = {};
+  let firstError: string | null = null;
 
   for (const row of rows as Array<{ anilist_id: number; tags: string[] | null }>) {
-    const currentTags = normalizeTags(row.tags ?? []);
+    const currentTags = sanitizeExistingTags(row.tags ?? []);
     let nextTags: string[];
     if (op.type === 'add') {
       const added = addTagToList(currentTags, cleanTag);
@@ -217,7 +219,9 @@ export async function updateLibraryTagsBatchAction(
           tagsById[row.anilist_id] = currentTags;
           continue;
         }
-        return { error: added.error };
+        if (!firstError) firstError = added.error;
+        tagsById[row.anilist_id] = currentTags;
+        continue;
       }
       nextTags = added.tags;
     } else {
@@ -234,11 +238,18 @@ export async function updateLibraryTagsBatchAction(
       .eq('user_id', user.id)
       .eq('anilist_id', row.anilist_id);
 
-    if (updateErr) return { error: updateErr.message };
+    if (updateErr) {
+      if (!firstError) firstError = updateErr.message;
+      tagsById[row.anilist_id] = currentTags;
+      continue;
+    }
     updatedIds.push(row.anilist_id);
     tagsById[row.anilist_id] = nextTags;
   }
 
+  if (firstError) {
+    return { error: firstError, updatedIds, tagsById };
+  }
   return { updatedIds, tagsById };
 }
 
