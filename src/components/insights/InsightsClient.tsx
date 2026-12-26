@@ -64,7 +64,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <div className="w-full min-w-0 space-y-5 font-[family-name:var(--font-body),Inter,sans-serif]">
+    <div className="theme-anime w-full min-w-0 space-y-4 sm:space-y-5">
       <PageHero
         title="Insights"
         subtitle="Your anime library breakdown, watch stats, and what's next."
@@ -72,54 +72,54 @@ export function InsightsClient({ data }: InsightsClientProps) {
       />
 
       {/* Row 1: Total tracked, Episodes watched, Watch time, Movies watched */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
-          <p className="text-[13px] font-medium text-[#a9a5c4]">Total tracked</p>
-          <p className="mt-2 text-[34px] leading-none font-bold text-[#f2f0fa] tabular-nums">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-5">
+          <p className="truncate text-xs font-medium text-[#a9a5c4] sm:text-[13px]">Total tracked</p>
+          <p className="mt-1.5 text-[26px] leading-none font-bold text-[#f2f0fa] tabular-nums sm:mt-2 sm:text-[34px]">
             {totalEntries}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">anime in your library</p>
+          <p className="mt-1.5 text-[11px] text-[#a9a5c4] sm:mt-2 sm:text-xs">anime in your library</p>
         </div>
 
-        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
-          <p className="text-[13px] font-medium text-[#a9a5c4]">Episodes watched</p>
-          <p className="mt-2 text-[34px] leading-none font-bold text-[#60a5fa] tabular-nums">
+        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-5">
+          <p className="truncate text-xs font-medium text-[#a9a5c4] sm:text-[13px]">Episodes watched</p>
+          <p className="mt-1.5 text-[26px] leading-none font-bold text-[#60a5fa] tabular-nums sm:mt-2 sm:text-[34px]">
             {episodesWatched}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">from completed anime</p>
+          <p className="mt-1.5 text-[11px] text-[#a9a5c4] sm:mt-2 sm:text-xs">from completed anime</p>
         </div>
 
-        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
-          <p className="text-[13px] font-medium text-[#a9a5c4]">Watch time</p>
-          <p className="mt-2 text-[34px] leading-none font-bold text-[#f2f0fa] tabular-nums">
+        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-5">
+          <p className="truncate text-xs font-medium text-[#a9a5c4] sm:text-[13px]">Watch time</p>
+          <p className="mt-1.5 text-[26px] leading-none font-bold text-[#f2f0fa] tabular-nums sm:mt-2 sm:text-[34px]">
             {formatWatchHoursMinutes(watchTimeMinutes)}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">from completed episodes</p>
+          <p className="mt-1.5 text-[11px] text-[#a9a5c4] sm:mt-2 sm:text-xs">from completed episodes</p>
         </div>
 
-        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
-          <p className="text-[13px] font-medium text-[#a9a5c4]">Movies watched</p>
-          <p className="mt-2 text-[34px] leading-none font-bold text-[#34d399] tabular-nums">
+        <div className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-5">
+          <p className="truncate text-xs font-medium text-[#a9a5c4] sm:text-[13px]">Movies watched</p>
+          <p className="mt-1.5 text-[26px] leading-none font-bold text-[#34d399] tabular-nums sm:mt-2 sm:text-[34px]">
             {moviesWatched}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">completed movies only</p>
+          <p className="mt-1.5 text-[11px] text-[#a9a5c4] sm:mt-2 sm:text-xs">completed movies only</p>
         </div>
       </div>
 
       {/* Row 2: Longest anime completed, Completion rate */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Longest anime completed</h2>
           {!longestCompleted ? (
-            <p className="mt-6 text-sm text-[#a9a5c4]">
+            <p className="mt-4 text-sm text-[#a9a5c4] sm:mt-6">
               Complete an anime with episode counts to see your longest watch.
             </p>
           ) : (
             <Link
               href={`/anime/${longestCompleted.anilistId}`}
-              className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-[#26233b] bg-[#0b0a10] p-4 transition-colors hover:border-[#a855f7]/60"
+              className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#26233b] bg-[#0b0a10] p-3.5 transition-colors hover:border-[#a855f7]/60 sm:gap-4 sm:p-4"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-[#f2f0fa]">
                   {longestCompleted.title}
                 </p>
@@ -137,16 +137,16 @@ export function InsightsClient({ data }: InsightsClientProps) {
           )}
         </section>
 
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Completion rate</h2>
           {totalEntries === 0 ? (
-            <p className="mt-6 text-sm text-[#a9a5c4]">
+            <p className="mt-4 text-sm text-[#a9a5c4] sm:mt-6">
               No anime tracked yet. Add anime to your library to track your completion rate.
             </p>
           ) : (
             <div className="mt-4 space-y-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="text-[34px] leading-none font-bold text-[#34d399] tabular-nums">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-[28px] leading-none font-bold text-[#34d399] tabular-nums sm:text-[34px]">
                   {completionPercent}%
                 </p>
                 <p className="text-xs text-[#a9a5c4] tabular-nums">
@@ -175,8 +175,8 @@ export function InsightsClient({ data }: InsightsClientProps) {
       </div>
 
       {/* Row 3: Library status (counts only), Coming up for you */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-bold text-[#f2f0fa]">Library status</h2>
             <Link
@@ -241,19 +241,19 @@ export function InsightsClient({ data }: InsightsClientProps) {
           )}
         </section>
 
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-bold text-[#f2f0fa]">Coming up for you</h2>
             <Link
               href="/calendar"
-              className="text-xs font-semibold text-[#c4b5fd] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+              className="shrink-0 text-xs font-semibold text-[#c4b5fd] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
             >
               Calendar
             </Link>
           </div>
 
           {visibleComingUp.length === 0 ? (
-            <p className="mt-6 text-sm text-[#a9a5c4]">
+            <p className="mt-4 text-sm text-[#a9a5c4] sm:mt-6">
               No upcoming episodes, followed premieres, or dub watches right now.
             </p>
           ) : (
@@ -264,10 +264,10 @@ export function InsightsClient({ data }: InsightsClientProps) {
                     href={`/anime/${item.anilistId}`}
                     className="flex items-center justify-between gap-3 py-2.5 text-xs transition-colors hover:text-white"
                   >
-                    <span className="min-w-0 truncate font-medium text-[#f2f0fa]">
+                    <span className="min-w-0 flex-1 truncate font-medium text-[#f2f0fa]">
                       {item.title}
                     </span>
-                    <span className="shrink-0 rounded-full border border-[#3a2a63] bg-[#0b0a10] px-2.5 py-0.5 text-[11px] font-medium text-[#c4b5fd] tabular-nums">
+                    <span className="max-w-[48%] shrink-0 truncate rounded-full border border-[#3a2a63] bg-[#0b0a10] px-2.5 py-0.5 text-[11px] font-medium text-[#c4b5fd] tabular-nums">
                       {item.label}
                     </span>
                   </Link>
@@ -279,8 +279,8 @@ export function InsightsClient({ data }: InsightsClientProps) {
       </div>
 
       {/* Row 4: Top genres (bar width = titles with genre / total tracked), Formats */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Top genres</h2>
           {topGenres.length === 0 ? (
             <p className="mt-6 text-sm text-[#a9a5c4]">
@@ -315,13 +315,13 @@ export function InsightsClient({ data }: InsightsClientProps) {
           )}
         </section>
 
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Formats</h2>
           {formatTotal === 0 ? (
-            <p className="mt-6 text-sm text-[#a9a5c4]">No anime formats recorded yet.</p>
+            <p className="mt-4 text-sm text-[#a9a5c4] sm:mt-6">No anime formats recorded yet.</p>
           ) : (
-            <div className="mt-5 flex flex-wrap items-center gap-6">
-              <div className="relative h-[120px] w-[120px] shrink-0">
+            <div className="mt-5 flex items-center gap-4 sm:gap-6">
+              <div className="relative h-[104px] w-[104px] shrink-0 sm:h-[120px] sm:w-[120px]">
                 <svg
                   viewBox="0 0 120 120"
                   className="h-full w-full -rotate-90"
@@ -368,7 +368,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
                 </div>
               </div>
 
-              <ul className="min-w-[140px] flex-1 space-y-2">
+              <ul className="min-w-0 flex-1 space-y-2">
                 {topFormats.map((fmt, idx) => (
                   <li key={fmt.name} className="flex items-center justify-between gap-3 text-xs">
                     <span className="flex min-w-0 items-center gap-2 text-[#f2f0fa]">
@@ -391,8 +391,8 @@ export function InsightsClient({ data }: InsightsClientProps) {
       </div>
 
       {/* Row 5: Episode length (excl. movies: 1, 2-13, 14-26, 27+; unknown separate), Anime by release year, Missing from your series */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Episode length</h2>
           {episodeLengths.length === 0 && unknownEpisodeLengthCount === 0 ? (
             <p className="mt-6 text-sm text-[#a9a5c4]">
@@ -437,7 +437,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
           )}
         </section>
 
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Anime by release year</h2>
           {visibleReleaseYears.length === 0 ? (
             <p className="mt-6 text-sm text-[#a9a5c4]">No release year data recorded yet.</p>
@@ -465,10 +465,10 @@ export function InsightsClient({ data }: InsightsClientProps) {
           )}
         </section>
 
-        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+        <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Missing from your series</h2>
           {visibleMissing.length === 0 ? (
-            <p className="mt-6 text-sm text-[#a9a5c4]">
+            <p className="mt-4 text-sm text-[#a9a5c4] sm:mt-6">
               No unwatched released seasons or movies found for your started series.
             </p>
           ) : (
@@ -479,7 +479,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
                     href={`/anime/${item.anilistId}`}
                     className="flex items-center justify-between gap-3 py-2.5 text-xs transition-colors hover:text-white"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-[#f2f0fa]">{item.title}</p>
                       <p className="truncate text-[11px] text-[#7a76a0]">{item.seriesTitle}</p>
                     </div>
@@ -496,7 +496,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
       </div>
 
       {/* Row 6: Most watched studios, full width */}
-      <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+      <section className="min-w-0 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
         <h2 className="text-base font-bold text-[#f2f0fa]">Most watched studios</h2>
         {topStudios.length === 0 ? (
           <p className="mt-6 text-sm text-[#a9a5c4]">
