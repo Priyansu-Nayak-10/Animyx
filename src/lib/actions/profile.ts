@@ -26,7 +26,6 @@ export interface ProfileStatsData {
   topFormats: Array<{ name: string; count: number }>;
   topGenres: Array<{ name: string; count: number; percent: number }>;
   scoreDistribution: Array<{ score: number; count: number }>;
-  topStudios: Array<{ name: string; count: number }>;
 }
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
@@ -189,7 +188,6 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
       topFormats,
       topGenres,
       scoreDistribution,
-      topStudios: [],
     },
   };
 }

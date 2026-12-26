@@ -147,7 +147,7 @@ export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {
       {/* Alert Job Runs */}
       <section className="space-y-3 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
         <h2 className="text-base font-bold text-[#f2f0fa]">Alert Jobs (Last Run)</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {initialData.jobs.map((job) => {
             const tone =
               job.status === 'success'

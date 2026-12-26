@@ -129,6 +129,7 @@ describe('deleteUserDataAction', () => {
       quiet_end_hour: null,
       digest_frequency: 'off',
       last_digest_sent_at: null,
+      last_ptw_reminder_at: null,
     });
   });
 });

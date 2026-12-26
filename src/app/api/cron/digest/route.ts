@@ -78,7 +78,7 @@ async function handleDigest(req: Request) {
       await maybeSendFailureWarning({
         admin,
         runId,
-        job: 'daily',
+        job: 'digest',
         status: 'success',
         alertsSent: result.sent,
         alertsFailed: result.failed,

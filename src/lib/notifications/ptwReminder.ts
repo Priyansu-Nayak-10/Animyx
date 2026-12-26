@@ -169,7 +169,7 @@ export async function runPtwMonthlyReminder(
         lines.push(`<i>…and ${remaining} more in your library</i>`);
       }
 
-      const libraryUrl = `${appUrl}/library?status=plan_to_watch`;
+      const libraryUrl = `${appUrl}/library?tab=plan_to_watch`;
       const htmlMessage = [
         `<b>📌 Plan to Watch Monthly Reminder</b>`,
         `You have ${titles.length} ${titles.length === 1 ? 'show' : 'shows'} waiting in your Plan to Watch list:`,

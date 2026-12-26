@@ -28,7 +28,7 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - *(Legacy fallback names `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` are also supported.)*
    - `DEBUG_LOGS` *(optional, default `false`)* — set to `'true'` for server-side AniList timing logs
 3. Apply migrations in **Supabase Dashboard -> SQL Editor** in numeric order:
-   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0020_entity_works_cache.sql`
+   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0023_sequels_dubs_cron_jobs.sql`
 4. Start the local dev server:
    ```bash
    npm run dev
@@ -50,8 +50,11 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    npm run telegram:set-webhook:prod
    npm run telegram:set-webhook:dev
    ```
-3. Scheduled jobs (via `.github/workflows/check-alerts.yml`, `digest.yml`, `watchdog.yml` or an external scheduler) call with header `Authorization: Bearer <CRON_SECRET>`:
-   - **Episodes & Release-Day Job** (`*/30 * * * *`): `POST https://<your-app-domain>/api/cron/check?job=episodes`
-   - **Daily Sync & Upcoming Date Job** (`0 6 * * *`): `POST https://<your-app-domain>/api/cron/check?job=daily`
-   - **Weekly Digest** (`digest.yml`) & **Watchdog** (`watchdog.yml`): `POST /api/cron/digest` and `POST /api/cron/watchdog`
-   - **Series Stacks Daily Refresh** (optional Supabase Cron / scheduler): `POST /api/series/refresh`
+3. Scheduled jobs (via `.github/workflows/check-alerts.yml`, `digest.yml`, `watchdog.yml` and Supabase Cron `pg_cron` + `pg_net`) call with header `Authorization: Bearer <CRON_SECRET>` (or Supabase Vault secrets `app_url` and `cron_secret`):
+   - **Episodes & Release-Day Job** (Supabase Cron `*/10 * * * *`, every 10 minutes): `POST <app_url>/api/cron/check?job=episodes`
+   - **Sequels Job** (Supabase Cron `30 3,15 * * *`, 9:00 AM and 9:00 PM IST / 03:30 and 15:30 UTC): `POST <app_url>/api/cron/check?job=sequels`
+   - **Dubs Job** (Supabase Cron `30 3,15 * * *`, 9:00 AM and 9:00 PM IST / 03:30 and 15:30 UTC): `POST <app_url>/api/cron/check?job=dubs`
+   - **Daily Sync & Upcoming Date Job** (GitHub Actions `0 6 * * *`): `POST <app_url>/api/cron/check?job=daily`
+   - **Series Stacks Daily Refresh** (GitHub Actions `0 6 * * *`): `POST <app_url>/api/series/refresh`
+   - **Hourly Digest & Monthly PTW Reminder** (GitHub Actions `0 * * * *`): `POST <app_url>/api/cron/digest`
+   - **Cron Watchdog** (GitHub Actions `*/30 * * * *`): `POST <app_url>/api/cron/watchdog`

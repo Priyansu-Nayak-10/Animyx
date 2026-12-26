@@ -49,7 +49,7 @@ export async function getAdminDashboardAction(): Promise<{
   if (!isAdminUser(user)) return { error: 'Forbidden' };
 
   const admin = createAdminClient();
-  const jobTypes = ['episodes', 'daily', 'digest', 'watchdog'] as const;
+  const jobTypes = ['episodes', 'daily', 'sequels', 'dubs', 'digest', 'watchdog'] as const;
 
   const [jobResults, errorsRes] = await Promise.all([
     Promise.all(

@@ -87,7 +87,7 @@ async function sendToDevChat(
 export async function maybeSendFailureWarning(params: {
   admin: ReturnType<typeof createAdminClient>;
   runId: number | null;
-  job: 'episodes' | 'daily' | 'sequels' | 'dubs' | 'all';
+  job: 'episodes' | 'daily' | 'sequels' | 'dubs' | 'digest' | 'all';
   status: 'success' | 'failed';
   alertsSent: number;
   alertsFailed: number;

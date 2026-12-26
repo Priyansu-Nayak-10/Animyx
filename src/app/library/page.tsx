@@ -76,7 +76,7 @@ function LibraryContent() {
     removeDubWatch,
   } = useLibrary();
 
-  const rawTab = searchParams.get('tab');
+  const rawTab = searchParams.get('tab') ?? searchParams.get('status');
   const activeTab: LibraryTab =
     rawTab === 'dub_watch'
       ? 'dub_watch'

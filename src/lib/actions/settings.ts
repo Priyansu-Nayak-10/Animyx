@@ -427,6 +427,7 @@ export async function deleteUserDataAction(confirmationText: string) {
         quiet_end_hour: null,
         digest_frequency: 'off',
         last_digest_sent_at: null,
+        last_ptw_reminder_at: null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', user.id),

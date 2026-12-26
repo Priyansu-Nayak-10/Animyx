@@ -1,7 +1,6 @@
 'use client';
 
 import type { ProfileStatsData } from '@/lib/actions/profile';
-import { cn } from '@/lib/utils';
 
 interface InsightsTabProps {
   data: ProfileStatsData;
@@ -33,16 +32,13 @@ export function InsightsTab({ data }: InsightsTabProps) {
     topGenres,
     topFormats,
     scoreDistribution,
-    topStudios,
   } = data;
 
-  const hasStudios = topStudios.length > 0;
   const completionRate =
     totalEntries > 0 ? `${Math.round((completedCount / totalEntries) * 100)}%` : '—';
 
   const formatTotal = topFormats.reduce((sum, f) => sum + f.count, 0);
   const maxScoreCount = Math.max(1, ...scoreDistribution.map((s) => s.count));
-  const maxStudioCount = Math.max(1, ...topStudios.map((s) => s.count));
 
   // SVG Donut geometry
   const radius = 44;
@@ -51,12 +47,7 @@ export function InsightsTab({ data }: InsightsTabProps) {
   return (
     <div className="space-y-5">
       {/* Stat Cards Row */}
-      <div
-        className={cn(
-          'grid grid-cols-1 gap-5 sm:grid-cols-2',
-          hasStudios ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
-        )}
-      >
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
           <p className="text-[13px] font-medium text-[#a9a5c4]">Episodes watched</p>
           <p className="mt-2 text-[34px] leading-none font-bold text-[#60a5fa] tabular-nums">
@@ -82,16 +73,6 @@ export function InsightsTab({ data }: InsightsTabProps) {
             {completedCount} of {totalEntries} tracked
           </p>
         </div>
-
-        {hasStudios && (
-          <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
-            <p className="text-[13px] font-medium text-[#a9a5c4]">Top studio</p>
-            <p className="mt-2 line-clamp-2 text-[26px] leading-tight font-bold text-[#fbbf24]">
-              {topStudios[0].name}
-            </p>
-            <p className="mt-2 text-xs text-[#a9a5c4]">most titles in your library</p>
-          </div>
-        )}
       </div>
 
       {/* Top Genres (1.5fr) + Formats Donut (1fr) */}
@@ -211,13 +192,8 @@ export function InsightsTab({ data }: InsightsTabProps) {
         </section>
       </div>
 
-      {/* Score Distribution + Conditional Top Studios */}
-      <div
-        className={cn(
-          'grid grid-cols-1 gap-5',
-          hasStudios && 'lg:grid-cols-[1.5fr_1fr]',
-        )}
-      >
+      {/* Score Distribution */}
+      <div className="grid grid-cols-1 gap-5">
         <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-bold text-[#f2f0fa]">Score distribution</h2>
@@ -272,41 +248,6 @@ export function InsightsTab({ data }: InsightsTabProps) {
             </p>
           )}
         </section>
-
-        {hasStudios && (
-          <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
-            <h2 className="text-base font-bold text-[#f2f0fa]">Top studios</h2>
-            <div className="mt-5 space-y-3.5">
-              {topStudios.slice(0, 5).map((studio) => {
-                const widthPct = Math.max(
-                  8,
-                  Math.round((studio.count / maxStudioCount) * 100),
-                );
-                return (
-                  <div key={studio.name} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-medium text-[#f2f0fa]">
-                        {studio.name}
-                      </span>
-                      <span className="shrink-0 text-[#a9a5c4] tabular-nums">
-                        {studio.count} {studio.count === 1 ? 'title' : 'titles'}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#221f36]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${widthPct}%`,
-                          background: 'linear-gradient(90deg, #7c3aed, #c026d3)',
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );

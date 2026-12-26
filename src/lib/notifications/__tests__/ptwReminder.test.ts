@@ -69,6 +69,7 @@ describe('Plan to Watch monthly reminder', () => {
     expect(sendAlert).toHaveBeenCalledTimes(1);
     expect(sendAlert.mock.calls[0][0].htmlMessage).toContain('Frieren');
     expect(sendAlert.mock.calls[0][0].htmlMessage).toContain('Dandadan');
+    expect(sendAlert.mock.calls[0][0].htmlMessage).toContain('/library?tab=plan_to_watch');
 
     // Second run in same month must NOT send again (even if last_ptw_reminder_at were cleared, alerts unique key blocks it)
     const second = await runPtwMonthlyReminder(admin, tgMap, {
