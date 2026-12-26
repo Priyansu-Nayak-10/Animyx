@@ -490,6 +490,9 @@ export async function deleteUserAccountAction(confirmationText: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
+  if (isAdminUser(user)) {
+    return { error: 'Admin accounts cannot be deleted.' };
+  }
 
   const admin = createAdminClient();
   const storageErr = await removeUserStorageAvatars(admin, user.id);

@@ -269,7 +269,6 @@ export function SettingsClient({
   const isTelegramConnected = Boolean(tgLink?.connected);
   const isTelegramBlocked = Boolean(tgLink && !tgLink.connected && tgLink.send_enabled === false);
   const [deepLink, setDeepLink] = useState<string | null>(null);
-  const [tgPopupBlocked, setTgPopupBlocked] = useState(false);
   const [tgError, setTgError] = useState<string | null>(null);
   const [tgAction, setTgAction] = useState<'connect' | 'test' | 'disconnect' | null>(null);
   const tgBusy = tgAction !== null;
@@ -370,7 +369,6 @@ export function SettingsClient({
     if (tgBusy) return;
     setTgAction('connect');
     setTgError(null);
-    setTgPopupBlocked(false);
 
     // Open synchronously inside the click gesture so popup blockers don't block it
     const popup = window.open('about:blank', '_blank');
@@ -395,7 +393,8 @@ export function SettingsClient({
         if (popup && !popup.closed) {
           popup.location.href = res.deepLink;
         } else {
-          setTgPopupBlocked(true);
+          // If the browser blocked the new tab, redirect directly in the current tab
+          window.location.assign(res.deepLink);
         }
       } else if (popup && !popup.closed) {
         popup.close();
@@ -830,11 +829,7 @@ export function SettingsClient({
                   </button>
                   {deepLink ? (
                     <span className="flex flex-wrap items-center gap-2 text-xs text-[#a9a5c4]">
-                      <span>
-                        {tgPopupBlocked
-                          ? 'New tab was blocked.'
-                          : 'Open Telegram and tap Start to finish.'}
-                      </span>
+                      <span>Open Telegram and tap Start to finish.</span>
                       <a
                         href={deepLink}
                         target="_blank"
@@ -1019,16 +1014,20 @@ export function SettingsClient({
             <div>
               <h3 className="text-sm font-bold text-[#f2f0fa]">Delete account</h3>
               <p className="mt-1 text-xs text-[#a9a5c4]">
-                Permanently removes your account and everything in it.
+                {initialData.isAdmin
+                  ? 'Account deletion is disabled for admin accounts.'
+                  : 'Permanently removes your account and everything in it.'}
               </p>
             </div>
             <button
               type="button"
+              disabled={initialData.isAdmin}
               onClick={() => {
+                if (initialData.isAdmin) return;
                 setDeleteError(null);
                 setDeleteModalMode('account');
               }}
-              className="h-10 shrink-0 rounded-[12px] bg-[#dc2626] px-4 text-xs font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer self-start sm:self-auto"
+              className="h-10 shrink-0 rounded-[12px] bg-[#dc2626] px-4 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed self-start sm:self-auto"
             >
               Delete account
             </button>

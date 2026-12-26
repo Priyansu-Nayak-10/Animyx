@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 import { updateProfileAction } from '../profile';
-import { getSettingsInitialDataAction } from '../settings';
+import { deleteUserAccountAction, getSettingsInitialDataAction } from '../settings';
 import { createTelegramLinkAction } from '../alerts';
 
 describe('privacy & admin UX fixes', () => {
@@ -152,5 +152,12 @@ describe('privacy & admin UX fixes', () => {
     // Second link (reconnect) -> does NOT overwrite manual choices
     await createTelegramLinkAction();
     expect(profileUpserts).toHaveLength(1);
+  });
+
+  it('prevents admin accounts from deleting their account on the server', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
+    const res = await deleteUserAccountAction('DELETE');
+    expect(res).toEqual({ error: 'Admin accounts cannot be deleted.' });
+    expect(mockAdminFrom).not.toHaveBeenCalled();
   });
 });
