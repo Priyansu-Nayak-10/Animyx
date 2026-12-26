@@ -34,8 +34,17 @@ import { LibraryGrid } from '@/components/library/LibraryGrid';
 import { LibraryList } from '@/components/library/LibraryList';
 import { LibraryEmptyState } from '@/components/library/LibraryEmptyState';
 import { StackDetailModal } from '@/components/library/StackDetailModal';
+import { Paginator } from '@/components/discover/Paginator';
 import { cn } from '@/lib/utils';
-import type { LibraryTab, SortKey } from '@/components/library/libraryUtils';
+import {
+  isValidSortKey,
+  LIBRARY_PAGE_SIZE,
+  matchesLibraryType,
+  paginateLibraryItems,
+  type LibraryTab,
+  type LibraryTypeFilter,
+  type SortKey,
+} from '@/components/library/libraryUtils';
 
 const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch' | 'following'>, { title: string; message: string }> = {
   watching: {
@@ -122,6 +131,7 @@ function LibraryContent() {
       return;
     }
     if (tab === pendingTab) return;
+    setPage(1);
     setPendingTab(tab);
     startTopLoader({
       id: 'library-tab',
@@ -143,7 +153,10 @@ function LibraryContent() {
   const [view, setView] = useState<'list' | 'grid'>('grid');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('updated');
+  const [typeFilter, setTypeFilter] = useState<LibraryTypeFilter>('all');
   const [tagFilter, setTagFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const gridTopRef = useRef<HTMLDivElement>(null);
   const [editingEntry, setEditingEntry] = useState<LibraryEntry | null>(null);
   const [removingEntry, setRemovingEntry] = useState<LibraryEntry | null>(null);
   const [enrichedMap, setEnrichedMap] = useState<Record<number, Anime>>({});
@@ -158,13 +171,23 @@ function LibraryContent() {
   const requestedSeriesBuildRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('animyx:library-view');
-    const savedStack = window.localStorage.getItem('animyx:stack-seasons');
-    if (saved === 'grid' || saved === 'list' || savedStack === '0' || savedStack === '1') {
+    let saved: string | null = null;
+    let savedStack: string | null = null;
+    let savedSort: string | null = null;
+    try {
+      saved = window.localStorage.getItem('animyx:library-view');
+      savedStack = window.localStorage.getItem('animyx:stack-seasons');
+      savedSort = window.localStorage.getItem('animyx:library-sort');
+    } catch {
+      // Ignore storage access errors
+    }
+    const validSort = isValidSortKey(savedSort) ? savedSort : null;
+    if (saved === 'grid' || saved === 'list' || savedStack === '0' || savedStack === '1' || validSort) {
       const raf = window.requestAnimationFrame(() => {
         if (saved === 'grid' || saved === 'list') setView(saved);
         if (savedStack === '0') setStackSeasons(false);
         if (savedStack === '1') setStackSeasons(true);
+        if (validSort) setSortBy(validSort);
       });
       return () => window.cancelAnimationFrame(raf);
     }
@@ -203,7 +226,43 @@ function LibraryContent() {
 
   const toggleView = (next: 'list' | 'grid') => {
     setView(next);
-    window.localStorage.setItem('animyx:library-view', next);
+    setPage(1);
+    try {
+      window.localStorage.setItem('animyx:library-view', next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSearchChange = (next: string) => {
+    setSearch(next);
+    setPage(1);
+  };
+
+  const handleSortChange = (next: SortKey) => {
+    const valid = isValidSortKey(next) ? next : 'updated';
+    setSortBy(valid);
+    setPage(1);
+    try {
+      window.localStorage.setItem('animyx:library-sort', valid);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleTypeChange = (next: LibraryTypeFilter) => {
+    setTypeFilter(next);
+    setPage(1);
+  };
+
+  const handleTagChange = (next: string) => {
+    setTagFilter(next);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    gridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const allEntries = useMemo(() => Array.from(entries.values()), [entries]);
@@ -235,6 +294,7 @@ function LibraryContent() {
       if (e.status !== activeTab) return false;
       if (q && !(e.title || `anime #${e.anilist_id}`).toLowerCase().includes(q)) return false;
       if (tagFilter && !(e.tags ?? []).includes(tagFilter)) return false;
+      if (!matchesLibraryType(e.format, typeFilter)) return false;
       return true;
     });
 
@@ -244,7 +304,7 @@ function LibraryContent() {
       return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
     });
     return list;
-  }, [allEntries, activeTab, search, tagFilter, sortBy]);
+  }, [allEntries, activeTab, search, tagFilter, typeFilter, sortBy]);
 
   const completedEntries = useMemo(
     () => allEntries.filter((e) => e.status === 'completed'),
@@ -315,11 +375,12 @@ function LibraryContent() {
     return groupCompletedEntries(completedEntries, seriesByAnimeId, {
       search,
       tagFilter,
+      typeFilter,
       sortBy,
       excludedIds,
       stackEnabled: stackSeasons,
     });
-  }, [activeTab, completedEntries, seriesByAnimeId, search, tagFilter, sortBy, excludedIds, stackSeasons]);
+  }, [activeTab, completedEntries, seriesByAnimeId, search, tagFilter, typeFilter, sortBy, excludedIds, stackSeasons]);
 
   const activeOpenStack = useMemo(() => {
     if (!openStackKey || !completedGrouped) return null;
@@ -332,8 +393,13 @@ function LibraryContent() {
   const handleToggleStackSeasons = useCallback(() => {
     const next = !stackSeasons;
     setStackSeasons(next);
+    setPage(1);
     if (!next) setOpenStackKey(null);
-    window.localStorage.setItem('animyx:stack-seasons', next ? '1' : '0');
+    try {
+      window.localStorage.setItem('animyx:stack-seasons', next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
     void setStackSeasonsPreferenceAction(next);
   }, [stackSeasons]);
 
@@ -476,10 +542,34 @@ function LibraryContent() {
     }
   }, [refreshingSeries, refreshCooldownSec, completedEntries, seriesByAnimeId, showToast]);
 
-  const gridEntries =
-    activeTab === 'completed' && completedGrouped
-      ? completedGrouped.orderedEntries
-      : filtered;
+  const gridEntries = useMemo(
+    () =>
+      activeTab === 'completed' && completedGrouped
+        ? completedGrouped.orderedEntries
+        : filtered,
+    [activeTab, completedGrouped, filtered],
+  );
+
+  const isCompletedGrid = activeTab === 'completed' && view === 'grid' && Boolean(completedGrouped);
+  const paginatedGroups = useMemo(
+    () =>
+      isCompletedGrid && completedGrouped
+        ? paginateLibraryItems(completedGrouped.groups, page, LIBRARY_PAGE_SIZE)
+        : null,
+    [isCompletedGrid, completedGrouped, page],
+  );
+  const paginatedEntries = useMemo(
+    () =>
+      !isCompletedGrid
+        ? paginateLibraryItems(view === 'grid' ? gridEntries : filtered, page, LIBRARY_PAGE_SIZE)
+        : null,
+    [isCompletedGrid, view, gridEntries, filtered, page],
+  );
+  const activeSafePage = paginatedGroups?.page ?? paginatedEntries?.page ?? 1;
+  const activeTotalPages = paginatedGroups?.totalPages ?? paginatedEntries?.totalPages ?? 1;
+  const hasVisibleItems = isCompletedGrid
+    ? (completedGrouped?.groups.length ?? 0) > 0
+    : filtered.length > 0;
 
   const sortedDubWatches = useMemo(() => {
     const items = Array.from(dubWatches.values());
@@ -620,7 +710,7 @@ function LibraryContent() {
     );
   }
 
-  const hasFilters = Boolean(search.trim() || tagFilter);
+  const hasFilters = Boolean(search.trim() || tagFilter || typeFilter !== 'all');
   const animationKey = `${activeTab}-${view}`;
 
   const isSwitchingTab = Boolean(pendingTab && pendingTab !== activeTab);
@@ -676,13 +766,17 @@ function LibraryContent() {
         <>
           <LibraryToolbar
             search={search}
-            onSearchChange={setSearch}
+            onSearchChange={handleSearchChange}
             sortBy={sortBy}
-            onSortChange={setSortBy}
+            onSortChange={handleSortChange}
+            typeFilter={typeFilter}
+            onTypeChange={handleTypeChange}
             tagFilter={tagFilter}
-            onTagChange={setTagFilter}
+            onTagChange={handleTagChange}
             allTags={allTags}
           />
+
+          <div ref={gridTopRef} className="scroll-mt-20" />
 
           {activeTab === 'completed' && view === 'grid' && completedGrouped && completedGrouped.animeCount > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-0.5">
@@ -775,14 +869,16 @@ function LibraryContent() {
             </div>
           )}
 
-          {filtered.length === 0 ? (
+          {!hasVisibleItems ? (
             <div className="mt-[26px]">
               {hasFilters ? (
                 <LibraryEmptyState
                   variant="filtered"
                   onClearFilters={() => {
                     setSearch('');
+                    setTypeFilter('all');
                     setTagFilter('');
+                    setPage(1);
                   }}
                 />
               ) : (
@@ -794,25 +890,51 @@ function LibraryContent() {
               )}
             </div>
           ) : view === 'grid' ? (
-            <LibraryGrid
-              entries={gridEntries}
-              groups={activeTab === 'completed' ? completedGrouped?.groups : undefined}
-              enrichedMap={enrichedMap}
-              animationKey={`${animationKey}-${stackSeasons ? 'stacked' : 'flat'}`}
-              onEdit={setEditingEntry}
-              onOpenStack={(group) => setOpenStackKey(group.key)}
-            />
+            <>
+              <LibraryGrid
+                entries={paginatedEntries?.items ?? gridEntries}
+                groups={isCompletedGrid ? paginatedGroups?.items : undefined}
+                enrichedMap={enrichedMap}
+                animationKey={`${animationKey}-${stackSeasons ? 'stacked' : 'flat'}-p${activeSafePage}`}
+                onEdit={setEditingEntry}
+                onOpenStack={(group) => setOpenStackKey(group.key)}
+              />
+              {activeTotalPages > 1 && (
+                <div className="mt-8">
+                  <Paginator
+                    mode="exact"
+                    currentPage={activeSafePage}
+                    totalPages={activeTotalPages}
+                    hasNextPage={activeSafePage < activeTotalPages}
+                    onPageChange={handlePageChange}
+                  />
+                </div>
+              )}
+            </>
           ) : (
-            <LibraryList
-              entries={filtered}
-              enrichedMap={enrichedMap}
-              animationKey={animationKey}
-              onUpdate={async (id, patch) => {
-                await updateLibraryEntry(id, patch);
-              }}
-              onEdit={setEditingEntry}
-              onConfirmRemove={setRemovingEntry}
-            />
+            <>
+              <LibraryList
+                entries={paginatedEntries?.items ?? filtered}
+                enrichedMap={enrichedMap}
+                animationKey={`${animationKey}-p${activeSafePage}`}
+                onUpdate={async (id, patch) => {
+                  await updateLibraryEntry(id, patch);
+                }}
+                onEdit={setEditingEntry}
+                onConfirmRemove={setRemovingEntry}
+              />
+              {activeTotalPages > 1 && (
+                <div className="mt-8">
+                  <Paginator
+                    mode="exact"
+                    currentPage={activeSafePage}
+                    totalPages={activeTotalPages}
+                    hasNextPage={activeSafePage < activeTotalPages}
+                    onPageChange={handlePageChange}
+                  />
+                </div>
+              )}
+            </>
           )}
         </>
       )}

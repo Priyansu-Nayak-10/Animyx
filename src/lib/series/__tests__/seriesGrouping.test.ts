@@ -354,4 +354,26 @@ describe('groupCompletedEntries filtering, exclusions, and sorting', () => {
     expect(grouped.groups.map((g) => g.entries[0].anilist_id)).toEqual([1, 2, 99]);
     expect(grouped.orderedEntries.map((e) => e.anilist_id)).toEqual([1, 2, 99]);
   });
+
+  it('filters typeFilter=movies and typeFilter=series cleanly around series stacks', () => {
+    const entries = [
+      makeEntry(1, 'Alpha S1', { format: 'TV' }),
+      makeEntry(2, 'Alpha S2', { format: 'TV' }),
+      makeEntry(3, 'Alpha Movie', { format: 'MOVIE' }),
+      makeEntry(99, 'Unknown Format Show', { format: null }),
+    ];
+
+    const moviesOnly = groupCompletedEntries(entries, seriesMap, { typeFilter: 'movies' });
+    expect(moviesOnly.animeCount).toBe(1);
+    expect(moviesOnly.cardCount).toBe(1);
+    expect(moviesOnly.groups[0].kind).toBe('single');
+    expect(moviesOnly.groups[0].entries[0].anilist_id).toBe(3);
+
+    const seriesOnly = groupCompletedEntries(entries, seriesMap, { typeFilter: 'series' });
+    expect(seriesOnly.animeCount).toBe(3);
+    expect(seriesOnly.cardCount).toBe(2);
+    const stack = seriesOnly.groups.find((g) => g.kind === 'stack');
+    expect(stack?.entries.map((e) => e.anilist_id)).toEqual([1, 2]);
+    expect(seriesOnly.groups.some((g) => g.entries[0].anilist_id === 99)).toBe(true);
+  });
 });
