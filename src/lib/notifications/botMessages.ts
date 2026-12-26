@@ -29,9 +29,15 @@ export const USER_WELCOME_HTML = [
 export function buildUserConnectedHtml(name: string): string {
   const safeName = escapeTelegramHtml(name.trim() || 'there');
   return [
-    "✅ <b>You're connected!</b>",
-    `Welcome aboard, ${safeName}. I'll watch your lists and message you here when something happens.`,
-    "Try /next to see what's airing soon, or /quiet to set quiet hours.",
+    '✅ <b>Account connected!</b>',
+    `Hi ${safeName}! Your Animyx alerts are now active.`,
+    '',
+    'I will notify you here for:',
+    '• New &amp; final episodes',
+    '• Sequel &amp; next-season announcements',
+    '• English dub releases',
+    '',
+    'Use the <b>Menu</b> button below or send /help to view all commands.',
   ].join('\n');
 }
 
@@ -77,20 +83,19 @@ export function buildUserHelpHtml(isLinked: boolean): string {
   return lines.join('\n');
 }
 
-export function buildDevConsoleHtml(statusLine: string): string {
+export const DEV_CONNECT_REQUIRED_HTML =
+  'Connect your Animyx admin account in Profile → Settings to link this Developer bot.';
+
+export function buildDevConnectedHtml(name: string, statusLine: string): string {
+  const safeName = escapeTelegramHtml(name.trim() || 'there');
   return [
-    '🛠️ <b>Animyx Developer Console</b>',
-    'Private admin monitoring and testing centre.',
+    '✅ <b>Admin account connected</b>',
+    `Hi ${safeName}! Welcome to the Animyx Developer bot.`,
     '',
-    '• System health and statistics',
-    '• Test episode, sequel and dub alerts',
-    '• Anime data inspection',
-    '• Cron jobs and AniList sync monitoring',
-    '• Logs and notification queue',
-    '• Automatic watchdog warnings',
+    'Private admin centre for system health checks, alert tests, cron jobs, and error logs.',
     '',
     `<b>Status:</b> ${statusLine}`,
-    '/help for commands',
+    'Use the <b>Menu</b> button below or send /help for all commands.',
   ].join('\n');
 }
 

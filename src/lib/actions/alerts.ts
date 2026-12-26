@@ -23,6 +23,33 @@ export async function createTelegramLinkAction() {
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
   const admin = createAdminClient();
+
+  if (isAdminUser(user)) {
+    const { data: prof, error: profErr } = await admin
+      .from('profiles')
+      .select('admin_defaults_applied')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profErr && !prof?.admin_defaults_applied) {
+      await admin
+        .from('profiles')
+        .upsert(
+          {
+            id: user.id,
+            notify_new_episode: false,
+            notify_final_episode: false,
+            notify_sequel: false,
+            notify_dub: false,
+            notify_ptw_monthly: false,
+            admin_defaults_applied: true,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' },
+        );
+    }
+  }
+
   const { error } = await admin.from('telegram_links').upsert(
     {
       user_id: user.id,

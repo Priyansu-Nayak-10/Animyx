@@ -5,7 +5,13 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser } from '@/lib/auth/roles';
 import { getStudiosAndCreators } from '@/lib/anilist/features';
-import { sanitizeErrorText } from '@/lib/notifications/failureWarning';
+import {
+  DAILY_OVERDUE_MS,
+  DUBS_OVERDUE_MS,
+  EPISODES_OVERDUE_MS,
+  sanitizeErrorText,
+  SEQUELS_OVERDUE_MS,
+} from '@/lib/notifications/failureWarning';
 
 export interface AdminJobRunItem {
   job: string;
@@ -15,6 +21,15 @@ export interface AdminJobRunItem {
   alertsSent: number;
   alertsFailed: number;
   errorMessage: string | null;
+  overdue: boolean;
+}
+
+export interface AdminDeliveryItem {
+  id: number;
+  type: string;
+  createdAt: string;
+  sentAt: string;
+  latencySec: number;
 }
 
 export interface AdminErrorItem {
@@ -27,6 +42,7 @@ export interface AdminErrorItem {
 
 export interface AdminDashboardData {
   jobs: AdminJobRunItem[];
+  recentDeliveries: AdminDeliveryItem[];
   errors: AdminErrorItem[];
 }
 
@@ -50,8 +66,16 @@ export async function getAdminDashboardAction(): Promise<{
 
   const admin = createAdminClient();
   const jobTypes = ['episodes', 'daily', 'sequels', 'dubs', 'digest', 'watchdog'] as const;
+  const overdueThresholds: Record<(typeof jobTypes)[number], number> = {
+    episodes: EPISODES_OVERDUE_MS,
+    daily: DAILY_OVERDUE_MS,
+    sequels: SEQUELS_OVERDUE_MS,
+    dubs: DUBS_OVERDUE_MS,
+    digest: 2 * 60 * 60 * 1000,
+    watchdog: 60 * 60 * 1000,
+  };
 
-  const [jobResults, errorsRes] = await Promise.all([
+  const [jobResults, deliveriesRes, errorsRes] = await Promise.all([
     Promise.all(
       jobTypes.map((job) =>
         admin
@@ -64,12 +88,20 @@ export async function getAdminDashboardAction(): Promise<{
       ),
     ),
     admin
+      .from('alerts')
+      .select('id, type, created_at, sent_at')
+      .eq('status', 'sent')
+      .not('sent_at', 'is', null)
+      .order('sent_at', { ascending: false })
+      .limit(10),
+    admin
       .from('error_log')
       .select('id, source, job, message, created_at')
       .order('created_at', { ascending: false })
       .limit(20),
   ]);
 
+  const nowMs = Date.now();
   const jobs: AdminJobRunItem[] = jobTypes.map((job, idx) => {
     const row = jobResults[idx]?.data as {
       job?: string;
@@ -89,8 +121,12 @@ export async function getAdminDashboardAction(): Promise<{
         alertsSent: 0,
         alertsFailed: 0,
         errorMessage: null,
+        overdue: true,
       };
     }
+    const tsIso = String(row.finished_at ?? row.started_at ?? '');
+    const tsMs = tsIso ? Date.parse(tsIso) : 0;
+    const overdue = !tsMs || nowMs - tsMs > overdueThresholds[job];
     return {
       job: String(row.job ?? job),
       status: String(row.status ?? 'unknown'),
@@ -99,6 +135,28 @@ export async function getAdminDashboardAction(): Promise<{
       alertsSent: Number(row.alerts_sent ?? 0),
       alertsFailed: Number(row.alerts_failed ?? 0),
       errorMessage: row.error_message ? redactAdminText(String(row.error_message)) : null,
+      overdue,
+    };
+  });
+
+  const recentDeliveries: AdminDeliveryItem[] = ((deliveriesRes.data ?? []) as Array<{
+    id: number;
+    type: string;
+    created_at: string;
+    sent_at: string;
+  }>).map((d) => {
+    const createdMs = Date.parse(d.created_at);
+    const sentMs = Date.parse(d.sent_at);
+    const latencySec =
+      Number.isFinite(createdMs) && Number.isFinite(sentMs)
+        ? Math.max(0, Math.round((sentMs - createdMs) / 1000))
+        : 0;
+    return {
+      id: d.id,
+      type: d.type,
+      createdAt: d.created_at,
+      sentAt: d.sent_at,
+      latencySec,
     };
   });
 
@@ -116,7 +174,7 @@ export async function getAdminDashboardAction(): Promise<{
     createdAt: e.created_at,
   }));
 
-  return { data: { jobs, errors } };
+  return { data: { jobs, recentDeliveries, errors } };
 }
 
 export async function refreshStudiosAndCreatorsCacheAction(): Promise<{

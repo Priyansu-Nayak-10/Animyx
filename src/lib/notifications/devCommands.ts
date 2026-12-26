@@ -60,7 +60,7 @@ export async function buildDevJobsHtml(
   admin: ReturnType<typeof createAdminClient>,
   nowMs: number = Date.now(),
 ): Promise<string> {
-  const jobTypes = ['episodes', 'daily', 'digest'] as const;
+  const jobTypes = ['episodes', 'daily', 'sequels', 'dubs', 'digest'] as const;
   const [jobResults, watchdogRes] = await Promise.all([
     Promise.all(
       jobTypes.map((job) =>
@@ -76,7 +76,7 @@ export async function buildDevJobsHtml(
     admin
       .from('cron_observability_state')
       .select('key, is_alerting, last_alerted_at, last_recovered_at, updated_at')
-      .in('key', ['watchdog_episodes', 'watchdog_daily']),
+      .in('key', ['watchdog_episodes', 'watchdog_daily', 'watchdog_sequels', 'watchdog_dubs']),
   ]);
 
   const lines = ['<b>Cron Jobs &amp; Watchdog</b>', ''];
@@ -359,7 +359,7 @@ export async function buildDevLiveStatusLine(
   nowMs: number = Date.now(),
 ): Promise<string> {
   try {
-    const jobTypes = ['episodes', 'daily', 'digest'] as const;
+    const jobTypes = ['episodes', 'daily', 'sequels', 'dubs', 'digest'] as const;
     const [jobResults, watchdogRes, lastSyncRes] = await Promise.all([
       Promise.all(
         jobTypes.map((job) =>
@@ -375,7 +375,7 @@ export async function buildDevLiveStatusLine(
       admin
         .from('cron_observability_state')
         .select('key, is_alerting')
-        .in('key', ['watchdog_episodes', 'watchdog_daily']),
+        .in('key', ['watchdog_episodes', 'watchdog_daily', 'watchdog_sequels', 'watchdog_dubs']),
       admin
         .from('cron_job_runs')
         .select('finished_at, started_at')

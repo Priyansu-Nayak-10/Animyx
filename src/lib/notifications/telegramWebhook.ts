@@ -42,10 +42,11 @@ import {
 } from '@/lib/notifications/devCommands';
 import {
   buildConnectButtonKeyboard,
-  buildDevConsoleHtml,
+  buildDevConnectedHtml,
   buildUserConnectedHtml,
   buildUserHelpHtml,
   buildUserWelcomeBackHtml,
+  DEV_CONNECT_REQUIRED_HTML,
   DEV_CONSOLE_KEYBOARD,
   DEV_HELP_HTML,
   USER_CONNECT_REQUIRED_HTML,
@@ -60,7 +61,6 @@ interface TelegramUpdate {
   message?: {
     text?: string;
     chat?: { id?: number | string };
-    from?: { first_name?: string; username?: string };
   };
   callback_query?: {
     id: string;
@@ -118,19 +118,13 @@ async function replyTelegram(
 async function resolveUserDisplayName(
   admin: ReturnType<typeof createAdminClient>,
   userId: string,
-  from?: { first_name?: string; username?: string },
 ): Promise<string> {
   const { data: profile } = await admin
     .from('profiles')
     .select('username')
     .eq('id', userId)
     .maybeSingle();
-  return (
-    (profile?.username as string | null)?.trim() ||
-    from?.first_name?.trim() ||
-    from?.username?.trim() ||
-    'there'
-  );
+  return (profile?.username as string | null)?.trim() || 'there';
 }
 
 async function getLinkedUserId(
@@ -171,7 +165,7 @@ async function handleCallbackQuery(
         source: 'dev_webhook',
         job: 'auth',
         message: 'Unauthorized dev bot callback attempt',
-        context: { chatId },
+        context: { botEnv: 'dev' },
       });
       return; // Silent ignore
     }
@@ -588,7 +582,6 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     return NextResponse.json({ ok: true });
   }
   const chatId = String(chatIdRaw);
-  const from = body.message?.from;
   const admin = createAdminClient();
 
   if (text.startsWith('/start')) {
@@ -602,18 +595,25 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
             source: 'dev_webhook',
             job: 'auth',
             message: 'Unauthorized dev bot /start attempt',
-            context: { chatId },
+            context: { botEnv: 'dev' },
           });
           return NextResponse.json({ ok: true });
         }
-        const statusLine = await buildDevLiveStatusLine(admin);
-        await replyTelegram('dev', chatId, buildDevConsoleHtml(statusLine), 'HTML', DEV_CONSOLE_KEYBOARD);
+        if (!auth.adminUserId) {
+          await replyTelegram('dev', chatId, DEV_CONNECT_REQUIRED_HTML, 'HTML', buildConnectButtonKeyboard());
+          return NextResponse.json({ ok: true });
+        }
+        const [name, statusLine] = await Promise.all([
+          resolveUserDisplayName(admin, auth.adminUserId),
+          buildDevLiveStatusLine(admin),
+        ]);
+        await replyTelegram('dev', chatId, buildDevConnectedHtml(name, statusLine), 'HTML', DEV_CONSOLE_KEYBOARD);
         return NextResponse.json({ ok: true });
       }
 
       const existingUserId = await getLinkedUserId(admin, 'prod', chatId);
       if (existingUserId) {
-        const name = await resolveUserDisplayName(admin, existingUserId, from);
+        const name = await resolveUserDisplayName(admin, existingUserId);
         await replyTelegram(
           'prod',
           chatId,
@@ -639,7 +639,7 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
         source: 'dev_webhook',
         job: 'auth',
         message: 'Unauthorized dev bot /start token attempt',
-        context: { chatId },
+        context: { botEnv: 'dev' },
       });
       return NextResponse.json({ ok: true }); // Silent ignore for non-admin on dev bot
     }
@@ -722,12 +722,15 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
     }
 
     if (botEnv === 'dev') {
-      const statusLine = await buildDevLiveStatusLine(admin);
-      await replyTelegram('dev', chatId, buildDevConsoleHtml(statusLine), 'HTML', DEV_CONSOLE_KEYBOARD);
+      const [name, statusLine] = await Promise.all([
+        resolveUserDisplayName(admin, linkRow.user_id as string),
+        buildDevLiveStatusLine(admin),
+      ]);
+      await replyTelegram('dev', chatId, buildDevConnectedHtml(name, statusLine), 'HTML', DEV_CONSOLE_KEYBOARD);
       return NextResponse.json({ ok: true });
     }
 
-    const name = await resolveUserDisplayName(admin, linkRow.user_id as string, from);
+    const name = await resolveUserDisplayName(admin, linkRow.user_id as string);
     await replyTelegram('prod', chatId, buildUserConnectedHtml(name), 'HTML');
     return NextResponse.json({ ok: true });
   }
@@ -746,7 +749,7 @@ export async function handleTelegramWebhook(req: Request, botEnv: BotEnv) {
         source: 'dev_webhook',
         job: 'auth',
         message: 'Unauthorized dev bot message attempt',
-        context: { chatId },
+        context: { botEnv: 'dev' },
       });
       return NextResponse.json({ ok: true });
     }

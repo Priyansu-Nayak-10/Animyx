@@ -17,7 +17,7 @@ export interface MalImportRowInput {
 }
 
 export interface TelegramLinkState {
-  chat_id: string | null;
+  connected: boolean;
   linked_at: string | null;
   send_enabled: boolean;
   bot_env?: BotEnv;
@@ -32,6 +32,7 @@ export interface LastImportResult {
 
 export interface NotificationPrefs {
   notify_new_episode: boolean;
+  notify_final_episode: boolean;
   notify_sequel: boolean;
   notify_dub: boolean;
   notify_ptw_monthly: boolean;
@@ -48,13 +49,13 @@ export async function getSettingsInitialDataAction() {
     supabase
       .from('profiles')
       .select(
-        'username, timezone, avatar_url, notify_new_episode, notify_sequel, notify_dub, notify_ptw_monthly, last_import_result',
+        'username, timezone, avatar_url, notify_new_episode, notify_final_episode, notify_sequel, notify_dub, notify_ptw_monthly, last_import_result',
       )
       .eq('id', user.id)
       .maybeSingle(),
     supabase
       .from('telegram_links')
-      .select('chat_id, linked_at, send_enabled, bot_env')
+      .select('linked_at, send_enabled, bot_env')
       .eq('user_id', user.id)
       .maybeSingle(),
   ]);
@@ -64,6 +65,7 @@ export async function getSettingsInitialDataAction() {
     timezone?: string | null;
     avatar_url?: string | null;
     notify_new_episode?: boolean | null;
+    notify_final_episode?: boolean | null;
     notify_sequel?: boolean | null;
     notify_dub?: boolean | null;
     notify_ptw_monthly?: boolean | null;
@@ -79,6 +81,10 @@ export async function getSettingsInitialDataAction() {
     profileRow = fallback.data as typeof profileRow;
   }
 
+  const adminUser = isAdminUser(user);
+  const defaultAlertOn = !adminUser;
+  const notifyNewEp = profileRow?.notify_new_episode ?? defaultAlertOn;
+
   return {
     data: {
       email: user.email ?? '',
@@ -86,22 +92,52 @@ export async function getSettingsInitialDataAction() {
       timezone: (profileRow?.timezone as string | null) ?? null,
       avatarUrl: (profileRow?.avatar_url as string | null) ?? null,
       notifications: {
-        notify_new_episode: profileRow?.notify_new_episode ?? true,
-        notify_sequel: profileRow?.notify_sequel ?? true,
-        notify_dub: profileRow?.notify_dub ?? true,
-        notify_ptw_monthly: profileRow?.notify_ptw_monthly ?? true,
+        notify_new_episode: notifyNewEp,
+        notify_final_episode: profileRow?.notify_final_episode ?? notifyNewEp,
+        notify_sequel: profileRow?.notify_sequel ?? defaultAlertOn,
+        notify_dub: profileRow?.notify_dub ?? defaultAlertOn,
+        notify_ptw_monthly: profileRow?.notify_ptw_monthly ?? defaultAlertOn,
       },
       lastImportResult: profileRow?.last_import_result ?? null,
-      isAdmin: isAdminUser(user),
+      isAdmin: adminUser,
       telegram: tgRes.data
         ? {
-            chat_id: tgRes.data.chat_id as string | null,
+            connected: Boolean(tgRes.data.linked_at),
             linked_at: tgRes.data.linked_at as string | null,
             send_enabled: Boolean(tgRes.data.send_enabled),
             bot_env: (tgRes.data.bot_env as BotEnv | undefined) ?? 'prod',
           }
         : null,
     },
+  };
+}
+
+export async function getTelegramStatusAction(): Promise<{
+  telegram?: TelegramLinkState | null;
+  error?: string;
+}> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const { data, error } = await supabase
+    .from('telegram_links')
+    .select('linked_at, send_enabled, bot_env')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (error) return { error: error.message };
+  return {
+    telegram: data
+      ? {
+          connected: Boolean(data.linked_at),
+          linked_at: data.linked_at as string | null,
+          send_enabled: Boolean(data.send_enabled),
+          bot_env: (data.bot_env as BotEnv | undefined) ?? 'prod',
+        }
+      : null,
   };
 }
 
@@ -119,6 +155,7 @@ export async function updateNotificationPrefsAction(prefs: NotificationPrefs) {
       {
         id: user.id,
         notify_new_episode: Boolean(prefs.notify_new_episode),
+        notify_final_episode: Boolean(prefs.notify_final_episode),
         notify_sequel: Boolean(prefs.notify_sequel),
         notify_dub: Boolean(prefs.notify_dub),
         notify_ptw_monthly: Boolean(prefs.notify_ptw_monthly),
@@ -405,6 +442,7 @@ export async function deleteUserDataAction(confirmationText: string) {
   if (!user) return { error: 'Not authenticated' };
 
   const admin = createAdminClient();
+  const defaultAlertOn = !isAdminUser(user);
   const results = await Promise.all([
     supabase.from('library_entries').delete().eq('user_id', user.id),
     supabase.from('release_follows').delete().eq('user_id', user.id),
@@ -419,10 +457,11 @@ export async function deleteUserDataAction(confirmationText: string) {
       .from('profiles')
       .update({
         last_import_result: null,
-        notify_new_episode: true,
-        notify_final_episode: true,
-        notify_sequel: true,
-        notify_dub: true,
+        notify_new_episode: defaultAlertOn,
+        notify_final_episode: defaultAlertOn,
+        notify_sequel: defaultAlertOn,
+        notify_dub: defaultAlertOn,
+        notify_ptw_monthly: defaultAlertOn,
         quiet_start_hour: null,
         quiet_end_hour: null,
         digest_frequency: 'off',

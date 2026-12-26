@@ -81,10 +81,26 @@ async function main() {
   console.log(`Telegram ${targetEnv} webhook registered:`, webhookUrl);
 
   const commands = targetEnv === 'dev' ? DEV_COMMANDS : USER_COMMANDS;
+  const devChatId = targetEnv === 'dev' ? process.env.DEV_TELEGRAM_CHAT_ID?.trim() : '';
+
+  if (targetEnv === 'dev' && devChatId) {
+    // Clear global default commands on dev bot so non-admin chats see no developer menu
+    await fetch(`https://api.telegram.org/bot${token}/setMyCommands`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commands: [] }),
+    });
+  }
+
+  const cmdPayload =
+    targetEnv === 'dev' && devChatId
+      ? { commands, scope: { type: 'chat', chat_id: devChatId } }
+      : { commands };
+
   const cmdRes = await fetch(`https://api.telegram.org/bot${token}/setMyCommands`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ commands }),
+    body: JSON.stringify(cmdPayload),
   });
   const cmdData = await cmdRes.json();
   if (!cmdRes.ok || !cmdData.ok) {

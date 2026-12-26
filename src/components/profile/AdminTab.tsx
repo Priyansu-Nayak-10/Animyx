@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Bell, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
+import Link from 'next/link';
+import { Bell, Clock, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import type { AdminDashboardData } from '@/lib/actions/admin';
 import { refreshStudiosAndCreatorsCacheAction } from '@/lib/actions/admin';
 import { sendTelegramTestAction } from '@/lib/actions/alerts';
@@ -83,7 +84,13 @@ export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {
             <h2 className="text-base font-bold text-[#f2f0fa]">Developer Telegram Alert</h2>
           </div>
           <p className="text-xs text-[#a9a5c4]">
-            Send a test alert to your linked Developer bot chat to verify delivery.
+            Send a test alert to your linked Developer bot chat to verify delivery.{' '}
+            <Link
+              href="/profile?tab=settings"
+              className="font-semibold text-[#c084fc] underline underline-offset-2 hover:text-[#e9d5ff]"
+            >
+              Manage alert toggles →
+            </Link>
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
@@ -165,9 +172,21 @@ export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {
                   <span className="font-mono text-xs font-bold text-[#f2f0fa] uppercase">
                     {job.job}
                   </span>
-                  <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-semibold', tone)}>
-                    {job.status}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        'rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                        job.overdue
+                          ? 'border-[#fbbf24]/35 bg-[#fbbf24]/10 text-[#fbbf24]'
+                          : 'border-[#34d399]/35 bg-[#34d399]/10 text-[#34d399]',
+                      )}
+                    >
+                      {job.overdue ? 'overdue' : 'on-time'}
+                    </span>
+                    <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-semibold', tone)}>
+                      {job.status}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-[11px] text-[#a9a5c4] tabular-nums">
                   {formatTimestamp(job.finishedAt || job.startedAt)}
@@ -182,6 +201,37 @@ export function AdminTab({ initialData }: { initialData: AdminDashboardData }) {
             );
           })}
         </div>
+      </section>
+
+      {/* Recent Alert Delivery Timing */}
+      <section className="space-y-3 rounded-[20px] border border-[#26233b] bg-[#14131c] p-4 sm:p-6">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-[#c084fc]" aria-hidden="true" />
+            <h2 className="text-base font-bold text-[#f2f0fa]">On-Time Delivery (Latest 10 Sent)</h2>
+          </div>
+          <span className="font-mono text-[11px] text-[#a9a5c4]">
+            {initialData.recentDeliveries.length} shown
+          </span>
+        </div>
+
+        {initialData.recentDeliveries.length === 0 ? (
+          <p className="py-4 text-xs text-[#a9a5c4]">No sent alerts recorded yet.</p>
+        ) : (
+          <div className="divide-y divide-[#26233b]">
+            {initialData.recentDeliveries.map((d) => (
+              <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <span className="font-mono font-semibold text-[#c4b5fd]">{d.type}</span>
+                <div className="flex items-center gap-3 text-[11px] text-[#a9a5c4] tabular-nums">
+                  <span>{formatTimestamp(d.sentAt)}</span>
+                  <span className="rounded-full border border-[#26233b] bg-[#0b0a10] px-2 py-0.5 font-mono text-[#34d399]">
+                    +{d.latencySec}s
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Recent Errors */}

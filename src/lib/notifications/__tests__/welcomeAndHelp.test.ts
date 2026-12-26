@@ -76,12 +76,22 @@ describe('welcome, /help, dev console, and HTML escaping', () => {
 
     // 3. Valid token -> connected message
     await handleTelegramWebhook(
-      makeReq('prod', { message: { text: '/start tok-ok', chat: { id: 500 } } }),
+      makeReq('prod', {
+        message: {
+          text: '/start tok-ok',
+          chat: { id: 500 },
+          from: { first_name: 'TelegramFirst', username: 'tg_handle' },
+        },
+      }),
       'prod',
     );
     const connBody = JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string);
-    expect(connBody.text).toContain("You're connected!");
+    expect(connBody.text).toContain('Account connected!');
     expect(connBody.text).toContain('Kira_01');
+    expect(connBody.text).not.toContain('TelegramFirst');
+    expect(connBody.text).not.toContain('tg_handle');
+    expect(connBody.text).toContain('Menu');
+    expect(connBody.text).toContain('/help');
 
     // 4. Linked plain /start -> welcome back + 3 shortcut buttons
     await handleTelegramWebhook(
@@ -141,28 +151,82 @@ describe('welcome, /help, dev console, and HTML escaping', () => {
       ],
     });
 
-    // Unauthorized chat -> 0 fetch calls, logged to error_log
+    // Unauthorized chat -> 0 fetch calls, logged to error_log without chatId
     await handleTelegramWebhook(
       makeReq('dev', { message: { text: '/start', chat: { id: 88888 } } }),
       'dev',
     );
     expect(fetchMock).not.toHaveBeenCalled();
     expect(dbState.db.error_log).toHaveLength(1);
+    expect(JSON.stringify(dbState.db.error_log[0])).not.toContain('88888');
 
-    // Authorized admin -> console with Status/Jobs/Logs buttons and live status
+    // Unauthorized callback button -> 0 fetch calls
+    await handleTelegramWebhook(
+      makeReq('dev', {
+        callback_query: { id: 'cq-unauth', data: 'dev:status', message: { message_id: 1, chat: { id: 88888 } } },
+      }),
+      'dev',
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Unconnected admin (recognized via DEV_TELEGRAM_CHAT_ID, no telegram_links row) -> connect prompt
     await handleTelegramWebhook(
       makeReq('dev', { message: { text: '/start', chat: { id: 'dev-chat-999' } } }),
       'dev',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const devBody = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
-    expect(devBody.text).toContain('Animyx Developer Console');
+    const unconnBody = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(unconnBody.text).toContain('Connect your Animyx admin account');
+
+    // Connected admin -> welcome with website username + console buttons + live status
+    dbState.db.profiles.push({ id: 'admin-uuid-1', username: 'Admin_07' });
+    dbState.db.telegram_links.push({
+      user_id: 'admin-uuid-1',
+      chat_id: 'dev-chat-999',
+      bot_env: 'dev',
+      send_enabled: true,
+    });
+    await handleTelegramWebhook(
+      makeReq('dev', {
+        message: {
+          text: '/start',
+          chat: { id: 'dev-chat-999' },
+          from: { first_name: 'PersonalName', username: 'personal_handle' },
+        },
+      }),
+      'dev',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const devBody = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string);
+    expect(devBody.text).toContain('Admin account connected');
+    expect(devBody.text).toContain('Admin_07');
+    expect(devBody.text).not.toContain('PersonalName');
+    expect(devBody.text).not.toContain('personal_handle');
     expect(devBody.text).toContain('🟢 all jobs healthy');
+    expect(devBody.text).toContain('/help');
     expect(devBody.reply_markup.inline_keyboard[0].map((b: { text: string }) => b.text)).toEqual([
       'Status',
       'Jobs',
       'Logs',
     ]);
+
+    // Test commands still work on dev bot even when admin user-facing alerts are OFF
+    dbState.db.profiles[0] = {
+      id: 'admin-uuid-1',
+      username: 'Admin_07',
+      notify_new_episode: false,
+      notify_final_episode: false,
+      notify_sequel: false,
+      notify_dub: false,
+      notify_ptw_monthly: false,
+    };
+    await handleTelegramWebhook(
+      makeReq('dev', { message: { text: '/testepisode', chat: { id: 'dev-chat-999' } } }),
+      'dev',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const testEpBody = JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string);
+    expect(testEpBody.text).toContain('[TEST]');
   });
 
   it('computes dev live status line for healthy, failing, and lookup-error cases', async () => {

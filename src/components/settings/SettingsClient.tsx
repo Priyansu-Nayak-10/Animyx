@@ -15,6 +15,7 @@ import {
   deleteUserAccountAction,
   deleteUserDataAction,
   exportUserDataAction,
+  getTelegramStatusAction,
   importMalBatchAction,
   saveLastImportResultAction,
   updateNotificationPrefsAction,
@@ -265,40 +266,36 @@ export function SettingsClient({
   const [tgLink, setTgLink] = useState<TelegramLinkState | null>(
     () => initialData.telegram ?? null,
   );
-  const isTelegramConnected = Boolean(tgLink?.chat_id);
-  const isTelegramBlocked = Boolean(tgLink && !tgLink.chat_id && tgLink.send_enabled === false);
+  const isTelegramConnected = Boolean(tgLink?.connected);
+  const isTelegramBlocked = Boolean(tgLink && !tgLink.connected && tgLink.send_enabled === false);
   const [deepLink, setDeepLink] = useState<string | null>(null);
   const [tgPopupBlocked, setTgPopupBlocked] = useState(false);
   const [tgError, setTgError] = useState<string | null>(null);
   const [tgAction, setTgAction] = useState<'connect' | 'test' | 'disconnect' | null>(null);
   const tgBusy = tgAction !== null;
 
-  const [prefs, setPrefs] = useState<NotificationPrefs>(
-    initialData.notifications ?? {
-      notify_new_episode: true,
-      notify_sequel: true,
-      notify_dub: true,
-      notify_ptw_monthly: true,
-    },
-  );
+  const [prefs, setPrefs] = useState<NotificationPrefs>(() => ({
+    notify_new_episode: initialData.notifications?.notify_new_episode ?? !initialData.isAdmin,
+    notify_final_episode: initialData.notifications?.notify_final_episode ?? !initialData.isAdmin,
+    notify_sequel: initialData.notifications?.notify_sequel ?? !initialData.isAdmin,
+    notify_dub: initialData.notifications?.notify_dub ?? !initialData.isAdmin,
+    notify_ptw_monthly: initialData.notifications?.notify_ptw_monthly ?? !initialData.isAdmin,
+  }));
   const [savingPrefKey, setSavingPrefKey] = useState<keyof NotificationPrefs | null>(null);
 
   useEffect(() => {
-    if (!deepLink || !user || tgLink?.chat_id) return;
+    if (!deepLink || !user || tgLink?.connected) return;
     const interval = window.setInterval(async () => {
-      const { data } = await supabase
-        .from('telegram_links')
-        .select('chat_id, linked_at, send_enabled, bot_env')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (data?.chat_id) {
-        setTgLink(data as TelegramLinkState);
+      const res = await getTelegramStatusAction();
+      if (res.telegram?.connected) {
+        setTgLink(res.telegram);
         setDeepLink(null);
+        router.refresh();
         showToast('Telegram connected!', 'success');
       }
     }, 3000);
     return () => window.clearInterval(interval);
-  }, [deepLink, user, tgLink?.chat_id, supabase, showToast]);
+  }, [deepLink, user, tgLink?.connected, router, showToast]);
 
   // MAL Import & Export state
   const [lastImport, setLastImport] = useState<LastImportResult | null>(
@@ -537,11 +534,13 @@ export function SettingsClient({
       setTgLink(null);
       setDeepLink(null);
       setLastImport(null);
+      const defaultOn = !initialData.isAdmin;
       setPrefs({
-        notify_new_episode: true,
-        notify_sequel: true,
-        notify_dub: true,
-        notify_ptw_monthly: true,
+        notify_new_episode: defaultOn,
+        notify_final_episode: defaultOn,
+        notify_sequel: defaultOn,
+        notify_dub: defaultOn,
+        notify_ptw_monthly: defaultOn,
       });
       setDeleteModalMode(null);
       showToast('Your library, follows, and notification data have been deleted.', 'info');
@@ -774,6 +773,7 @@ export function SettingsClient({
                 {(
                   [
                     { key: 'notify_new_episode', label: 'New episode released' },
+                    { key: 'notify_final_episode', label: 'Final episode released' },
                     { key: 'notify_sequel', label: 'Sequel or new season announced' },
                     { key: 'notify_dub', label: 'English dub available' },
                     { key: 'notify_ptw_monthly', label: 'Plan to Watch monthly reminder' },
@@ -877,13 +877,13 @@ export function SettingsClient({
                   {tgAction === 'disconnect' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                   <span>{tgAction === 'disconnect' ? 'Disconnecting...' : 'Disconnect'}</span>
                 </button>
-                {initialData.isAdmin && (
-                  <span className="text-xs text-[#a9a5c4]">
-                    {tgLink?.bot_env === 'dev'
-                      ? 'Developer bot active'
-                      : 'Reconnect to switch to Developer bot'}
-                  </span>
-                )}
+                <span className="text-xs text-[#a9a5c4]">
+                  {tgLink?.bot_env === 'dev'
+                    ? 'Developer bot · Telegram Active'
+                    : initialData.isAdmin
+                      ? 'Animyx bot · Telegram Active (Reconnect to switch to Developer bot)'
+                      : 'Animyx bot · Telegram Active'}
+                </span>
               </div>
             )}
           </div>

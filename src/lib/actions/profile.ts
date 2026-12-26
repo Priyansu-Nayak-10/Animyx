@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser } from '@/lib/auth/roles';
 import { isAllowedAvatarUrl } from '@/config/characterAvatars';
 import { extractOwnedAvatarStoragePath } from './avatarUtils';
@@ -168,12 +169,38 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     count,
   }));
 
+  const resolvedUsername =
+    (profileData?.username as string | null)?.trim() ||
+    (user.user_metadata?.username as string | null)?.trim() ||
+    null;
+
+  // Opportunistically fix existing Supabase Auth display name mismatches
+  if (
+    resolvedUsername &&
+    (user.user_metadata?.name !== resolvedUsername ||
+      user.user_metadata?.full_name !== resolvedUsername ||
+      user.user_metadata?.display_name !== resolvedUsername ||
+      user.user_metadata?.username !== resolvedUsername)
+  ) {
+    try {
+      const admin = createAdminClient();
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...(user.user_metadata ?? {}),
+          username: resolvedUsername,
+          name: resolvedUsername,
+          full_name: resolvedUsername,
+          display_name: resolvedUsername,
+        },
+      });
+    } catch {
+      // Non-fatal: profile render should still succeed
+    }
+  }
+
   return {
     data: {
-      username:
-        (profileData?.username as string | null) ??
-        (user.user_metadata?.username as string | null) ??
-        null,
+      username: resolvedUsername,
       email: user.email ?? null,
       isAdmin: isAdminUser(user),
       avatarUrl: (profileData?.avatar_url as string | null) ?? null,
@@ -241,6 +268,20 @@ export async function updateProfileAction(input: {
   if (error) {
     if (error.code === '23505') return { error: 'That username is already taken.' };
     return { error: error.message };
+  }
+
+  // Sync Supabase Auth display name / metadata on every username change for all users
+  try {
+    await supabase.auth.updateUser({
+      data: {
+        username: cleanUsername,
+        name: cleanUsername,
+        full_name: cleanUsername,
+        display_name: cleanUsername,
+      },
+    });
+  } catch {
+    // Non-fatal: profiles table already updated
   }
 
   // Delete old uploaded avatar only after DB save succeeds, strictly inside user's own folder
