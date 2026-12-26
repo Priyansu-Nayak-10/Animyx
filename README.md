@@ -1,6 +1,6 @@
 # Animyx
 
-Dark cinematic anime tracker & discovery web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Framer Motion**, **AniList GraphQL API**, and **Supabase** (`Home`, `Explore`, `Calendar`, `Library`, `Updates`, and `Profile`).
+Dark cinematic anime tracker & discovery web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **AniList GraphQL API**, and **Supabase** (`Home`, `Explore`, `Calendar`, `Library`, `Updates`, and `Profile`).
 
 ## Data Source & Rate Limiting
 
@@ -28,7 +28,7 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - *(Legacy fallback names `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` are also supported.)*
    - `DEBUG_LOGS` *(optional, default `false`)* — set to `'true'` for server-side AniList timing logs
 3. Apply migrations in **Supabase Dashboard -> SQL Editor** in numeric order:
-   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0023_sequels_dubs_cron_jobs.sql`
+   - `supabase/migrations/0001_init.sql` through `supabase/migrations/0024_cleanup_unused_rpc_and_dropped_status.sql`
 4. Start the local dev server:
    ```bash
    npm run dev
@@ -58,3 +58,8 @@ Dark cinematic anime tracker & discovery web app built with **Next.js (App Route
    - **Series Stacks Daily Refresh** (GitHub Actions `0 6 * * *`): `POST <app_url>/api/series/refresh`
    - **Hourly Digest & Monthly PTW Reminder** (GitHub Actions `0 * * * *`): `POST <app_url>/api/cron/digest`
    - **Cron Watchdog** (GitHub Actions `*/30 * * * *`): `POST <app_url>/api/cron/watchdog`
+
+## Brand Assets
+
+- `public/brand/logo.png` — master high-resolution Animyx logo source.
+- `public/brand/logo-dev-512.png` — 512×512 Developer Telegram bot avatar.
