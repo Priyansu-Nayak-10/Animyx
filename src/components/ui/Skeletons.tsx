@@ -85,19 +85,3 @@ export function ListRowsSkeleton({ count = 5 }: { count?: number }) {
     </div>
   );
 }
-
-export function GridCardsSkeleton({ count = 6 }: { count?: number }) {
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <Skeleton className="h-8 w-44 rounded-xl" />
-        <Skeleton className="h-11 w-32 rounded-xl" />
-      </div>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: count }).map((_, i) => (
-          <Skeleton key={i} className="h-56 w-full rounded-2xl" />
-        ))}
-      </div>
-    </div>
-  );
-}
