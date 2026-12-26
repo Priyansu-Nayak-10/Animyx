@@ -37,8 +37,7 @@ export function LibraryToolbar({
           { value: '', label: 'All tags' },
           {
             value: '__no_tags__',
-            label:
-              'No tags yet. Tags are your own labels, like Favourite or Rewatch. Add them via Edit on any anime card.',
+            label: "No tags yet. Add one from a card or an anime's page.",
             disabled: true,
           },
         ];
