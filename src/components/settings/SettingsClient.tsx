@@ -374,21 +374,37 @@ export function SettingsClient({
     setTgAction('connect');
     setTgError(null);
     setTgPopupBlocked(false);
+
+    // Open synchronously inside the click gesture so popup blockers don't block it
+    const popup = window.open('about:blank', '_blank');
+    if (popup) {
+      try {
+        popup.opener = null;
+      } catch {
+        // Ignore opener assignment restriction
+      }
+    }
+
     try {
       const res = await createTelegramLinkAction();
       if (res.error) {
+        if (popup && !popup.closed) popup.close();
         setTgError(res.error);
         showToast(res.error, 'error');
         return;
       }
       if (res.deepLink) {
         setDeepLink(res.deepLink);
-        const popup = window.open(res.deepLink, '_blank', 'noopener,noreferrer');
-        if (!popup || popup.closed) {
+        if (popup && !popup.closed) {
+          popup.location.href = res.deepLink;
+        } else {
           setTgPopupBlocked(true);
         }
+      } else if (popup && !popup.closed) {
+        popup.close();
       }
     } catch {
+      if (popup && !popup.closed) popup.close();
       const msg = 'Could not start Telegram connection. Please try again.';
       setTgError(msg);
       showToast(msg, 'error');
