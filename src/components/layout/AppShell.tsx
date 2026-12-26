@@ -4,6 +4,7 @@ import { Suspense, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BarChart3,
   BellRing,
   Bookmark,
   CalendarDays,
@@ -55,16 +56,22 @@ const RAIL_ITEMS: NavItem[] = [
     match: (p) => p.startsWith('/calendar'),
   },
   {
+    href: '/updates',
+    label: 'Updates',
+    icon: BellRing,
+    match: (p) => p.startsWith('/updates'),
+  },
+  {
     href: '/library',
     label: 'Library',
     icon: Bookmark,
     match: (p) => p.startsWith('/library'),
   },
   {
-    href: '/updates',
-    label: 'Updates',
-    icon: BellRing,
-    match: (p) => p.startsWith('/updates'),
+    href: '/insights',
+    label: 'Insights',
+    icon: BarChart3,
+    match: (p) => p.startsWith('/insights'),
   },
 ];
 
@@ -328,11 +335,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {/* MOBILE BOTTOM DOCK (below md, 6 destinations fitting 360px+) */}
+      {/* MOBILE BOTTOM DOCK (below md, 7 destinations fitting 360px+) */}
       <nav
         aria-label="Main"
         style={{ bottom: 'calc(14px + env(safe-area-inset-bottom))' }}
-        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-6 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-1.5 shadow-2xl sm:px-2 md:hidden"
+        className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-7 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-1.5 shadow-2xl sm:px-2 md:hidden"
       >
         {MOBILE_DOCK_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -353,7 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute h-10 w-10 -skew-x-[10deg] rounded-[14px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] sm:h-11 sm:w-11 motion-reduce:shadow-none"
+                  className="absolute h-9 w-9 -skew-x-[10deg] rounded-[14px] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] shadow-[0_0_26px_rgba(192,38,211,0.5)] sm:h-11 sm:w-11 motion-reduce:shadow-none"
                 />
               )}
               {isProfileSlot && user ? (
@@ -371,7 +378,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   )}
                 </span>
               ) : (
-                <Icon className="relative z-10 h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+                <Icon className="relative z-10 h-5 w-5 sm:h-[22px] sm:w-[22px]" strokeWidth={1.8} aria-hidden="true" />
               )}
             </Link>
           );

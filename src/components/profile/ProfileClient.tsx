@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, useTransition } fro
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, LogOut } from 'lucide-react';
 import { getAdminDashboardAction, type AdminDashboardData } from '@/lib/actions/admin';
-import type { ProfileStatsData } from '@/lib/actions/profile';
+import type { ProfileHeaderData } from '@/lib/actions/profile';
 import { getSettingsInitialDataAction } from '@/lib/actions/settings';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { SettingsClient, type SettingsInitialData } from '@/components/settings/SettingsClient';
@@ -12,7 +12,6 @@ import { AnimeRowSkeleton, Skeleton } from '@/components/ui/Skeletons';
 import { doneTopLoader, startTopLoader } from '@/lib/topLoader';
 import { ProfileHero } from './ProfileHero';
 import { ProfileTabs, type ProfileTabKey } from './ProfileTabs';
-import { InsightsTab } from './InsightsTab';
 import { AdminTab } from './AdminTab';
 import { EditProfileModal } from './EditProfileModal';
 
@@ -37,7 +36,7 @@ function ProfileContent({
   initialSettings,
   initialAdminData,
 }: {
-  initialData: ProfileStatsData;
+  initialData: ProfileHeaderData;
   initialSettings: SettingsInitialData | null;
   initialAdminData: AdminDashboardData | null;
 }) {
@@ -55,11 +54,13 @@ function ProfileContent({
 
   const rawTab = searchParams.get('tab');
   const activeTab: ProfileTabKey =
-    rawTab === 'settings'
-      ? 'settings'
-      : rawTab === 'admin' && initialData.isAdmin
-        ? 'admin'
-        : 'insights';
+    rawTab === 'admin' && initialData.isAdmin ? 'admin' : 'settings';
+
+  useEffect(() => {
+    if (rawTab === 'overview' || rawTab === 'insights') {
+      router.replace('/insights');
+    }
+  }, [rawTab, router]);
 
   useEffect(() => {
     if (!pendingTab) return;
@@ -170,7 +171,7 @@ function ProfileContent({
   return (
     <div className="w-full space-y-5 font-[family-name:var(--font-body),Inter,sans-serif]">
       <ProfileHero
-        variant={(pendingTab ?? activeTab) === 'insights' ? 'full' : 'slim'}
+        variant="slim"
         displayName={displayName}
         email={initialData.email}
         isAdmin={initialData.isAdmin}
@@ -220,7 +221,6 @@ function ProfileContent({
         )
       ) : (
         <>
-          {activeTab === 'insights' && <InsightsTab data={initialData} />}
           {activeTab === 'settings' && settingsData && (
             <SettingsClient
               initialData={settingsData}
@@ -281,7 +281,7 @@ export function ProfileClient({
   initialSettings = null,
   initialAdminData = null,
 }: {
-  initialData: ProfileStatsData;
+  initialData: ProfileHeaderData;
   initialSettings?: SettingsInitialData | null;
   initialAdminData?: AdminDashboardData | null;
 }) {

@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 
-export type ProfileTabKey = 'insights' | 'settings' | 'admin';
+export type ProfileTabKey = 'settings' | 'admin';
 
 interface ProfileTabsProps {
   activeTab: ProfileTabKey;
@@ -11,7 +11,6 @@ interface ProfileTabsProps {
 }
 
 const BASE_TABS: Array<{ key: ProfileTabKey; label: string }> = [
-  { key: 'insights', label: 'Insights' },
   { key: 'settings', label: 'Settings' },
 ];
 
