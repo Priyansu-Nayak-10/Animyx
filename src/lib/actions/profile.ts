@@ -6,27 +6,24 @@ import { isAdminUser } from '@/lib/auth/roles';
 import { isAllowedAvatarUrl } from '@/config/characterAvatars';
 import { extractOwnedAvatarStoragePath } from './avatarUtils';
 import { fetchAnimeSnapshotsBatch } from './snapshot';
+import { getStudiosAndCreators } from '@/lib/anilist/features';
+import {
+  computeLibraryInsights,
+  type ComingUpItem,
+  type InsightLibraryRow,
+  type InsightsComputed,
+  type MissingSeriesItem,
+} from '@/lib/profileInsights';
 
-export interface ProfileStatsData {
+export interface ProfileStatsData extends InsightsComputed {
   username: string | null;
   email: string | null;
   isAdmin: boolean;
   avatarUrl: string | null;
   memberSince: string | null;
-  totalEntries: number;
-  completedCount: number;
-  ratedCount: number;
-  meanRating: number | null;
-  episodesWatched: number;
-  watchTimeMinutes: number;
-  statusCounts: {
-    watching: number;
-    plan_to_watch: number;
-    completed: number;
-  };
-  topFormats: Array<{ name: string; count: number }>;
-  topGenres: Array<{ name: string; count: number; percent: number }>;
-  scoreDistribution: Array<{ score: number; count: number }>;
+  topStudios: Array<{ name: string; count: number }>;
+  comingUp: ComingUpItem[];
+  missingFromSeries: MissingSeriesItem[];
 }
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
@@ -49,11 +46,19 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const [profileRes, libRes] = await Promise.all([
+  const [profileRes, libRes, followsRes, dubRes] = await Promise.all([
     supabase.from('profiles').select('username, avatar_url').eq('id', user.id).maybeSingle(),
     supabase
       .from('library_entries')
-      .select('anilist_id, status, rating, genres, format, episodes_total, duration_minutes')
+      .select('anilist_id, status, genres, format, episodes_total, duration_minutes, year, title, image_url')
+      .eq('user_id', user.id),
+    supabase
+      .from('release_follows')
+      .select('anilist_id, title, image_url, start_date')
+      .eq('user_id', user.id),
+    supabase
+      .from('dub_watches')
+      .select('anilist_id, title, image_url, last_dub_status')
       .eq('user_id', user.id),
   ]);
 
@@ -70,15 +75,7 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
 
   if (libRes.error) return { error: libRes.error.message };
 
-  const libRows = (libRes.data ?? []) as Array<{
-    anilist_id: number;
-    status: string;
-    rating: number | null;
-    genres: string[] | null;
-    format: string | null;
-    episodes_total: number | null;
-    duration_minutes: number | null;
-  }>;
+  const libRows = (libRes.data ?? []) as InsightLibraryRow[];
 
   // Lazy batch backfill for missing genres (capped at 25 per call; skip already-attempted empty [])
   const needsBackfill = libRows
@@ -106,68 +103,175 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     );
   }
 
-  const totalEntries = libRows.length;
-  let completedCount = 0;
-  let ratedCount = 0;
-  let ratingSum = 0;
-  let episodesWatched = 0;
-  let watchTimeMinutes = 0;
-  const statusCounts = { watching: 0, plan_to_watch: 0, completed: 0 };
-  const genreCountsMap: Record<string, number> = {};
-  const formatCountsMap: Record<string, number> = {};
-  const scoreCounts = new Array<number>(10).fill(0);
-  let totalGenreTags = 0;
+  const insights = computeLibraryInsights(libRows);
+  const userAnimeIds = new Set(libRows.map((r) => r.anilist_id));
+  const watchingRows = libRows.filter((r) => r.status === 'watching');
+  const startedIds = libRows
+    .filter((r) => r.status === 'watching' || r.status === 'completed')
+    .map((r) => r.anilist_id);
 
-  for (const r of libRows) {
-    if (r.status === 'watching') statusCounts.watching += 1;
-    else if (r.status === 'plan_to_watch') statusCounts.plan_to_watch += 1;
-    else if (r.status === 'completed') {
-      statusCounts.completed += 1;
-      completedCount += 1;
-      const completedEps =
-        typeof r.episodes_total === 'number' && r.episodes_total > 0 ? r.episodes_total : 0;
-      episodesWatched += completedEps;
-      if (completedEps > 0 && typeof r.duration_minutes === 'number' && r.duration_minutes > 0) {
-        watchTimeMinutes += completedEps * r.duration_minutes;
-      }
-    }
+  const admin = createAdminClient();
+  const nowSec = Math.floor(Date.now() / 1000);
 
-    if (typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 10) {
-      ratedCount += 1;
-      ratingSum += r.rating;
-      scoreCounts[Math.round(r.rating) - 1] += 1;
-    }
+  // Reuse cached DB tables & 7d studio directory cache (zero per-anime API calls)
+  const [watchStateRes, startedMembersRes, studioCacheRes, directoryRes] = await Promise.all([
+    watchingRows.length > 0
+      ? admin
+          .from('anime_watch_state')
+          .select('anilist_id, next_airing_at, next_episode')
+          .in(
+            'anilist_id',
+            watchingRows.map((r) => r.anilist_id),
+          )
+          .gt('next_airing_at', nowSec)
+      : Promise.resolve({ data: [] as Array<{ anilist_id: number; next_airing_at: number; next_episode: number | null }> }),
+    startedIds.length > 0
+      ? supabase
+          .from('anime_series_members')
+          .select('series_root_id')
+          .in('anilist_id', startedIds)
+      : Promise.resolve({ data: [] as Array<{ series_root_id: number }> }),
+    userAnimeIds.size > 0
+      ? admin
+          .from('entity_works_cache')
+          .select('entity_id, works')
+          .eq('entity_type', 'studio')
+          .eq('is_finished', true)
+      : Promise.resolve({ data: [] as Array<{ entity_id: number; works: Array<{ id?: number }> }> }),
+    userAnimeIds.size > 0
+      ? getStudiosAndCreators().catch(() => ({ studios: [], creators: [] }))
+      : Promise.resolve({ studios: [], creators: [] }),
+  ]);
 
-    const fmt = r.format || 'TV';
-    formatCountsMap[fmt] = (formatCountsMap[fmt] || 0) + 1;
-
-    for (const g of r.genres ?? []) {
-      genreCountsMap[g] = (genreCountsMap[g] || 0) + 1;
-      totalGenreTags += 1;
-    }
+  // 1. Coming up for you (watching next episodes + release follows + waiting-for-dub)
+  const comingUp: ComingUpItem[] = [];
+  const watchingById = new Map(watchingRows.map((r) => [r.anilist_id, r]));
+  for (const ws of (watchStateRes.data ?? []) as Array<{
+    anilist_id: number;
+    next_airing_at: number;
+    next_episode: number | null;
+  }>) {
+    const entry = watchingById.get(ws.anilist_id);
+    if (!entry) continue;
+    const epLabel = ws.next_episode ? `Ep ${ws.next_episode}` : 'Next episode';
+    const dt = new Date(ws.next_airing_at * 1000);
+    const timeLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    comingUp.push({
+      anilistId: ws.anilist_id,
+      title: entry.title || `Anime #${ws.anilist_id}`,
+      imageUrl: entry.image_url ?? null,
+      kind: 'episode',
+      label: `${epLabel} · ${timeLabel}`,
+      sortKey: ws.next_airing_at,
+    });
   }
 
-  const meanRating: number | null =
-    ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(1)) : null;
+  for (const f of (followsRes.data ?? []) as Array<{
+    anilist_id: number;
+    title: string | null;
+    image_url: string | null;
+    start_date: string | null;
+  }>) {
+    const parsedMs = f.start_date ? Date.parse(f.start_date) : NaN;
+    comingUp.push({
+      anilistId: f.anilist_id,
+      title: f.title || `Anime #${f.anilist_id}`,
+      imageUrl: f.image_url ?? null,
+      kind: 'release',
+      label: f.start_date ? `Premieres ${f.start_date}` : 'Release TBA',
+      sortKey: Number.isFinite(parsedMs) ? Math.floor(parsedMs / 1000) : Number.MAX_SAFE_INTEGER - 2,
+    });
+  }
 
-  const topFormats = Object.entries(formatCountsMap)
-    .sort((a, b) => b[1] - a[1])
-    .map(([name, count]) => ({ name, count }));
+  for (const d of (dubRes.data ?? []) as Array<{
+    anilist_id: number;
+    title: string | null;
+    image_url: string | null;
+    last_dub_status: string;
+  }>) {
+    if (d.last_dub_status === 'full') continue;
+    comingUp.push({
+      anilistId: d.anilist_id,
+      title: d.title || `Anime #${d.anilist_id}`,
+      imageUrl: d.image_url ?? null,
+      kind: 'dub',
+      label: d.last_dub_status === 'partial' ? 'Dub in progress' : 'Waiting for dub',
+      sortKey: Number.MAX_SAFE_INTEGER - 1,
+    });
+  }
+  comingUp.sort((a, b) => a.sortKey - b.sortKey);
 
-  const denominator = totalGenreTags || 1;
-  const topGenres = Object.entries(genreCountsMap)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([name, count]) => ({
-      name,
-      count,
-      percent: Math.round((count / denominator) * 100),
-    }));
+  // 2. Most watched studios (from cached studio works + studio directory)
+  const studioNameById = new Map(directoryRes.studios.map((s) => [s.id, s.name]));
+  const studioCounts: Array<{ name: string; count: number }> = [];
+  for (const row of (studioCacheRes.data ?? []) as Array<{
+    entity_id: number;
+    works: Array<{ id?: number }>;
+  }>) {
+    const name = studioNameById.get(row.entity_id);
+    if (!name || !Array.isArray(row.works)) continue;
+    let matched = 0;
+    for (const w of row.works) {
+      if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) matched += 1;
+    }
+    if (matched > 0) {
+      studioCounts.push({ name, count: matched });
+    }
+  }
+  studioCounts.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const topStudios = studioCounts.slice(0, 5);
 
-  const scoreDistribution = scoreCounts.map((count, idx) => ({
-    score: idx + 1,
-    count,
-  }));
+  // 3. Missing from your series (unwatched released seasons/movies from started series)
+  const missingFromSeries: MissingSeriesItem[] = [];
+  const rootIds = Array.from(
+    new Set(
+      ((startedMembersRes.data ?? []) as Array<{ series_root_id: number }>).map(
+        (r) => r.series_root_id,
+      ),
+    ),
+  );
+  if (rootIds.length > 0) {
+    const [seriesHeadersRes, allMembersRes] = await Promise.all([
+      supabase
+        .from('anime_series')
+        .select('root_anilist_id, title')
+        .in('root_anilist_id', rootIds),
+      supabase
+        .from('anime_series_members')
+        .select('anilist_id, series_root_id, title, format, raw_status, year, image_url, position, is_main_season')
+        .in('series_root_id', rootIds)
+        .order('position', { ascending: true }),
+    ]);
+
+    const seriesTitleMap = new Map(
+      ((seriesHeadersRes.data ?? []) as Array<{ root_anilist_id: number; title: string }>).map(
+        (s) => [s.root_anilist_id, s.title],
+      ),
+    );
+    for (const m of (allMembersRes.data ?? []) as Array<{
+      anilist_id: number;
+      series_root_id: number;
+      title: string;
+      format: string | null;
+      raw_status: string | null;
+      year: number | null;
+      image_url: string | null;
+      is_main_season: boolean;
+    }>) {
+      if (userAnimeIds.has(m.anilist_id)) continue;
+      if (m.raw_status !== 'FINISHED' && m.raw_status !== 'RELEASING') continue;
+      const isMovie = (m.format ?? '').trim().toUpperCase() === 'MOVIE';
+      if (!m.is_main_season && !isMovie) continue;
+      missingFromSeries.push({
+        anilistId: m.anilist_id,
+        seriesTitle: seriesTitleMap.get(m.series_root_id) || m.title,
+        title: m.title,
+        format: m.format,
+        year: m.year,
+        imageUrl: m.image_url,
+      });
+    }
+  }
 
   const resolvedUsername =
     (profileData?.username as string | null)?.trim() ||
@@ -205,16 +309,10 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
       isAdmin: isAdminUser(user),
       avatarUrl: (profileData?.avatar_url as string | null) ?? null,
       memberSince: formatMemberSince(user.created_at),
-      totalEntries,
-      completedCount,
-      ratedCount,
-      meanRating,
-      episodesWatched,
-      watchTimeMinutes,
-      statusCounts,
-      topFormats,
-      topGenres,
-      scoreDistribution,
+      ...insights,
+      topStudios,
+      comingUp: comingUp.slice(0, 8),
+      missingFromSeries: missingFromSeries.slice(0, 12),
     },
   };
 }

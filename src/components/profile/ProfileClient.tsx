@@ -12,7 +12,6 @@ import { AnimeRowSkeleton, Skeleton } from '@/components/ui/Skeletons';
 import { doneTopLoader, startTopLoader } from '@/lib/topLoader';
 import { ProfileHero } from './ProfileHero';
 import { ProfileTabs, type ProfileTabKey } from './ProfileTabs';
-import { OverviewTab } from './OverviewTab';
 import { InsightsTab } from './InsightsTab';
 import { AdminTab } from './AdminTab';
 import { EditProfileModal } from './EditProfileModal';
@@ -56,11 +55,11 @@ function ProfileContent({
 
   const rawTab = searchParams.get('tab');
   const activeTab: ProfileTabKey =
-    rawTab === 'insights' || rawTab === 'settings'
-      ? rawTab
+    rawTab === 'settings'
+      ? 'settings'
       : rawTab === 'admin' && initialData.isAdmin
         ? 'admin'
-        : 'overview';
+        : 'insights';
 
   useEffect(() => {
     if (!pendingTab) return;
@@ -171,7 +170,7 @@ function ProfileContent({
   return (
     <div className="w-full space-y-5 font-[family-name:var(--font-body),Inter,sans-serif]">
       <ProfileHero
-        variant={(pendingTab ?? activeTab) === 'overview' ? 'full' : 'slim'}
+        variant={(pendingTab ?? activeTab) === 'insights' ? 'full' : 'slim'}
         displayName={displayName}
         email={initialData.email}
         isAdmin={initialData.isAdmin}
@@ -221,7 +220,6 @@ function ProfileContent({
         )
       ) : (
         <>
-          {activeTab === 'overview' && <OverviewTab data={initialData} />}
           {activeTab === 'insights' && <InsightsTab data={initialData} />}
           {activeTab === 'settings' && settingsData && (
             <SettingsClient
