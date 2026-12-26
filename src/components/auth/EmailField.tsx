@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef } from 'react';
+import type { Ref } from 'react';
 import { Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -11,21 +11,19 @@ interface EmailFieldProps {
   error?: string;
   errorId?: string;
   disabled?: boolean;
+  ref?: Ref<HTMLInputElement>;
 }
 
-export const EmailField = forwardRef<HTMLInputElement, EmailFieldProps>(
-  function EmailField(
-    {
-      id = 'auth-email',
-      value,
-      onChange,
-      error,
-      errorId = 'auth-email-error',
-      disabled = false,
-    },
-    ref,
-  ) {
-    return (
+export function EmailField({
+  id = 'auth-email',
+  value,
+  onChange,
+  error,
+  errorId = 'auth-email-error',
+  disabled = false,
+  ref,
+}: EmailFieldProps) {
+  return (
       <div className="mb-[18px]">
         <div className="mb-2 flex items-center justify-between">
           <label htmlFor={id} className="text-[0.8rem] font-semibold text-[#d9d5f2]">
@@ -66,6 +64,5 @@ export const EmailField = forwardRef<HTMLInputElement, EmailFieldProps>(
           {error || ''}
         </p>
       </div>
-    );
-  },
-);
+  );
+}

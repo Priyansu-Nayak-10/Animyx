@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -33,26 +33,24 @@ interface PasswordFieldProps {
   disabled?: boolean;
   labelRight?: ReactNode;
   showStrength?: boolean;
+  ref?: Ref<HTMLInputElement>;
 }
 
-export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
-  function PasswordField(
-    {
-      id,
-      label,
-      value,
-      onChange,
-      autoComplete,
-      placeholder,
-      error,
-      errorId,
-      disabled = false,
-      labelRight,
-      showStrength = false,
-    },
-    ref,
-  ) {
-    const [visible, setVisible] = useState(false);
+export function PasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  placeholder,
+  error,
+  errorId,
+  disabled = false,
+  labelRight,
+  showStrength = false,
+  ref,
+}: PasswordFieldProps) {
+  const [visible, setVisible] = useState(false);
     const { score, label: strengthLabel } = computePasswordScore(value);
 
     return (
@@ -136,6 +134,5 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
           </div>
         )}
       </div>
-    );
-  },
-);
+  );
+}
