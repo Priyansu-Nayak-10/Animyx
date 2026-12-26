@@ -44,6 +44,7 @@ export interface InsightsComputed {
   topFormats: Array<{ name: string; count: number }>;
   releaseYears: Array<{ year: number; count: number }>;
   episodeLengths: Array<{ label: string; count: number }>;
+  unknownEpisodeLengthCount: number;
   longestCompleted: {
     anilistId: number;
     title: string;
@@ -64,10 +65,12 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
   const formatCountsMap: Record<string, number> = {};
   const yearCountsMap: Record<number, number> = {};
   const lengthBuckets = {
-    'Short (< 15m)': 0,
-    'Standard (15–30m)': 0,
-    'Long (> 30m)': 0,
+    '1': 0,
+    '2–13': 0,
+    '14–26': 0,
+    '27+': 0,
   };
+  let unknownEpisodeLengthCount = 0;
 
   let longestCompleted: InsightsComputed['longestCompleted'] = null;
 
@@ -115,10 +118,16 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
       yearCountsMap[r.year] = (yearCountsMap[r.year] || 0) + 1;
     }
 
-    if (typeof r.duration_minutes === 'number' && r.duration_minutes > 0) {
-      if (r.duration_minutes < 15) lengthBuckets['Short (< 15m)'] += 1;
-      else if (r.duration_minutes <= 30) lengthBuckets['Standard (15–30m)'] += 1;
-      else lengthBuckets['Long (> 30m)'] += 1;
+    const isMovie = (r.format ?? '').trim().toUpperCase() === 'MOVIE';
+    if (!isMovie) {
+      if (typeof r.episodes_total === 'number' && r.episodes_total > 0) {
+        if (r.episodes_total === 1) lengthBuckets['1'] += 1;
+        else if (r.episodes_total <= 13) lengthBuckets['2–13'] += 1;
+        else if (r.episodes_total <= 26) lengthBuckets['14–26'] += 1;
+        else lengthBuckets['27+'] += 1;
+      } else {
+        unknownEpisodeLengthCount += 1;
+      }
     }
 
     const seenGenres = new Set<string>();
@@ -151,9 +160,10 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
     .sort((a, b) => b.year - a.year)
     .slice(0, 8);
 
-  const episodeLengths = Object.entries(lengthBuckets)
-    .filter(([, count]) => count > 0)
-    .map(([label, count]) => ({ label, count }));
+  const hasKnownEpisodeLengths = Object.values(lengthBuckets).some((count) => count > 0);
+  const episodeLengths = hasKnownEpisodeLengths
+    ? Object.entries(lengthBuckets).map(([label, count]) => ({ label, count }))
+    : [];
 
   return {
     totalEntries,
@@ -167,6 +177,7 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
     topFormats,
     releaseYears,
     episodeLengths,
+    unknownEpisodeLengthCount,
     longestCompleted,
   };
 }

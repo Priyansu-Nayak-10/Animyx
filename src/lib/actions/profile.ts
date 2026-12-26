@@ -15,12 +15,15 @@ import {
   type MissingSeriesItem,
 } from '@/lib/profileInsights';
 
-export interface ProfileStatsData extends InsightsComputed {
+export interface ProfileHeaderData {
   username: string | null;
   email: string | null;
   isAdmin: boolean;
   avatarUrl: string | null;
   memberSince: string | null;
+}
+
+export interface InsightsDashboardData extends InsightsComputed {
   topStudios: Array<{ name: string; count: number }>;
   comingUp: ComingUpItem[];
   missingFromSeries: MissingSeriesItem[];
@@ -39,15 +42,76 @@ function formatMemberSince(createdAt?: string | null): string | null {
   }).format(d);
 }
 
-export async function getProfileDashboardAction(): Promise<{ data?: ProfileStatsData; error?: string }> {
+export async function getProfileHeaderAction(): Promise<{ data?: ProfileHeaderData; error?: string }> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const [profileRes, libRes, followsRes, dubRes] = await Promise.all([
-    supabase.from('profiles').select('username, avatar_url').eq('id', user.id).maybeSingle(),
+  const profileRes = await supabase
+    .from('profiles')
+    .select('username, avatar_url')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  let profileData = profileRes.data as { username?: string | null; avatar_url?: string | null } | null;
+  if (profileRes.error) {
+    const fallbackProfile = await supabase
+      .from('profiles')
+      .select('username')
+      .eq('id', user.id)
+      .maybeSingle();
+    profileData = fallbackProfile.data as { username?: string | null } | null;
+  }
+
+  const resolvedUsername =
+    (profileData?.username as string | null)?.trim() ||
+    (user.user_metadata?.username as string | null)?.trim() ||
+    null;
+
+  if (
+    resolvedUsername &&
+    (user.user_metadata?.name !== resolvedUsername ||
+      user.user_metadata?.full_name !== resolvedUsername ||
+      user.user_metadata?.display_name !== resolvedUsername ||
+      user.user_metadata?.username !== resolvedUsername)
+  ) {
+    try {
+      const admin = createAdminClient();
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...(user.user_metadata ?? {}),
+          username: resolvedUsername,
+          name: resolvedUsername,
+          full_name: resolvedUsername,
+          display_name: resolvedUsername,
+        },
+      });
+    } catch {
+      // Non-fatal: profile render should still succeed
+    }
+  }
+
+  return {
+    data: {
+      username: resolvedUsername,
+      email: user.email ?? null,
+      isAdmin: isAdminUser(user),
+      avatarUrl: (profileData?.avatar_url as string | null) ?? null,
+      memberSince: formatMemberSince(user.created_at),
+    },
+  };
+}
+
+export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDashboardData; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const [libRes, followsRes, dubRes] = await Promise.all([
     supabase
       .from('library_entries')
       .select('anilist_id, status, genres, format, episodes_total, duration_minutes, year, title, image_url')
@@ -61,17 +125,6 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
       .select('anilist_id, title, image_url, last_dub_status')
       .eq('user_id', user.id),
   ]);
-
-  // Fallback if avatar_url column hasn't been migrated yet
-  let profileData = profileRes.data as { username?: string | null; avatar_url?: string | null } | null;
-  if (profileRes.error) {
-    const fallbackProfile = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', user.id)
-      .maybeSingle();
-    profileData = fallbackProfile.data as { username?: string | null } | null;
-  }
 
   if (libRes.error) return { error: libRes.error.message };
 
@@ -273,42 +326,8 @@ export async function getProfileDashboardAction(): Promise<{ data?: ProfileStats
     }
   }
 
-  const resolvedUsername =
-    (profileData?.username as string | null)?.trim() ||
-    (user.user_metadata?.username as string | null)?.trim() ||
-    null;
-
-  // Opportunistically fix existing Supabase Auth display name mismatches
-  if (
-    resolvedUsername &&
-    (user.user_metadata?.name !== resolvedUsername ||
-      user.user_metadata?.full_name !== resolvedUsername ||
-      user.user_metadata?.display_name !== resolvedUsername ||
-      user.user_metadata?.username !== resolvedUsername)
-  ) {
-    try {
-      const admin = createAdminClient();
-      await admin.auth.admin.updateUserById(user.id, {
-        user_metadata: {
-          ...(user.user_metadata ?? {}),
-          username: resolvedUsername,
-          name: resolvedUsername,
-          full_name: resolvedUsername,
-          display_name: resolvedUsername,
-        },
-      });
-    } catch {
-      // Non-fatal: profile render should still succeed
-    }
-  }
-
   return {
     data: {
-      username: resolvedUsername,
-      email: user.email ?? null,
-      isAdmin: isAdminUser(user),
-      avatarUrl: (profileData?.avatar_url as string | null) ?? null,
-      memberSince: formatMemberSince(user.created_at),
       ...insights,
       topStudios,
       comingUp: comingUp.slice(0, 8),
