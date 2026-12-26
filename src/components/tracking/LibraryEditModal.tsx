@@ -116,9 +116,12 @@ export function LibraryEditModal({ entry, onClose, onSave }: LibraryEditModalPro
               disabled={saving}
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
-              placeholder="e.g. comfort, rewatch, peak"
+              placeholder="e.g. Favourite, Rewatch"
               className="h-11 w-full rounded-xl border border-border bg-bg px-3.5 text-sm text-text disabled:opacity-60"
             />
+            <p className="text-[11px] text-muted">
+              Type labels separated by commas (e.g. Favourite, Rewatch) and click Save.
+            </p>
           </div>
 
           <div className="space-y-1.5">

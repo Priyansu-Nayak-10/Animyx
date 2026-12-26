@@ -66,6 +66,10 @@ const RAIL_ITEMS: NavItem[] = [
     icon: BellRing,
     match: (p) => p.startsWith('/updates'),
   },
+];
+
+const MOBILE_DOCK_ITEMS: NavItem[] = [
+  ...RAIL_ITEMS,
   {
     href: '/profile',
     label: 'Profile',
@@ -275,12 +279,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* Live IST · JST Clock */}
             <TopBarClock />
 
-            {/* Far Right: Non-interactive Profile Avatar OR Sign in Ghost Button */}
+            {/* Far Right: Profile Avatar Link OR Sign in Ghost Button */}
             <div className="relative z-10 flex shrink-0 items-center">
               {user ? (
-                <div
-                  aria-label={`Signed in as ${displayName}`}
-                  className="relative flex h-10 w-10 select-none items-center justify-center overflow-hidden rounded-full border border-[#3b2f6b] bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white"
+                <Link
+                  href="/profile"
+                  aria-label={`Open profile (${displayName})`}
+                  aria-current={pathname.startsWith('/profile') ? 'page' : undefined}
+                  className={cn(
+                    'relative flex h-10 w-10 select-none items-center justify-center overflow-hidden rounded-full border bg-[linear-gradient(135deg,#6d28d9,#c026d3)] font-heading text-sm font-bold text-white transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] motion-reduce:transition-none',
+                    pathname.startsWith('/profile')
+                      ? 'border-[#e879f9] ring-2 ring-[#c084fc]/60 shadow-[0_0_16px_rgba(192,38,211,0.45)]'
+                      : 'border-[#3b2f6b] hover:border-[#a78bfa]',
+                  )}
                 >
                   {effectiveAvatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -293,7 +304,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   ) : (
                     <span>{avatarInitial}</span>
                   )}
-                </div>
+                </Link>
               ) : (
                 <Link
                   href={loginHref}
@@ -323,7 +334,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         style={{ bottom: 'calc(14px + env(safe-area-inset-bottom))' }}
         className="fixed right-[14px] left-[14px] z-40 grid h-[68px] grid-cols-6 items-center rounded-[28px] border border-[#26223a] bg-[#12101a] px-1.5 shadow-2xl sm:px-2 md:hidden"
       >
-        {RAIL_ITEMS.map((item) => {
+        {MOBILE_DOCK_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.match(pathname);
           const isProfileSlot = item.href === '/profile';

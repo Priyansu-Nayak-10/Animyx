@@ -28,9 +28,15 @@ import {
   toggleDubWatchAction,
   toggleFollowAction,
   toggleLibraryBellAction,
+  updateLibraryTagsBatchAction,
   upsertLibraryEntryAction,
   type AnimeSnapshot,
 } from '@/lib/actions';
+import {
+  addTagToList,
+  collectUniqueUserTags,
+  removeTagFromList,
+} from '@/lib/tagUtils';
 
 export interface LibraryEntry {
   anilist_id: number;
@@ -94,6 +100,7 @@ interface LibraryContextValue {
   dataError: string | null;
   retryLoadUserData: () => Promise<void>;
   entries: Map<number, LibraryEntry>;
+  allTags: string[];
   follows: Map<number, ReleaseFollowEntry>;
   dubWatches: Map<number, DubWatchEntry>;
   profileTimezone: string | null;
@@ -106,6 +113,10 @@ interface LibraryContextValue {
     malId: number,
     patch: Partial<Pick<LibraryEntry, 'status' | 'rating' | 'tags' | 'notes'>>,
     snapshot?: Partial<AnimeSnapshot>,
+  ) => Promise<boolean>;
+  updateSeriesTags: (
+    anilistIds: number[],
+    op: { type: 'add' | 'remove'; tag: string },
   ) => Promise<boolean>;
   removeLibraryEntry: (malId: number) => Promise<void>;
   toggleBell: (anilistId: number) => Promise<void>;
@@ -620,6 +631,77 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setDubWatches(new Map());
   }, []);
 
+  const allTags = useMemo(() => collectUniqueUserTags(entries.values()), [entries]);
+
+  const updateSeriesTags = useCallback(
+    async (
+      anilistIds: number[],
+      op: { type: 'add' | 'remove'; tag: string },
+    ): Promise<boolean> => {
+      if (!user) {
+        setPromptOpen(true);
+        return false;
+      }
+      const prevSnapshots = new Map<number, LibraryEntry>();
+      setEntries((cur) => {
+        const next = new Map(cur);
+        for (const id of anilistIds) {
+          const existing = next.get(id);
+          if (!existing) continue;
+          prevSnapshots.set(id, existing);
+          if (op.type === 'add') {
+            const res = addTagToList(existing.tags ?? [], op.tag);
+            if (res.ok) {
+              next.set(id, { ...existing, tags: res.tags });
+            }
+          } else {
+            next.set(id, {
+              ...existing,
+              tags: removeTagFromList(existing.tags ?? [], op.tag),
+            });
+          }
+        }
+        return next;
+      });
+
+      const res = await updateLibraryTagsBatchAction(anilistIds, op);
+      if (res.error) {
+        setEntries((cur) => {
+          const reconciled = new Map(cur);
+          for (const [id, prev] of prevSnapshots) {
+            const serverTags = res.tagsById?.[id];
+            if (serverTags) {
+              const current = reconciled.get(id) ?? prev;
+              reconciled.set(id, { ...current, tags: serverTags });
+            } else {
+              reconciled.set(id, prev);
+            }
+          }
+          return reconciled;
+        });
+        showToast(res.error, 'error');
+        return false;
+      }
+
+      if (res.tagsById) {
+        const tagsById = res.tagsById;
+        setEntries((cur) => {
+          const next = new Map(cur);
+          for (const [idStr, serverTags] of Object.entries(tagsById)) {
+            const id = Number(idStr);
+            const existing = next.get(id);
+            if (existing) {
+              next.set(id, { ...existing, tags: serverTags });
+            }
+          }
+          return next;
+        });
+      }
+      return true;
+    },
+    [user, showToast],
+  );
+
   const retryLoadUserData = useCallback(async () => {
     if (!user) return;
     await loadUserData(user.id);
@@ -634,6 +716,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         dataError,
         retryLoadUserData,
         entries,
+        allTags,
         follows,
         dubWatches,
         profileTimezone,
@@ -643,6 +726,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         clearLocalUserData,
         saveLibraryStatus,
         updateLibraryEntry,
+        updateSeriesTags,
         removeLibraryEntry,
         toggleBell,
         toggleFollow,

@@ -11,6 +11,13 @@ import {
 } from './snapshot';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { isStatusAllowed } from '@/lib/libraryStatus';
+import {
+  addTagToList,
+  MAX_TAG_LENGTH,
+  mergeSubmittedTags,
+  removeTagFromList,
+  sanitizeExistingTags,
+} from '@/lib/tagUtils';
 
 export async function upsertLibraryEntryAction(input: {
   anilist_id: number;
@@ -55,16 +62,12 @@ export async function upsertLibraryEntryAction(input: {
   const nextCompletedAt =
     input.status === 'completed' ? existing?.completed_at || now : null;
 
-  const rawTags: string[] = Array.isArray(input.tags)
-    ? input.tags
-    : ((existing?.tags as string[] | null) ?? []);
-  const cleanTags = rawTags
-    .map((t: string) => String(t).trim().slice(0, 40))
-    .filter(Boolean)
-    .slice(0, 20);
   const rawNotes = input.notes !== undefined ? input.notes : (existing?.notes ?? null);
   const cleanNotes =
     typeof rawNotes === 'string' ? rawNotes.trim().slice(0, 2000) || null : null;
+  const cleanTags = Array.isArray(input.tags)
+    ? mergeSubmittedTags(input.tags, existing?.tags ?? [])
+    : sanitizeExistingTags(existing?.tags ?? []);
 
   const payload = {
     user_id: user.id,
@@ -168,6 +171,86 @@ export async function removeLibraryEntryAction(anilistId: number) {
 
   if (error) return { error: error.message };
   return { ok: true };
+}
+
+export async function updateLibraryTagsBatchAction(
+  anilistIds: number[],
+  op: { type: 'add' | 'remove'; tag: string },
+): Promise<{ updatedIds?: number[]; tagsById?: Record<number, string[]>; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Not authenticated' };
+
+  const uniqueIds = Array.from(
+    new Set(anilistIds.filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 50);
+  if (uniqueIds.length === 0) return { error: 'No valid anime IDs provided.' };
+
+  const cleanTag = op.tag.trim();
+  if (!cleanTag) return { error: 'Tag cannot be empty.' };
+  if (op.type === 'add' && cleanTag.length > MAX_TAG_LENGTH) {
+    return { error: `Tags can be at most ${MAX_TAG_LENGTH} characters.` };
+  }
+
+  const { data: rows, error: fetchErr } = await supabase
+    .from('library_entries')
+    .select('anilist_id, tags')
+    .eq('user_id', user.id)
+    .in('anilist_id', uniqueIds);
+
+  if (fetchErr) return { error: fetchErr.message };
+  if (!rows || rows.length === 0) return { error: 'No matching library entries found.' };
+
+  const now = new Date().toISOString();
+  const updatedIds: number[] = [];
+  const tagsById: Record<number, string[]> = {};
+  let firstError: string | null = null;
+
+  for (const row of rows as Array<{ anilist_id: number; tags: string[] | null }>) {
+    const currentTags = sanitizeExistingTags(row.tags ?? []);
+    let nextTags: string[];
+    if (op.type === 'add') {
+      const added = addTagToList(currentTags, cleanTag);
+      if (!added.ok) {
+        // On a stack, if one season already has the tag, skip it cleanly
+        if (added.error === 'That tag is already added.') {
+          tagsById[row.anilist_id] = currentTags;
+          continue;
+        }
+        if (!firstError) firstError = added.error;
+        tagsById[row.anilist_id] = currentTags;
+        continue;
+      }
+      nextTags = added.tags;
+    } else {
+      nextTags = removeTagFromList(currentTags, cleanTag);
+      if (nextTags.length === currentTags.length) {
+        tagsById[row.anilist_id] = currentTags;
+        continue;
+      }
+    }
+
+    const { error: updateErr } = await supabase
+      .from('library_entries')
+      .update({ tags: nextTags, updated_at: now })
+      .eq('user_id', user.id)
+      .eq('anilist_id', row.anilist_id);
+
+    if (updateErr) {
+      if (!firstError) firstError = updateErr.message;
+      tagsById[row.anilist_id] = currentTags;
+      continue;
+    }
+    updatedIds.push(row.anilist_id);
+    tagsById[row.anilist_id] = nextTags;
+  }
+
+  if (firstError) {
+    return { error: firstError, updatedIds, tagsById };
+  }
+  return { updatedIds, tagsById };
 }
 
 export async function backfillMissingSnapshotsAction(anilistIds: number[]) {

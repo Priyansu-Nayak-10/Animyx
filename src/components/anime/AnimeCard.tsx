@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Bell, Trash2 } from 'lucide-react';
+import { Bell, Tag, Trash2 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/lib/utils';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { TagEditor } from '@/components/tracking/TagEditor';
 import { CardStatusBadge } from '@/components/ui/CardStatusBadge';
 import { useDubStatus } from '@/lib/dubs/useDubStatus';
 import type { DubStatus } from '@/lib/dubs/mydublist';
@@ -63,10 +64,30 @@ export function AnimeCard({
   showHoverSynopsis = true,
   footerSlot,
 }: AnimeCardProps) {
-  const { entries, follows, toggleFollow } = useLibrary();
+  const { entries, allTags, follows, toggleFollow, updateSeriesTags } = useLibrary();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tagOpen, setTagOpen] = useState(false);
+  const tagBoxRef = useRef<HTMLDivElement>(null);
   const [imgError, setImgError] = useState(false);
   const [localNowSec, setLocalNowSec] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!tagOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (tagBoxRef.current && !tagBoxRef.current.contains(e.target as Node)) {
+        setTagOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTagOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [tagOpen]);
 
   useEffect(() => {
     if (nowSecProp !== undefined) return;
@@ -198,7 +219,7 @@ export function AnimeCard({
             <div
               className={cn(
                 'pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
-                menuOpen && 'opacity-0',
+                (menuOpen || tagOpen) && 'opacity-0',
               )}
             >
               {(typeof rankBadge === 'number' ||
@@ -324,7 +345,7 @@ export function AnimeCard({
                 status={entry.status}
                 className={cn(
                   'pointer-events-none absolute top-2 right-2 z-30 hidden transition-opacity duration-200 md:inline-flex motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
-                  menuOpen && 'opacity-0',
+                  (menuOpen || tagOpen) && 'opacity-0',
                 )}
               />
             )}
@@ -338,7 +359,7 @@ export function AnimeCard({
             showHoverSynopsis
               ? 'justify-between bg-[#0a0a0f]/90 backdrop-blur-[3px]'
               : 'justify-end bg-gradient-to-t from-[#0a0a0f]/90 via-[#0a0a0f]/35 to-transparent',
-            menuOpen
+            menuOpen || tagOpen
               ? 'opacity-100'
               : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
           )}
@@ -350,7 +371,7 @@ export function AnimeCard({
               aria-hidden="true"
               className={cn(
                 'block flex-1 space-y-1.5 overflow-hidden focus-visible:outline-none',
-                menuOpen
+                menuOpen || tagOpen
                   ? 'pointer-events-auto'
                   : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
               )}
@@ -387,9 +408,10 @@ export function AnimeCard({
           )}
 
           <div
+            ref={tagBoxRef}
             className={cn(
-              'pt-2',
-              menuOpen
+              'relative pt-2',
+              menuOpen || tagOpen
                 ? 'pointer-events-auto'
                 : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
             )}
@@ -408,15 +430,61 @@ export function AnimeCard({
                 <span>Remove</span>
               </button>
             ) : !isUpcoming || entry ? (
-              <AddToListMenu
-                anilistId={anime.id}
-                airingStatus={airingStatus}
-                snapshot={snapshot}
-                variant={resolvedVariant === 'library' && entry ? 'library' : 'card'}
-                onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
-                onOpenChange={setMenuOpen}
-              />
+              <div className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1">
+                  <AddToListMenu
+                    anilistId={anime.id}
+                    airingStatus={airingStatus}
+                    snapshot={snapshot}
+                    variant={resolvedVariant === 'library' && entry ? 'library' : 'card'}
+                    onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
+                    onOpenChange={setMenuOpen}
+                  />
+                </div>
+                {entry && (
+                  <button
+                    type="button"
+                    aria-label={`Manage tags for ${title}`}
+                    aria-expanded={tagOpen}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setTagOpen((v) => !v);
+                    }}
+                    className={cn(
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
+                      tagOpen || (entry.tags?.length ?? 0) > 0
+                        ? 'border-[#a855f7] bg-[#1f1636] text-[#e9d5ff]'
+                        : 'border-white/15 bg-[#191927]/95 text-[#c4b5fd] hover:border-[#a855f7] hover:text-white',
+                    )}
+                  >
+                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             ) : null}
+
+            {entry && tagOpen && (
+              <div
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                className="absolute right-0 bottom-11 left-0 z-40 rounded-xl border border-[#3a2a63] bg-[#12101a]/95 p-2.5 shadow-2xl backdrop-blur-xl"
+              >
+                <TagEditor
+                  variant="popover"
+                  tags={entry.tags ?? []}
+                  existingTags={allTags}
+                  onAddTag={async (tag) => {
+                    await updateSeriesTags([anime.id], { type: 'add', tag });
+                  }}
+                  onRemoveTag={async (tag) => {
+                    await updateSeriesTags([anime.id], { type: 'remove', tag });
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

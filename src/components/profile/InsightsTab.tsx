@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { ProfileStatsData } from '@/lib/actions/profile';
 
 interface InsightsTabProps {
@@ -7,12 +8,12 @@ interface InsightsTabProps {
 }
 
 const FORMAT_COLORS = [
-  '#a855f7', // accent purple
-  '#60a5fa', // blue
-  '#34d399', // emerald
-  '#fbbf24', // amber
-  '#f472b6', // pink
-  '#c084fc', // light violet
+  '#a855f7',
+  '#60a5fa',
+  '#34d399',
+  '#fbbf24',
+  '#f472b6',
+  '#c084fc',
 ];
 
 function formatWatchHoursMinutes(totalMinutes: number): string {
@@ -26,28 +27,48 @@ export function InsightsTab({ data }: InsightsTabProps) {
   const {
     totalEntries,
     completedCount,
-    ratedCount,
+    completionPercent,
     episodesWatched,
     watchTimeMinutes,
+    moviesWatched,
+    statusCounts,
+    comingUp,
     topGenres,
     topFormats,
-    scoreDistribution,
+    topStudios,
+    releaseYears,
+    episodeLengths,
+    longestCompleted,
+    missingFromSeries,
   } = data;
 
-  const completionRate =
-    totalEntries > 0 ? `${Math.round((completedCount / totalEntries) * 100)}%` : '—';
+  const statusItems = [
+    { key: 'watching', label: 'Watching', count: statusCounts.watching, color: '#60a5fa' },
+    { key: 'plan_to_watch', label: 'Plan to watch', count: statusCounts.plan_to_watch, color: '#fbbf24' },
+    { key: 'completed', label: 'Completed', count: statusCounts.completed, color: '#34d399' },
+  ];
+  const statusSum = statusItems.reduce((sum, s) => sum + s.count, 0);
 
   const formatTotal = topFormats.reduce((sum, f) => sum + f.count, 0);
-  const maxScoreCount = Math.max(1, ...scoreDistribution.map((s) => s.count));
+  const maxStudioCount = Math.max(1, ...topStudios.map((s) => s.count));
+  const maxYearCount = Math.max(1, ...releaseYears.map((y) => y.count));
+  const maxLengthCount = Math.max(1, ...episodeLengths.map((l) => l.count));
 
-  // SVG Donut geometry
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
 
   return (
     <div className="space-y-5">
-      {/* Stat Cards Row */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Section 1: Total tracked, Episodes watched, Watch time, Movies watched */}
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
+          <p className="text-[13px] font-medium text-[#a9a5c4]">Total tracked</p>
+          <p className="mt-2 text-[34px] leading-none font-bold text-[#f2f0fa] tabular-nums">
+            {totalEntries}
+          </p>
+          <p className="mt-2 text-xs text-[#a9a5c4]">anime in your library</p>
+        </div>
+
         <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
           <p className="text-[13px] font-medium text-[#a9a5c4]">Episodes watched</p>
           <p className="mt-2 text-[34px] leading-none font-bold text-[#60a5fa] tabular-nums">
@@ -65,21 +86,127 @@ export function InsightsTab({ data }: InsightsTabProps) {
         </div>
 
         <div className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-5">
-          <p className="text-[13px] font-medium text-[#a9a5c4]">Completion rate</p>
+          <p className="text-[13px] font-medium text-[#a9a5c4]">Movies watched</p>
           <p className="mt-2 text-[34px] leading-none font-bold text-[#34d399] tabular-nums">
-            {completionRate}
+            {moviesWatched}
           </p>
-          <p className="mt-2 text-xs text-[#a9a5c4]">
-            {completedCount} of {totalEntries} tracked
-          </p>
+          <p className="mt-2 text-xs text-[#a9a5c4]">completed films</p>
         </div>
       </div>
 
-      {/* Top Genres (1.5fr) + Formats Donut (1fr) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.5fr_1fr]">
+      {/* Section 2: Library status (with completion %) + Coming up for you */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#f2f0fa]">Library status</h2>
+              <p className="mt-0.5 text-xs text-[#a9a5c4] tabular-nums">
+                {totalEntries > 0
+                  ? `${completionPercent}% completion (${completedCount} of ${totalEntries})`
+                  : 'No anime tracked yet'}
+              </p>
+            </div>
+            <Link
+              href="/library"
+              className="text-xs font-semibold text-[#c4b5fd] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+            >
+              Open Library
+            </Link>
+          </div>
+
+          {totalEntries === 0 || statusSum === 0 ? (
+            <div className="mt-6 space-y-3">
+              <p className="text-sm text-[#a9a5c4]">
+                No anime in your library yet. Start tracking shows to see your status breakdown.
+              </p>
+              <Link
+                href="/explore"
+                className="inline-flex items-center rounded-[12px] bg-[linear-gradient(135deg,#a855f7,#7c3aed)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+              >
+                Open Explore
+              </Link>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-5">
+              <div
+                className="flex h-[14px] w-full gap-[3px] overflow-hidden rounded-full bg-[#1d1b2c]"
+                role="img"
+                aria-label={`Library status: ${statusItems
+                  .map((s) => `${s.label} ${s.count}`)
+                  .join(', ')}`}
+              >
+                {statusItems
+                  .filter((s) => s.count > 0)
+                  .map((s) => (
+                    <div
+                      key={s.key}
+                      style={{
+                        width: `${(s.count / statusSum) * 100}%`,
+                        backgroundColor: s.color,
+                      }}
+                      className="h-full first:rounded-l-full last:rounded-r-full"
+                    />
+                  ))}
+              </div>
+
+              <ul className="space-y-2.5">
+                {statusItems.map((s) => (
+                  <li key={s.key} className="flex items-center justify-between text-sm">
+                    <span className="flex items-center gap-2.5 text-[#f2f0fa]">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      <span>{s.label}</span>
+                    </span>
+                    <span className="font-semibold text-[#a9a5c4] tabular-nums">{s.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-[#f2f0fa]">Coming up for you</h2>
+            <Link
+              href="/calendar"
+              className="text-xs font-semibold text-[#c4b5fd] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+            >
+              Calendar
+            </Link>
+          </div>
+
+          {comingUp.length === 0 ? (
+            <p className="mt-6 text-sm text-[#a9a5c4]">
+              No upcoming episodes, followed premieres, or dub watches right now.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-[#26233b]">
+              {comingUp.map((item) => (
+                <li key={`${item.kind}-${item.anilistId}`}>
+                  <Link
+                    href={`/anime/${item.anilistId}`}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs transition-colors hover:text-white"
+                  >
+                    <span className="truncate font-medium text-[#f2f0fa]">{item.title}</span>
+                    <span className="shrink-0 rounded-full border border-[#3a2a63] bg-[#0b0a10] px-2.5 py-0.5 text-[11px] font-medium text-[#c4b5fd] tabular-nums">
+                      {item.label}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Section 3: Top genres, Formats, Most watched studios, Anime by release year, Episode length */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Top genres</h2>
-
           {topGenres.length === 0 ? (
             <p className="mt-6 text-sm text-[#a9a5c4]">
               No genre data yet. Add anime to your library to see your top genres.
@@ -111,11 +238,8 @@ export function InsightsTab({ data }: InsightsTabProps) {
 
         <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
           <h2 className="text-base font-bold text-[#f2f0fa]">Formats</h2>
-
           {formatTotal === 0 ? (
-            <p className="mt-6 text-sm text-[#a9a5c4]">
-              No anime formats recorded yet.
-            </p>
+            <p className="mt-6 text-sm text-[#a9a5c4]">No anime formats recorded yet.</p>
           ) : (
             <div className="mt-5 flex flex-wrap items-center gap-6">
               <div className="relative h-[120px] w-[120px] shrink-0">
@@ -167,23 +291,16 @@ export function InsightsTab({ data }: InsightsTabProps) {
 
               <ul className="min-w-[160px] flex-1 space-y-2">
                 {topFormats.map((fmt, idx) => (
-                  <li
-                    key={fmt.name}
-                    className="flex items-center justify-between gap-3 text-xs"
-                  >
+                  <li key={fmt.name} className="flex items-center justify-between gap-3 text-xs">
                     <span className="flex items-center gap-2 text-[#f2f0fa]">
                       <span
                         aria-hidden="true"
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: FORMAT_COLORS[idx % FORMAT_COLORS.length],
-                        }}
+                        style={{ backgroundColor: FORMAT_COLORS[idx % FORMAT_COLORS.length] }}
                       />
                       <span>{fmt.name}</span>
                     </span>
-                    <span className="font-semibold text-[#a9a5c4] tabular-nums">
-                      {fmt.count}
-                    </span>
+                    <span className="font-semibold text-[#a9a5c4] tabular-nums">{fmt.count}</span>
                   </li>
                 ))}
               </ul>
@@ -192,60 +309,152 @@ export function InsightsTab({ data }: InsightsTabProps) {
         </section>
       </div>
 
-      {/* Score Distribution */}
-      <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-[#f2f0fa]">Score distribution</h2>
-            {ratedCount > 0 && (
-              <span className="text-xs text-[#a9a5c4] tabular-nums">
-                {ratedCount} rated
-              </span>
-            )}
-          </div>
-
-          <div
-            className="mt-6 grid grid-cols-10 items-end gap-1 sm:gap-2"
-            style={{ height: '140px' }}
-          >
-            {scoreDistribution.map((bucket) => {
-              const pct =
-                ratedCount > 0 && bucket.count > 0
-                  ? Math.max(10, Math.round((bucket.count / maxScoreCount) * 100))
-                  : 0;
-              return (
-                <div
-                  key={bucket.score}
-                  className="flex h-full flex-col items-center justify-end gap-1.5"
-                >
-                  <span className="text-[11px] font-semibold text-[#a9a5c4] tabular-nums">
-                    {bucket.count > 0 ? bucket.count : ''}
-                  </span>
-                  <div className="flex w-full flex-1 items-end">
+          <h2 className="text-base font-bold text-[#f2f0fa]">Most watched studios</h2>
+          {topStudios.length === 0 ? (
+            <p className="mt-6 text-sm text-[#a9a5c4]">
+              No cached studio matches yet. Browse Studios in Explore to populate studio data.
+            </p>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {topStudios.map((studio) => (
+                <div key={studio.name} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-medium text-[#f2f0fa]">{studio.name}</span>
+                    <span className="shrink-0 text-[#a9a5c4] tabular-nums">
+                      {studio.count} {studio.count === 1 ? 'title' : 'titles'}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#221f36]">
                     <div
-                      className="w-full rounded-t-md transition-all"
+                      className="h-full rounded-full"
                       style={{
-                        height: pct > 0 ? `${pct}%` : '4px',
-                        background:
-                          pct > 0
-                            ? 'linear-gradient(180deg, #a855f7, #7c3aed)'
-                            : '#26233b',
+                        width: `${Math.max(8, Math.round((studio.count / maxStudioCount) * 100))}%`,
+                        background: 'linear-gradient(90deg, #7c3aed, #c026d3)',
                       }}
-                      title={`Score ${bucket.score}: ${bucket.count} anime`}
                     />
                   </div>
-                  <span className="text-xs font-medium text-[#a9a5c4] tabular-nums">
-                    {bucket.score}
-                  </span>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
+        </section>
 
-          {ratedCount === 0 && (
-            <p className="mt-4 text-xs text-[#a9a5c4]">
-              No ratings yet. Rate an anime to see how your scores spread.
+        <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <h2 className="text-base font-bold text-[#f2f0fa]">Anime by release year</h2>
+          {releaseYears.length === 0 ? (
+            <p className="mt-6 text-sm text-[#a9a5c4]">No release year data recorded yet.</p>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {releaseYears.map((y) => (
+                <div key={y.year} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[#f2f0fa] tabular-nums">{y.year}</span>
+                    <span className="text-[#a9a5c4] tabular-nums">
+                      {y.count} {y.count === 1 ? 'title' : 'titles'}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#221f36]">
+                    <div
+                      className="h-full rounded-full bg-[#60a5fa]"
+                      style={{
+                        width: `${Math.max(8, Math.round((y.count / maxYearCount) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <h2 className="text-base font-bold text-[#f2f0fa]">Episode length</h2>
+          {episodeLengths.length === 0 ? (
+            <p className="mt-6 text-sm text-[#a9a5c4]">No episode duration data recorded yet.</p>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {episodeLengths.map((len) => (
+                <div key={len.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[#f2f0fa]">{len.label}</span>
+                    <span className="text-[#a9a5c4] tabular-nums">
+                      {len.count} {len.count === 1 ? 'title' : 'titles'}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#221f36]">
+                    <div
+                      className="h-full rounded-full bg-[#34d399]"
+                      style={{
+                        width: `${Math.max(8, Math.round((len.count / maxLengthCount) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Section 4: Longest anime completed + Missing from your series */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <h2 className="text-base font-bold text-[#f2f0fa]">Longest anime completed</h2>
+          {!longestCompleted ? (
+            <p className="mt-6 text-sm text-[#a9a5c4]">
+              Complete an anime with episode counts to see your longest watch.
             </p>
+          ) : (
+            <Link
+              href={`/anime/${longestCompleted.anilistId}`}
+              className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-[#26233b] bg-[#0b0a10] p-4 transition-colors hover:border-[#a855f7]/60"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[#f2f0fa]">
+                  {longestCompleted.title}
+                </p>
+                <p className="mt-1 text-xs text-[#a9a5c4] tabular-nums">
+                  {longestCompleted.episodes} episodes
+                  {longestCompleted.totalMinutes > 0
+                    ? ` · ${formatWatchHoursMinutes(longestCompleted.totalMinutes)}`
+                    : ''}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full border border-[#34d399]/35 bg-[#34d399]/10 px-3 py-1 text-xs font-semibold text-[#34d399] tabular-nums">
+                {longestCompleted.episodes} eps
+              </span>
+            </Link>
+          )}
+        </section>
+
+        <section className="rounded-[20px] border border-[#26233b] bg-[#14131c] p-6">
+          <h2 className="text-base font-bold text-[#f2f0fa]">Missing from your series</h2>
+          {missingFromSeries.length === 0 ? (
+            <p className="mt-6 text-sm text-[#a9a5c4]">
+              No unwatched released seasons or movies found for your started series.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-[#26233b]">
+              {missingFromSeries.map((item) => (
+                <li key={item.anilistId}>
+                  <Link
+                    href={`/anime/${item.anilistId}`}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs transition-colors hover:text-white"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[#f2f0fa]">{item.title}</p>
+                      <p className="truncate text-[11px] text-[#7a76a0]">{item.seriesTitle}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-[#26233b] bg-[#0b0a10] px-2.5 py-0.5 text-[11px] text-[#c4b5fd] tabular-nums">
+                      {item.format || 'TV'}
+                      {item.year ? ` · ${item.year}` : ''}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       </div>

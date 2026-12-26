@@ -1,4 +1,8 @@
 import { isMainSeasonFormat } from './chainBuilder';
+import {
+  matchesLibraryType,
+  type LibraryTypeFilter,
+} from '@/components/library/libraryUtils';
 import type {
   ClientSeriesInfo,
   GroupableLibraryEntry,
@@ -11,6 +15,7 @@ type SeriesSortKey = 'updated' | 'title' | 'rating';
 export interface GroupCompletedOptions {
   search?: string;
   tagFilter?: string;
+  typeFilter?: LibraryTypeFilter;
   sortBy?: SeriesSortKey;
   /** Per-user excluded anilist_ids ("Remove from stack"). */
   excludedIds?: Set<number>;
@@ -75,6 +80,7 @@ export function groupCompletedEntries<T extends GroupableLibraryEntry>(
   const {
     search = '',
     tagFilter = '',
+    typeFilter = 'all',
     sortBy = 'updated',
     excludedIds,
     stackEnabled = true,
@@ -89,6 +95,10 @@ export function groupCompletedEntries<T extends GroupableLibraryEntry>(
       if (!title.includes(q)) return false;
     }
     if (tagFilter && !(entry.tags ?? []).includes(tagFilter)) return false;
+    const series = seriesMap.get(entry.anilist_id);
+    const member = series?.members.find((m) => m.anilist_id === entry.anilist_id);
+    const format = getEffectiveFormat(entry, member);
+    if (!matchesLibraryType(format, typeFilter)) return false;
     return true;
   });
 

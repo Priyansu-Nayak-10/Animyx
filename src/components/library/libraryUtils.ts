@@ -4,6 +4,38 @@ import type { DubStatus } from '@/lib/dubs/mydublist';
 
 export type LibraryTab = 'watching' | 'plan_to_watch' | 'completed' | 'following' | 'dub_watch';
 export type SortKey = 'updated' | 'title' | 'rating';
+export type LibraryTypeFilter = 'all' | 'movies' | 'series';
+
+export const LIBRARY_PAGE_SIZE = 28;
+
+export function isValidSortKey(value: unknown): value is SortKey {
+  return value === 'updated' || value === 'title' || value === 'rating';
+}
+
+export function matchesLibraryType(
+  format: string | null | undefined,
+  typeFilter: LibraryTypeFilter,
+): boolean {
+  if (typeFilter === 'all') return true;
+  const isMovie = (format ?? '').trim().toUpperCase() === 'MOVIE';
+  return typeFilter === 'movies' ? isMovie : !isMovie;
+}
+
+export function paginateLibraryItems<T>(
+  items: T[],
+  requestedPage: number,
+  pageSize = LIBRARY_PAGE_SIZE,
+): { items: T[]; page: number; totalPages: number } {
+  const safeSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(items.length / safeSize));
+  const safePage = Math.max(1, Math.min(Math.trunc(requestedPage) || 1, totalPages));
+  const start = (safePage - 1) * safeSize;
+  return {
+    items: items.slice(start, start + safeSize),
+    page: safePage,
+    totalPages,
+  };
+}
 
 export type DubWatchLabel = 'Waiting' | 'Dub started' | 'Fully dubbed';
 
