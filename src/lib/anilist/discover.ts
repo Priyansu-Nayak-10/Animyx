@@ -32,6 +32,37 @@ export interface DiscoverResult {
 const PAGE_SIZE = 18;
 const PROBE_SIZE = 50;
 
+const DISCOVER_KNOWN_KEYS = [
+  'genres',
+  'min_score',
+  'order_by',
+  'page',
+  'q',
+  'season',
+  'seed',
+  'status',
+  'tags',
+  'type',
+  'year',
+] as const;
+
+export function buildDiscoverCacheKey(sp: URLSearchParams): string {
+  const canonical = new URLSearchParams();
+  for (const key of DISCOVER_KNOWN_KEYS) {
+    if (key === 'page') {
+      const page = Math.max(1, Number.parseInt(sp.get('page') || '1', 10) || 1);
+      canonical.set('page', String(page));
+      continue;
+    }
+    const raw = sp.get(key);
+    const val = key === 'q' ? raw?.trim() : raw;
+    if (val) {
+      canonical.set(key, val);
+    }
+  }
+  return `discover:${canonical.toString()}`;
+}
+
 export function isDefaultShuffleView(input: DiscoverQueryInput): boolean {
   return Boolean(
     !input.q?.trim() &&

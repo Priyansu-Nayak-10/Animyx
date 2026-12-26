@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AniListError } from '@/lib/anilist/client';
-import { discoverAnime } from '@/lib/anilist/discover';
+import { buildDiscoverCacheKey, discoverAnime } from '@/lib/anilist/discover';
 import {
   checkRateLimit,
   getCachedApiResponse,
@@ -9,7 +9,7 @@ import {
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
-  const cacheKey = `discover:${sp.toString()}`;
+  const cacheKey = buildDiscoverCacheKey(sp);
   const cached = getCachedApiResponse(cacheKey);
   if (cached) {
     return NextResponse.json(cached, {
