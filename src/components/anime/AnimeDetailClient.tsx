@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { isUnreleasedAiringStatus } from '@/lib/libraryStatus';
 import { WatchOrderSection } from '@/components/anime/WatchOrderSection';
+import { TagEditor } from '@/components/tracking/TagEditor';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { type LibraryStatus } from '@/components/ui/StatusBadge';
 import { getAllowedStatuses, getStatusLabel } from '@/lib/libraryStatus';
@@ -106,9 +107,11 @@ export function AnimeDetailClient({
 }) {
   const {
     entries,
+    allTags,
     follows,
     dubWatches,
     updateLibraryEntry,
+    updateSeriesTags,
     removeLibraryEntry,
     toggleBell,
     toggleFollow,
@@ -1083,6 +1086,24 @@ export function AnimeDetailClient({
                 triggerClassName="h-[50px] w-full rounded-[14px] border-[rgba(196,181,253,0.12)] bg-[#0d0d15] px-4 text-[0.92rem] font-medium"
               />
             </div>
+
+            {entry && (
+              <div className="mt-3.5 rounded-[14px] border border-[rgba(196,181,253,0.12)] bg-[#0f0f18] p-3">
+                <p className="mb-2 text-xs font-semibold text-[#c4b5fd]">Tags</p>
+                <TagEditor
+                  variant="inline"
+                  tags={entry.tags ?? []}
+                  existingTags={allTags}
+                  disabled={libraryPending}
+                  onAddTag={async (tag) => {
+                    await updateSeriesTags([anime.id], { type: 'add', tag });
+                  }}
+                  onRemoveTag={async (tag) => {
+                    await updateSeriesTags([anime.id], { type: 'remove', tag });
+                  }}
+                />
+              </div>
+            )}
 
             {isWatchingAiring && (
               <button
