@@ -349,7 +349,7 @@ const MONTHS_SHORT = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-export async function getAnimeUpdates(): Promise<{
+async function getAnimeUpdates(): Promise<{
   updates: AnimeUpdateItem[];
   topEpisodes: TopRatedEpisodeItem[];
 }> {

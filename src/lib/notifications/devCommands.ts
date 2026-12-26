@@ -230,7 +230,7 @@ export function buildDevTestAlertHtml(
   ].join('\n');
 }
 
-export function escapeIlikePattern(raw: string): string {
+function escapeIlikePattern(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 

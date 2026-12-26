@@ -26,7 +26,7 @@ export interface PtwProfile {
   quiet_end_hour?: number | null;
 }
 
-export function isPtwReminderEnabled(): boolean {
+function isPtwReminderEnabled(): boolean {
   return process.env.ENABLE_PTW_MONTHLY_REMINDER === 'true';
 }
 
@@ -37,7 +37,7 @@ function isMissingColumnError(err: { code?: string; message?: string } | null | 
   return code === '42703' || msg.includes('does not exist') || msg.includes('could not find');
 }
 
-export function shouldSendPtwReminderNow(nowMs: number, profile: PtwProfile): boolean {
+function shouldSendPtwReminderNow(nowMs: number, profile: PtwProfile): boolean {
   if (profile.notify_ptw_monthly === false) return false;
 
   const tz = resolveValidTimezone(profile.timezone);

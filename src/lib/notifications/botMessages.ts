@@ -4,7 +4,7 @@ import {
   type InlineKeyboardButton,
 } from '@/lib/notifications/telegram';
 
-export function getConnectWebsiteUrl(): string {
+function getConnectWebsiteUrl(): string {
   return `${getAppBaseUrl()}/profile?tab=settings`;
 }
 

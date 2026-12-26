@@ -900,7 +900,7 @@ export async function getShufflePoolAnime(
   };
 }
 
-export function upcomingSortKey(anime: Anime): number {
+function upcomingSortKey(anime: Anime): number {
   const y = anime.startDate?.year ?? anime.year;
   if (!y) return Number.MAX_SAFE_INTEGER;
   const m = anime.startDate?.month ?? null;
@@ -941,7 +941,7 @@ export function sortUpcomingAnime(list: Anime[]): Anime[] {
   });
 }
 
-export const MAX_TBA_UPCOMING = 100;
+const MAX_TBA_UPCOMING = 100;
 
 export function buildUpcomingPool(
   datedItems: Anime[],

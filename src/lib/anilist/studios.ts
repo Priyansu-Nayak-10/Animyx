@@ -45,7 +45,7 @@ export interface RawEntityMediaNode {
   genres?: string[] | null;
 }
 
-export function classifyCreatorOccupations(occupations: string[]): {
+function classifyCreatorOccupations(occupations: string[]): {
   isVoice: boolean;
   isManga: boolean;
   isDirector: boolean;

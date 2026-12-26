@@ -23,7 +23,7 @@ export function sanitizeErrorText(raw: string): string {
     .slice(0, 200);
 }
 
-export function computeErrorFingerprint(
+function computeErrorFingerprint(
   job: string,
   status: string,
   sanitizedError: string,

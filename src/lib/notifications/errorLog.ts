@@ -4,7 +4,7 @@ import { sanitizeErrorText } from '@/lib/notifications/failureWarning';
 const ERROR_LOG_RETENTION_DAYS = 14;
 const SENSITIVE_KEY_RE = /token|secret|password|authorization|key|cookie/i;
 
-export function sanitizeErrorContext(value: unknown, depth = 0): unknown {
+function sanitizeErrorContext(value: unknown, depth = 0): unknown {
   if (value == null) return null;
   if (depth > 3) return '[TRUNCATED]';
   if (typeof value === 'string') return sanitizeErrorText(value);
