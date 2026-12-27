@@ -870,14 +870,23 @@ export async function getShufflePoolAnime(
 
   const seen = new Set<number>();
   const pool: Anime[] = [];
+  let firstError: unknown = null;
+  let anyFulfilled = false;
   for (const res of poolPages) {
-    if (res.status !== 'fulfilled') continue;
+    if (res.status !== 'fulfilled') {
+      if (firstError === null) firstError = res.reason;
+      continue;
+    }
+    anyFulfilled = true;
     for (const item of res.value.data) {
       if (!seen.has(item.id)) {
         seen.add(item.id);
         pool.push(item);
       }
     }
+  }
+  if (!anyFulfilled && firstError !== null) {
+    throw firstError;
   }
 
   for (let i = pool.length - 1; i > 0; i--) {

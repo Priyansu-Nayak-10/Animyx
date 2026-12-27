@@ -16,6 +16,7 @@ import type { User } from '@supabase/supabase-js';
 import { LogIn, X } from 'lucide-react';
 import { safeNext } from '@/lib/auth/safeNext';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { useToast } from '@/components/ui/Toast';
@@ -166,9 +167,30 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setDataError(null);
       try {
         const [libRes, followRes, dubRes, profileRes] = await Promise.all([
-          supabase.from('library_entries').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
-          supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
-          supabase.from('dub_watches').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
+          fetchAllSupabaseRows<LibraryEntry>((from, to) =>
+            supabase
+              .from('library_entries')
+              .select('*')
+              .eq('user_id', uid)
+              .order('anilist_id', { ascending: true })
+              .range(from, to),
+          ),
+          fetchAllSupabaseRows<ReleaseFollowEntry>((from, to) =>
+            supabase
+              .from('release_follows')
+              .select('*')
+              .eq('user_id', uid)
+              .order('anilist_id', { ascending: true })
+              .range(from, to),
+          ),
+          fetchAllSupabaseRows<DubWatchEntry>((from, to) =>
+            supabase
+              .from('dub_watches')
+              .select('*')
+              .eq('user_id', uid)
+              .order('anilist_id', { ascending: true })
+              .range(from, to),
+          ),
           supabase.from('profiles').select('username, avatar_url, timezone').eq('id', uid).maybeSingle(),
         ]);
 
@@ -176,13 +198,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setDataError('Could not load your library right now. Please try again.');
         }
 
-        const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
-        const followRows = (!followRes.error && followRes.data ? followRes.data : []) as ReleaseFollowEntry[];
-        const dubRows = (!dubRes.error && dubRes.data ? dubRes.data : []) as DubWatchEntry[];
+        const libRows = libRes.error ? null : libRes.data;
+        const followRows = followRes.error ? null : followRes.data;
+        const dubRows = dubRes.error ? null : dubRes.data;
 
-        setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
-        setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
-        setDubWatches(new Map(dubRows.map((r) => [r.anilist_id, { ...r, genres: r.genres ?? [] }])));
+        if (libRows) {
+          setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
+        }
+        if (followRows) {
+          setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
+        }
+        if (dubRows) {
+          setDubWatches(new Map(dubRows.map((r) => [r.anilist_id, { ...r, genres: r.genres ?? [] }])));
+        }
         let resolvedProfile = profileRes.data as {
           username?: string | null;
           avatar_url?: string | null;
@@ -203,8 +231,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
-          ...libRows.filter((r) => !r.title).map((r) => r.anilist_id),
-          ...followRows.filter((r) => !r.title).map((r) => r.anilist_id),
+          ...(libRows ?? []).filter((r) => !r.title).map((r) => r.anilist_id),
+          ...(followRows ?? []).filter((r) => !r.title).map((r) => r.anilist_id),
         ];
         if (missingIds.length > 0) {
           void backfillMissingSnapshotsAction(missingIds).then(({ updated }) => {

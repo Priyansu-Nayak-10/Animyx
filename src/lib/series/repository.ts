@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import { getAnimeChainRelationsByIds } from '@/lib/anilist/client';
 import { buildSeriesChains } from './chainBuilder';
 import type {
@@ -95,13 +96,18 @@ export async function readSeriesForAnimeIds(anilistIds: number[]): Promise<ReadS
       .select('root_anilist_id, title, chain_status, has_ongoing, released_season_count')
       .in('root_anilist_id', rootIds)
       .eq('chain_status', 'complete'),
-    admin
-      .from('anime_series_members')
-      .select(
-        'series_root_id, anilist_id, title, format, raw_status, episodes, year, start_date_key, image_url, position, is_main_season',
-      )
-      .in('series_root_id', rootIds)
-      .order('position', { ascending: true }),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      admin
+        .from('anime_series_members')
+        .select(
+          'series_root_id, anilist_id, title, format, raw_status, episodes, year, start_date_key, image_url, position, is_main_season',
+        )
+        .in('series_root_id', rootIds)
+        .order('series_root_id', { ascending: true })
+        .order('position', { ascending: true })
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
   if (seriesRes.error || allMembersRes.error) {

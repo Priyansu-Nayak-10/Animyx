@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import { isAdminUser, type BotEnv } from '@/lib/auth/roles';
 import { getAnimeByMalIds } from '@/lib/anilist/client';
 import { seedWatchBaselineForImportedAnime } from '@/lib/notifications/watchState';
@@ -364,9 +365,30 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
   if (!user) return { error: 'Not authenticated' };
 
   const [libRes, followsRes, entityFollowsRes] = await Promise.all([
-    supabase.from('library_entries').select('*').eq('user_id', user.id),
-    supabase.from('release_follows').select('*').eq('user_id', user.id),
-    supabase.from('entity_follows').select('*').eq('user_id', user.id),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      supabase
+        .from('library_entries')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      supabase
+        .from('release_follows')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      supabase
+        .from('entity_follows')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('entity_id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
   const dateStr = new Date().toISOString().slice(0, 10);
