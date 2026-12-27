@@ -4,7 +4,10 @@ import { cn } from '@/lib/utils';
 
 export type CardBadgeStatus = LibraryStatus | 'waiting_for_dub';
 
-const BADGE_CONFIG: Record<
+export const CARD_STATUS_BADGE_CLASS =
+  'inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-gradient-to-b from-slate-900/65 to-[#090811]/80 px-2.5 text-[11px] font-semibold tracking-tight text-white shadow-[0_6px_18px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-lg';
+
+export const CARD_STATUS_BADGE_CONFIG: Record<
   CardBadgeStatus,
   { label: string; icon: typeof Check; iconClass: string }
 > = {
@@ -37,16 +40,11 @@ export function CardStatusBadge({
   status: CardBadgeStatus;
   className?: string;
 }) {
-  const cfg = BADGE_CONFIG[status];
+  const cfg = CARD_STATUS_BADGE_CONFIG[status];
   const Icon = cfg.icon;
 
   return (
-    <span
-      className={cn(
-        'inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-gradient-to-b from-slate-900/65 to-[#090811]/80 px-2.5 text-[11px] font-semibold tracking-tight text-white shadow-[0_6px_18px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-lg',
-        className,
-      )}
-    >
+    <span className={cn(CARD_STATUS_BADGE_CLASS, className)}>
       <Icon className={cn('h-3 w-3 shrink-0', cfg.iconClass)} aria-hidden="true" />
       <span>{cfg.label}</span>
     </span>
