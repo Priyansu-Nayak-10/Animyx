@@ -112,11 +112,11 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const [libRes, followsRes, dubRes] = await Promise.all([
+  const [libWithStudiosRes, followsRes, dubRes] = await Promise.all([
     fetchAllSupabaseRows<InsightLibraryRow>((from, to) =>
       supabase
         .from('library_entries')
-        .select('anilist_id, status, genres, format, episodes_total, duration_minutes, year, title, image_url')
+        .select('anilist_id, status, genres, studios, format, episodes_total, duration_minutes, year, title, image_url')
         .eq('user_id', user.id)
         .order('anilist_id', { ascending: true })
         .range(from, to),
@@ -148,6 +148,18 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
         .range(from, to),
     ),
   ]);
+
+  let libRes = libWithStudiosRes;
+  if (libRes.error && libRes.error.message.toLowerCase().includes('studios')) {
+    libRes = await fetchAllSupabaseRows<InsightLibraryRow>((from, to) =>
+      supabase
+        .from('library_entries')
+        .select('anilist_id, status, genres, format, episodes_total, duration_minutes, year, title, image_url')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    );
+  }
 
   if (libRes.error) return { error: libRes.error.message };
 
@@ -285,27 +297,30 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
   }
   comingUp.sort((a, b) => a.sortKey - b.sortKey);
 
-  // 2. Most watched studios (from cached studio works + studio directory)
-  const studioNameById = new Map(directoryRes.studios.map((s) => [s.id, s.name]));
-  const studioCounts: Array<{ name: string; count: number }> = [];
-  for (const row of (studioCacheRes.data ?? []) as Array<{
-    entity_id: number;
-    works: Array<{ id?: number }>;
-  }>) {
-    const name = studioNameById.get(row.entity_id);
-    if (!name || !Array.isArray(row.works)) continue;
-    const seenIds = new Set<number>();
-    for (const w of row.works) {
-      if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) {
-        seenIds.add(w.id);
+  // 2. Most watched studios (prefer per-entry studios column when populated, else fallback to entity_works_cache)
+  let topStudios = insights.topStudiosFromRows;
+  if (topStudios.length === 0) {
+    const studioNameById = new Map(directoryRes.studios.map((s) => [s.id, s.name]));
+    const studioCounts: Array<{ name: string; count: number }> = [];
+    for (const row of (studioCacheRes.data ?? []) as Array<{
+      entity_id: number;
+      works: Array<{ id?: number }>;
+    }>) {
+      const name = studioNameById.get(row.entity_id);
+      if (!name || !Array.isArray(row.works)) continue;
+      const seenIds = new Set<number>();
+      for (const w of row.works) {
+        if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) {
+          seenIds.add(w.id);
+        }
+      }
+      if (seenIds.size > 0) {
+        studioCounts.push({ name, count: seenIds.size });
       }
     }
-    if (seenIds.size > 0) {
-      studioCounts.push({ name, count: seenIds.size });
-    }
+    studioCounts.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    topStudios = studioCounts.slice(0, 3);
   }
-  studioCounts.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const topStudios = studioCounts.slice(0, 3);
 
   // 3. Missing from your series (unwatched released seasons/movies from started series)
   const missingFromSeries: MissingSeriesItem[] = [];
