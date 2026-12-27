@@ -263,7 +263,7 @@ export function Dropdown(props: DropdownProps) {
     }
   };
 
-  const panelContent = (
+  const renderPanel = () => (
     <div
       ref={panelRef}
       tabIndex={-1}
@@ -501,7 +501,7 @@ export function Dropdown(props: DropdownProps) {
                 }}
               />
             )}
-            {panelContent}
+            {renderPanel()}
           </>,
           document.body,
         )}
