@@ -19,9 +19,11 @@ function getNowSec() {
 
 async function CalendarSection() {
   const nowSec = getNowSec();
+  // Bucket schedule window to 15-minute boundaries so unstable_cache hits across requests
+  const bucketNowSec = Math.floor(nowSec / 900) * 900;
   // 1-day back buffer covers any user timezone; +7 days covers TODAY + next 6 days
-  const startUnix = nowSec - 86400;
-  const endUnix = nowSec + 7 * 86400;
+  const startUnix = bucketNowSec - 86400;
+  const endUnix = bucketNowSec + 7 * 86400;
 
   const [scheduleRes, upcomingRes, birthdaysRes] = await Promise.allSettled([
     getWeeklyAiringScheduleWithFallback(startUnix, endUnix),
