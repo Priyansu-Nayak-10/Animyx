@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getLibraryPageSize,
   isValidSortKey,
+  LIBRARY_COMPLETED_PAGE_SIZE,
   LIBRARY_PAGE_SIZE,
   matchesLibraryType,
   paginateLibraryItems,
@@ -51,5 +53,21 @@ describe('libraryUtils type filter, sort validation, and pagination', () => {
     expect(clamped.totalPages).toBe(2);
     expect(clamped.items).toHaveLength(12);
     expect(clamped.items[0]).toBe(29);
+  });
+
+  it('uses 30 items per page for Completed tab and 28 for other tabs', () => {
+    expect(LIBRARY_COMPLETED_PAGE_SIZE).toBe(30);
+    expect(getLibraryPageSize('completed')).toBe(30);
+    expect(getLibraryPageSize('watching')).toBe(28);
+    expect(getLibraryPageSize('plan_to_watch')).toBe(28);
+    expect(getLibraryPageSize('following')).toBe(28);
+    expect(getLibraryPageSize('dub_watch')).toBe(28);
+
+    const stackedCompleted = Array.from({ length: 35 }, (_, i) => i + 1);
+    const p1 = paginateLibraryItems(stackedCompleted, 1, getLibraryPageSize('completed'));
+    expect(p1.totalPages).toBe(2);
+    expect(p1.items).toHaveLength(30);
+    const p2 = paginateLibraryItems(stackedCompleted, 2, getLibraryPageSize('completed'));
+    expect(p2.items).toEqual([31, 32, 33, 34, 35]);
   });
 });

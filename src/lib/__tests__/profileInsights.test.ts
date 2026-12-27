@@ -94,12 +94,14 @@ describe('computeLibraryInsights', () => {
       imageUrl: null,
     });
 
+    // Ascending order for latest 6 years
     expect(res.releaseYears).toEqual([
-      { year: 2025, count: 2 },
-      { year: 2024, count: 2 },
-      { year: 2023, count: 1 },
       { year: 2022, count: 1 },
+      { year: 2023, count: 1 },
+      { year: 2024, count: 2 },
+      { year: 2025, count: 2 },
     ]);
+    expect(res.earlierReleaseYearCount).toBe(0);
 
     // Excludes Movie B; Unknown F counted separately
     expect(res.episodeLengths).toEqual([
@@ -135,7 +137,34 @@ describe('computeLibraryInsights', () => {
     expect(res.longestCompleted).toBeNull();
     expect(res.topGenres).toEqual([]);
     expect(res.releaseYears).toEqual([]);
+    expect(res.earlierReleaseYearCount).toBe(0);
     expect(res.episodeLengths).toEqual([]);
     expect(res.unknownEpisodeLengthCount).toBe(0);
+  });
+
+  it('counts older release years in earlierReleaseYearCount when more than 6 years exist', () => {
+    const years = [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
+    const rows = years.map((year, idx) => ({
+      anilist_id: idx + 1,
+      status: 'completed',
+      format: 'TV',
+      episodes_total: 12,
+      duration_minutes: 24,
+      genres: ['Action'],
+      year,
+      title: `Anime ${year}`,
+      image_url: null,
+    }));
+
+    const res = computeLibraryInsights(rows);
+    expect(res.releaseYears).toEqual([
+      { year: 2020, count: 1 },
+      { year: 2021, count: 1 },
+      { year: 2022, count: 1 },
+      { year: 2023, count: 1 },
+      { year: 2024, count: 1 },
+      { year: 2025, count: 1 },
+    ]);
+    expect(res.earlierReleaseYearCount).toBe(2);
   });
 });

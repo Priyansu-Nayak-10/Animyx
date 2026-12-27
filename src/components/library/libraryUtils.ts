@@ -7,6 +7,11 @@ export type SortKey = 'updated' | 'title' | 'rating';
 export type LibraryTypeFilter = 'all' | 'movies' | 'series';
 
 export const LIBRARY_PAGE_SIZE = 28;
+export const LIBRARY_COMPLETED_PAGE_SIZE = 30;
+
+export function getLibraryPageSize(tab: LibraryTab): number {
+  return tab === 'completed' ? LIBRARY_COMPLETED_PAGE_SIZE : LIBRARY_PAGE_SIZE;
+}
 
 export function isValidSortKey(value: unknown): value is SortKey {
   return value === 'updated' || value === 'title' || value === 'rating';

@@ -37,8 +37,8 @@ import { StackDetailModal } from '@/components/library/StackDetailModal';
 import { Paginator } from '@/components/discover/Paginator';
 import { cn } from '@/lib/utils';
 import {
+  getLibraryPageSize,
   isValidSortKey,
-  LIBRARY_PAGE_SIZE,
   matchesLibraryType,
   paginateLibraryItems,
   type LibraryTab,
@@ -550,20 +550,21 @@ function LibraryContent() {
     [activeTab, completedGrouped, filtered],
   );
 
+  const pageSize = getLibraryPageSize(activeTab);
   const isCompletedGrid = activeTab === 'completed' && view === 'grid' && Boolean(completedGrouped);
   const paginatedGroups = useMemo(
     () =>
       isCompletedGrid && completedGrouped
-        ? paginateLibraryItems(completedGrouped.groups, page, LIBRARY_PAGE_SIZE)
+        ? paginateLibraryItems(completedGrouped.groups, page, pageSize)
         : null,
-    [isCompletedGrid, completedGrouped, page],
+    [isCompletedGrid, completedGrouped, page, pageSize],
   );
   const paginatedEntries = useMemo(
     () =>
       !isCompletedGrid
-        ? paginateLibraryItems(view === 'grid' ? gridEntries : filtered, page, LIBRARY_PAGE_SIZE)
+        ? paginateLibraryItems(view === 'grid' ? gridEntries : filtered, page, pageSize)
         : null,
-    [isCompletedGrid, view, gridEntries, filtered, page],
+    [isCompletedGrid, view, gridEntries, filtered, page, pageSize],
   );
   const activeSafePage = paginatedGroups?.page ?? paginatedEntries?.page ?? 1;
   const activeTotalPages = paginatedGroups?.totalPages ?? paginatedEntries?.totalPages ?? 1;

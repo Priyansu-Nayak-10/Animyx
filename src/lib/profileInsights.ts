@@ -43,6 +43,7 @@ export interface InsightsComputed {
   topGenres: Array<{ name: string; count: number; percent: number }>;
   topFormats: Array<{ name: string; count: number }>;
   releaseYears: Array<{ year: number; count: number }>;
+  earlierReleaseYearCount: number;
   episodeLengths: Array<{ label: string; count: number }>;
   unknownEpisodeLengthCount: number;
   longestCompleted: {
@@ -155,10 +156,14 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([name, count]) => ({ name, count }));
 
-  const releaseYears = Object.entries(yearCountsMap)
+  const sortedYearsDesc = Object.entries(yearCountsMap)
     .map(([y, count]) => ({ year: Number(y), count }))
-    .sort((a, b) => b.year - a.year)
-    .slice(0, 8);
+    .sort((a, b) => b.year - a.year);
+
+  const releaseYears = sortedYearsDesc.slice(0, 6).sort((a, b) => a.year - b.year);
+  const earlierReleaseYearCount = sortedYearsDesc
+    .slice(6)
+    .reduce((sum, y) => sum + y.count, 0);
 
   const hasKnownEpisodeLengths = Object.values(lengthBuckets).some((count) => count > 0);
   const episodeLengths = hasKnownEpisodeLengths
@@ -176,6 +181,7 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
     topGenres,
     topFormats,
     releaseYears,
+    earlierReleaseYearCount,
     episodeLengths,
     unknownEpisodeLengthCount,
     longestCompleted,

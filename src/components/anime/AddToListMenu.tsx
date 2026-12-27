@@ -13,7 +13,10 @@ import {
   isUnreleasedAiringStatus,
   type LibraryStatus,
 } from '@/lib/libraryStatus';
-import { STATUS_META } from '@/components/library/libraryUtils';
+import {
+  CARD_STATUS_BADGE_CLASS,
+  CARD_STATUS_BADGE_CONFIG,
+} from '@/components/ui/CardStatusBadge';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { cn } from '@/lib/utils';
 
@@ -136,13 +139,16 @@ export function AddToListMenu({
   const isBadge = variant === 'badge';
   const isIconUnlinked = (variant === 'icon' || isBadge) && !current;
   const isIconLinked = (variant === 'icon' || isBadge) && Boolean(current);
-  const statusMeta = current ? STATUS_META[current.status] : null;
+  const badgeCfg = current ? CARD_STATUS_BADGE_CONFIG[current.status] : null;
 
   const defaultTriggerClass =
     variant === 'icon' || isBadge
       ? isIconUnlinked
         ? 'flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#0a0a0f]/82 text-white backdrop-blur-md transition-colors hover:border-purple-400 hover:bg-purple-600/80'
-        : 'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold tracking-[0.02em] backdrop-blur-md transition-opacity hover:opacity-90'
+        : cn(
+            CARD_STATUS_BADGE_CLASS,
+            'h-7 gap-1 px-2 sm:gap-1.5 sm:px-2.5 transition-opacity hover:opacity-90 cursor-pointer',
+          )
       : variant === 'compact'
         ? current
           ? 'inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1.5 font-mono text-[10px] font-bold text-emerald-300 transition-colors hover:bg-emerald-500/30'
@@ -169,15 +175,6 @@ export function AddToListMenu({
         onOpenChange={onOpenChange}
         searchable={false}
         footerActions={footerActions}
-        triggerStyle={
-          isBadge && statusMeta
-            ? {
-                color: statusMeta.color,
-                backgroundColor: statusMeta.bg,
-                border: `1px solid ${statusMeta.border}`,
-              }
-            : undefined
-        }
         triggerClassName={cn(defaultTriggerClass, triggerClassName)}
         renderTrigger={({ open }) => {
           if (isIconUnlinked) {
@@ -188,15 +185,26 @@ export function AddToListMenu({
             );
           }
 
-          if (isIconLinked) {
+          if (isIconLinked && badgeCfg) {
+            const StatusIcon = badgeCfg.icon;
             return (
               <>
-                <span className="max-w-[76px] truncate">
+                <StatusIcon
+                  className={cn('h-3 w-3 shrink-0', badgeCfg.iconClass)}
+                  aria-hidden="true"
+                />
+                <span
+                  className={cn(
+                    isBadge
+                      ? 'max-w-[56px] min-[400px]:max-w-[76px] truncate'
+                      : 'max-w-[76px] truncate',
+                  )}
+                >
                   {pending ? '…' : currentLabel}
                 </span>
                 <ChevronDown
                   className={cn(
-                    'h-3 w-3 shrink-0 transition-transform duration-150',
+                    'h-3 w-3 shrink-0 opacity-80 transition-transform duration-150',
                     open && 'rotate-180',
                   )}
                   aria-hidden="true"
