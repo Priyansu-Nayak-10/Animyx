@@ -26,8 +26,23 @@ import type {
   SeriesMemberRecord,
 } from '@/lib/series/types';
 import { cn } from '@/lib/utils';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { PosterVisual } from './PosterVisual';
 import { STATUS_META } from './libraryUtils';
+
+function SeasonAudioBadges({
+  malId,
+  rawStatus,
+}: {
+  malId?: number | null;
+  rawStatus?: string | null;
+}) {
+  const dubStatus = useDubStatus(malId);
+  const hasSub = hasAnimeReleasedEpisode({ rawStatus });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
+  return <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />;
+}
 
 interface StackDetailModalProps {
   group: LibraryCardGroup<LibraryEntry> | null;
@@ -275,6 +290,10 @@ export function StackDetailModal({
                       >
                         {completedMeta.label}
                       </span>
+                      <SeasonAudioBadges
+                        malId={enriched?.malId ?? entry.mal_id}
+                        rawStatus={enriched?.rawStatus ?? entry.airing_status}
+                      />
                     </div>
                   </div>
 

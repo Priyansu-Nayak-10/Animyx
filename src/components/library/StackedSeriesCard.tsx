@@ -7,6 +7,8 @@ import type { Anime } from '@/lib/anilist/types';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
 import type { LibraryCardGroup } from '@/lib/series/types';
 import { collectUniqueUserTags } from '@/lib/tagUtils';
+import { useAnyDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges } from '@/components/ui/CardStatusBadge';
 import { TagEditor } from '@/components/tracking/TagEditor';
 import { cn } from '@/lib/utils';
 import { getFallbackGradient } from './libraryUtils';
@@ -53,6 +55,12 @@ export function StackedSeriesCard({
 
   const stackTags = useMemo(() => collectUniqueUserTags(group.entries), [group.entries]);
   const stackIds = useMemo(() => group.entries.map((e) => e.anilist_id), [group.entries]);
+  const stackMalIds = useMemo(
+    () => group.entries.map((e) => enrichedMap[e.anilist_id]?.malId ?? e.mal_id),
+    [group.entries, enrichedMap],
+  );
+  const stackDubStatus = useAnyDubStatus(stackMalIds);
+  const hasDub = stackDubStatus === 'full' || stackDubStatus === 'partial';
 
   // Poster: latest completed season in the chronological stack
   const latestEntry = group.entries[group.entries.length - 1];
@@ -147,11 +155,21 @@ export function StackedSeriesCard({
               </span>
             )}
 
-            {/* Top-right seasons count pill */}
-            <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-[rgba(192,38,211,0.5)] bg-[rgba(17,13,30,0.86)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f0abfc] backdrop-blur-[6px] tabular-nums">
-              <Layers className="h-3 w-3 text-[#e879f9]" aria-hidden="true" />
-              <span>{watchedCount} seasons</span>
-            </span>
+            {/* Top-right seasons count pill + compact completed status */}
+            <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(192,38,211,0.5)] bg-[rgba(17,13,30,0.86)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f0abfc] backdrop-blur-[6px] tabular-nums">
+                <Layers className="h-3 w-3 text-[#e879f9]" aria-hidden="true" />
+                <span>{watchedCount} seasons</span>
+              </span>
+              <CardStatusBadge status="completed" iconOnly />
+            </div>
+
+            {/* Bottom-left SUB/DUB */}
+            <SubDubBadges
+              hasSub
+              hasDub={hasDub}
+              className="pointer-events-none absolute bottom-2 left-2 z-10"
+            />
           </div>
         </div>
 

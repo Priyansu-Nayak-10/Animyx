@@ -127,3 +127,53 @@ export function useDubStatus(
       ? clientDubCache.get(validId) ?? status
       : 'none';
 }
+
+export function useAnyDubStatus(malIds: Array<number | null | undefined>): DubStatus {
+  const validIds = Array.from(
+    new Set(malIds.filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0)),
+  );
+  const key = validIds.join(',');
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (validIds.length === 0) return;
+    const unsubs: Array<() => void> = [];
+    let needsFlush = false;
+
+    for (const id of validIds) {
+      if (clientDubCache.has(id)) continue;
+      let subs = listeners.get(id);
+      if (!subs) {
+        subs = new Set();
+        listeners.set(id, subs);
+      }
+      const cb = () => setTick((t) => t + 1);
+      subs.add(cb);
+      pendingIds.add(id);
+      needsFlush = true;
+      unsubs.push(() => {
+        subs?.delete(cb);
+        if (subs && subs.size === 0) listeners.delete(id);
+      });
+    }
+
+    if (needsFlush && !flushTimer) {
+      flushTimer = setTimeout(() => {
+        void flushBatch();
+      }, 30);
+    }
+
+    return () => {
+      for (const fn of unsubs) fn();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  let hasPartial = false;
+  for (const id of validIds) {
+    const st = clientDubCache.get(id);
+    if (st === 'full') return 'full';
+    if (st === 'partial') hasPartial = true;
+  }
+  return hasPartial ? 'partial' : 'none';
+}

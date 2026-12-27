@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Flame, Info, Star } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
+import { useLibrary } from '@/components/providers/LibraryProvider';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { AddToListMenu } from './AddToListMenu';
 import { SectionError } from '@/components/ui/SectionError';
 
@@ -14,6 +17,7 @@ interface HeroCarouselProps {
 }
 
 export function HeroCarousel({ items }: HeroCarouselProps) {
+  const { entries } = useLibrary();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -35,11 +39,12 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
     return () => window.clearInterval(timer);
   }, [items.length, paused, prefersReducedMotion]);
 
+  const current = items[active] ?? items[0];
+  const currentDubStatus = useDubStatus(current?.malId);
+
   if (!items.length) {
     return <SectionError message="Can't reach the anime service right now" />;
   }
-
-  const current = items[active] ?? items[0];
   const title = getAnimeTitle(current);
   const poster = getPosterUrl(current);
   const hasBanner = Boolean(current.banner && current.banner !== poster);
@@ -48,6 +53,13 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
     current.nextEpisode && current.nextEpisode.episode > 1
       ? current.nextEpisode.episode - 1
       : current.nextEpisode?.episode ?? null;
+  const currentEntry = entries.get(current.id);
+  const hasReleased = hasAnimeReleasedEpisode({
+    rawStatus: current.rawStatus,
+    status: current.status,
+    nextEpisode: current.nextEpisode,
+  });
+  const hasDub = currentDubStatus === 'full' || currentDubStatus === 'partial';
 
   const goPrev = () => setActive((i) => (i - 1 + items.length) % items.length);
   const goNext = () => setActive((i) => (i + 1) % items.length);
@@ -117,6 +129,8 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
                 Airing now{currentEp ? ` · Ep ${currentEp}` : ''}
               </span>
             )}
+            {currentEntry && <CardStatusBadge status={currentEntry.status} />}
+            <SubDubBadges hasSub={hasReleased} hasDub={hasDub} />
           </div>
 
           <h1 className="line-clamp-1 font-heading text-2xl font-bold leading-tight text-text sm:text-3xl md:text-4xl">

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Bell, BellOff, Edit3, Trash2 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { cn } from '@/lib/utils';
@@ -34,6 +36,14 @@ export function LibraryRow({
   onConfirmRemove,
 }: LibraryRowProps) {
   const { toggleBell } = useLibrary();
+  const dubStatus = useDubStatus(enriched?.malId ?? entry.mal_id);
+  const hasSub = hasAnimeReleasedEpisode({
+    rawStatus: enriched?.rawStatus,
+    status: enriched?.status ?? entry.airing_status,
+    nextEpisode: enriched?.nextEpisode,
+    nowSec,
+  });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
   const title = entry.title || enriched?.title || `Anime #${entry.anilist_id}`;
   const imageUrl = entry.image_url || enriched?.image || null;
   const format = entry.format || enriched?.format || 'TV';
@@ -88,7 +98,8 @@ export function LibraryRow({
           {title}
         </Link>
         <div className="mt-[5px] flex flex-wrap items-center gap-2 text-[0.78rem] text-[var(--ax-muted)]">
-          <span>{format}</span>
+          <span>{format === 'TV_SHORT' ? 'TV Short' : format}</span>
+          <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />
           {entry.tags.map((tag) => (
             <span
               key={tag}

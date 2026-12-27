@@ -61,3 +61,66 @@ export function CardStatusBadge({
     </span>
   );
 }
+
+export function SubDubBadges({
+  hasSub,
+  hasDub,
+  compact = false,
+  className,
+}: {
+  hasSub: boolean;
+  hasDub: boolean;
+  compact?: boolean;
+  className?: string;
+}) {
+  if (!hasSub && !hasDub) return null;
+
+  return (
+    <div className={cn('flex items-center gap-1', className)}>
+      {hasSub && (
+        <span
+          className={cn(
+            'rounded bg-[#0a0a0f]/82 font-bold tracking-wider text-[#e9d5ff] ring-1 ring-white/15 backdrop-blur-xs',
+            compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]',
+          )}
+        >
+          SUB
+        </span>
+      )}
+      {hasDub && (
+        <span
+          className={cn(
+            'rounded bg-[#7c3aed]/88 font-bold tracking-wider text-white ring-1 ring-[#c4b5fd]/35 backdrop-blur-xs',
+            compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]',
+          )}
+        >
+          DUB
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function hasAnimeReleasedEpisode({
+  rawStatus,
+  status,
+  nextEpisode,
+  nowSec,
+}: {
+  rawStatus?: string | null;
+  status?: string | null;
+  nextEpisode?: { episode: number; airingAt: number } | null;
+  nowSec?: number | null;
+}): boolean {
+  if (rawStatus === 'NOT_YET_RELEASED' || status === 'Not yet aired') return false;
+  if (rawStatus === 'FINISHED' || status === 'Finished') return true;
+  if (rawStatus === 'RELEASING' || status === 'Airing') {
+    if (nextEpisode) {
+      if (nextEpisode.episode > 1) return true;
+      if (nowSec !== null && nowSec !== undefined && nextEpisode.airingAt <= nowSec) return true;
+      return false;
+    }
+    return true;
+  }
+  return true;
+}

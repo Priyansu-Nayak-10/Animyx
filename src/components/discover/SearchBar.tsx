@@ -14,8 +14,87 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Loader2, Search, Star, X } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
+import { useLibrary } from '@/components/providers/LibraryProvider';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 import { startTopLoader } from '@/lib/topLoader';
+
+function SearchSuggestionOption({
+  item,
+  idx,
+  listboxId,
+  active,
+  trimmedQuery,
+  onHover,
+  onSelect,
+}: {
+  item: Anime;
+  idx: number;
+  listboxId: string;
+  active: boolean;
+  trimmedQuery: string;
+  onHover: (idx: number) => void;
+  onSelect: () => void;
+}) {
+  const { entries } = useLibrary();
+  const libEntry = entries.get(item.id);
+  const dubStatus = useDubStatus(item.malId);
+  const hasSub = hasAnimeReleasedEpisode({
+    rawStatus: item.rawStatus,
+    status: item.status,
+    nextEpisode: item.nextEpisode,
+  });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
+  const title = getAnimeTitle(item);
+  const poster = getPosterUrl(item);
+  const fmt = item.format === 'TV_SHORT' ? 'TV Short' : item.format;
+  const meta = [fmt, item.year ? String(item.year) : null].filter(Boolean).join(' · ');
+
+  return (
+    <Link
+      id={`${listboxId}-opt-${item.id}`}
+      role="option"
+      aria-selected={active}
+      href={`/anime/${item.id}`}
+      onMouseEnter={() => onHover(idx)}
+      onClick={onSelect}
+      className={cn(
+        'flex items-center gap-3 rounded-[12px] p-2 transition-colors',
+        active ? 'bg-[#211c3a] text-white' : 'text-[#f3f0ff] hover:bg-[#1c1830]',
+      )}
+    >
+      <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg border border-[#2a2640] bg-[#1a172a]">
+        {poster ? (
+          <Image src={poster} alt="" fill unoptimized sizes="40px" className="object-cover" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-xs font-bold text-[#c4b5fd]">
+            {title.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <p className="truncate text-sm font-semibold leading-snug">
+            <HighlightedTitle text={title} query={trimmedQuery} />
+          </p>
+          {libEntry && <CardStatusBadge status={libEntry.status} iconOnly className="shrink-0" />}
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#9d97bd]">
+          {meta && <span>{meta}</span>}
+          {typeof item.score === 'number' && item.score > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium text-[#e9d5ff] tabular-nums">
+              <Star className="h-3 w-3 fill-[#fbbf24] text-[#fbbf24]" aria-hidden="true" />
+              {item.score.toFixed(1)}
+            </span>
+          )}
+          <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 const suggestCache = new Map<string, Anime[]>();
 const DEBOUNCE_MS = 280;
@@ -336,67 +415,18 @@ export function SearchBar({
               </div>
             ) : (
               <>
-                {results.map((item, idx) => {
-                  const title = getAnimeTitle(item);
-                  const poster = getPosterUrl(item);
-                  const active = idx === activeIndex;
-                  const meta = [item.format, item.year ? String(item.year) : null]
-                    .filter(Boolean)
-                    .join(' · ');
-
-                  return (
-                    <Link
-                      key={item.id}
-                      id={`${listboxId}-opt-${item.id}`}
-                      role="option"
-                      aria-selected={active}
-                      href={`/anime/${item.id}`}
-                      onMouseEnter={() => setActiveIndex(idx)}
-                      onClick={closeDropdown}
-                      className={cn(
-                        'flex items-center gap-3 rounded-[12px] p-2 transition-colors',
-                        active
-                          ? 'bg-[#211c3a] text-white'
-                          : 'text-[#f3f0ff] hover:bg-[#1c1830]',
-                      )}
-                    >
-                      <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg border border-[#2a2640] bg-[#1a172a]">
-                        {poster ? (
-                          <Image
-                            src={poster}
-                            alt=""
-                            fill
-                            unoptimized
-                            sizes="40px"
-                            className="object-cover"
-                          />
-                        ) : (
-                          <span className="flex h-full w-full items-center justify-center text-xs font-bold text-[#c4b5fd]">
-                            {title.slice(0, 1).toUpperCase()}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold leading-snug">
-                          <HighlightedTitle text={title} query={trimmedQuery} />
-                        </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#9d97bd]">
-                          {meta && <span>{meta}</span>}
-                          {typeof item.score === 'number' && item.score > 0 && (
-                            <span className="inline-flex items-center gap-1 font-medium text-[#e9d5ff] tabular-nums">
-                              <Star
-                                className="h-3 w-3 fill-[#fbbf24] text-[#fbbf24]"
-                                aria-hidden="true"
-                              />
-                              {item.score.toFixed(1)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </Link>
-                  );
-                })}
+                {results.map((item, idx) => (
+                  <SearchSuggestionOption
+                    key={item.id}
+                    item={item}
+                    idx={idx}
+                    listboxId={listboxId}
+                    active={idx === activeIndex}
+                    trimmedQuery={trimmedQuery}
+                    onHover={setActiveIndex}
+                    onSelect={closeDropdown}
+                  />
+                ))}
 
                 <Link
                   href={`/explore?q=${encodeURIComponent(trimmedQuery)}`}
