@@ -505,8 +505,8 @@ export function AnimeCard({
         </h3>
         <p className="mt-[3px] truncate text-[0.78rem] text-[#7a76a0] tabular-nums">
           {metaMode === 'genre'
-            ? anime.genres[0] || anime.format || 'Anime'
-            : anime.format || 'TV'}
+            ? anime.genres[0] || (anime.format === 'TV_SHORT' ? 'TV Short' : anime.format) || 'Anime'
+            : (anime.format === 'TV_SHORT' ? 'TV Short' : anime.format) || 'TV'}
           {anime.episodes ? ` · ${anime.episodes} eps` : ''}
         </p>
       </Link>

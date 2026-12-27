@@ -441,6 +441,7 @@ interface RawAniListMediaDetail extends RawAniListMedia {
       mediaRecommendation?: {
         id: number;
         format?: string | null;
+        status?: AniListMediaStatus | null;
         averageScore?: number | null;
         title?: { english?: string | null; romaji?: string | null } | null;
         coverImage?: { extraLarge?: string | null; large?: string | null } | null;
@@ -1242,6 +1243,7 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
             mediaRecommendation {
               id
               format
+              status
               averageScore
               title {
                 english
@@ -1331,6 +1333,8 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
             ? Math.round((m.averageScore / 10) * 10) / 10
             : null,
         format: m.format ?? null,
+        status: m.status ? mapAniListStatus(m.status) : undefined,
+        rawStatus: m.status ?? null,
       })),
   };
 }

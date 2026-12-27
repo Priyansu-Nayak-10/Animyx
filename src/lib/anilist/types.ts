@@ -65,6 +65,8 @@ export interface AnimeRecommendation {
   image: string;
   score: number | null;
   format: string | null;
+  status?: AnimeStatus;
+  rawStatus?: AniListMediaStatus | null;
 }
 
 export interface AnimeCharacter {
