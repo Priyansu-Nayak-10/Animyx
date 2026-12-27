@@ -38,7 +38,7 @@ export async function getAnimeGenresAndThemesAction(): Promise<{
   }
 }
 
-async function resolveAllowedEntity(params: {
+export async function resolveAllowedEntity(params: {
   kind: 'studios' | 'creators';
   id: number;
 }): Promise<{ allowed: boolean; occupations?: string[] }> {
