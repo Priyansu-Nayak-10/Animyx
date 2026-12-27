@@ -44,6 +44,9 @@ interface AnimeCardProps {
   onRemoveDubWatch?: () => void;
   initialDubStatus?: DubStatus;
   showHoverSynopsis?: boolean;
+  compactStatusControls?: boolean;
+  showTagButton?: boolean;
+  titleLines?: 1 | 2;
   footerSlot?: ReactNode;
 }
 
@@ -62,6 +65,9 @@ export function AnimeCard({
   onRemoveDubWatch,
   initialDubStatus,
   showHoverSynopsis = true,
+  compactStatusControls = false,
+  showTagButton = true,
+  titleLines = 1,
   footerSlot,
 }: AnimeCardProps) {
   const { entries, allTags, follows, toggleFollow, updateSeriesTags } = useLibrary();
@@ -335,6 +341,7 @@ export function AnimeCard({
                   airingStatus={airingStatus}
                   snapshot={snapshot}
                   variant="badge"
+                  badgeIconOnly={compactStatusControls}
                   onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
                   onOpenChange={setMenuOpen}
                 />
@@ -343,6 +350,7 @@ export function AnimeCard({
             {entry && (
               <CardStatusBadge
                 status={entry.status}
+                iconOnly={compactStatusControls}
                 className={cn(
                   'pointer-events-none absolute top-2 right-2 z-30 hidden transition-opacity duration-200 md:inline-flex motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
                   (menuOpen || tagOpen) && 'opacity-0',
@@ -437,11 +445,14 @@ export function AnimeCard({
                     airingStatus={airingStatus}
                     snapshot={snapshot}
                     variant={resolvedVariant === 'library' && entry ? 'library' : 'card'}
+                    useStatusIcon={compactStatusControls}
+                    shortPlannedLabel={compactStatusControls}
+                    triggerClassName={compactStatusControls ? 'px-2.5' : undefined}
                     onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
                     onOpenChange={setMenuOpen}
                   />
                 </div>
-                {entry && (
+                {entry && showTagButton && (
                   <button
                     type="button"
                     aria-label={`Manage tags for ${title}`}
@@ -464,7 +475,7 @@ export function AnimeCard({
               </div>
             ) : null}
 
-            {entry && tagOpen && (
+            {entry && showTagButton && tagOpen && (
               <div
                 onClick={(e) => {
                   e.preventDefault();
@@ -497,7 +508,8 @@ export function AnimeCard({
         <h3
           title={title}
           className={cn(
-            'truncate font-semibold leading-[1.25] text-[#f5f3ff] transition-colors [@media(hover:hover)]:group-hover:text-[#c4b5fd] motion-reduce:transition-none',
+            'font-semibold leading-[1.25] text-[#f5f3ff] transition-colors [@media(hover:hover)]:group-hover:text-[#c4b5fd] motion-reduce:transition-none',
+            titleLines === 2 ? 'line-clamp-2 min-h-[2.5em]' : 'truncate',
             compact ? 'text-[0.88rem]' : 'text-[0.95rem]',
           )}
         >

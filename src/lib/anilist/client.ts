@@ -440,6 +440,7 @@ interface RawAniListMediaDetail extends RawAniListMedia {
     nodes?: Array<{
       mediaRecommendation?: {
         id: number;
+        idMal?: number | null;
         format?: string | null;
         status?: AniListMediaStatus | null;
         averageScore?: number | null;
@@ -1242,6 +1243,7 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
           nodes {
             mediaRecommendation {
               id
+              idMal
               format
               status
               averageScore
@@ -1326,6 +1328,7 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
       .filter((m): m is NonNullable<typeof m> => Boolean(m))
       .map((m) => ({
         id: m.id,
+        malId: m.idMal ?? null,
         title: m.title?.english || m.title?.romaji || 'Unknown',
         image: m.coverImage?.extraLarge || m.coverImage?.large || '',
         score:

@@ -43,7 +43,7 @@ import {
 function recommendationToAnime(rec: AnimeRecommendation): Anime {
   return {
     id: rec.id,
-    malId: null,
+    malId: rec.malId ?? null,
     title: rec.title,
     titleRomaji: rec.title,
     image: rec.image,
@@ -125,10 +125,12 @@ export function AnimeDetailClient({
   anime,
   dubStatus = 'none',
   watchOrder = [],
+  recDubStatuses,
 }: {
   anime: AnimeDetail;
   dubStatus?: DubStatus;
   watchOrder?: WatchOrderItem[];
+  recDubStatuses?: Record<number, DubStatus>;
 }) {
   const {
     entries,
@@ -792,6 +794,12 @@ export function AnimeDetailClient({
                         index={idx}
                         compact
                         showHoverSynopsis={false}
+                        compactStatusControls
+                        showTagButton={false}
+                        titleLines={2}
+                        initialDubStatus={
+                          rec.malId && recDubStatuses ? recDubStatuses[rec.malId] : undefined
+                        }
                       />
                     ))}
                   </div>

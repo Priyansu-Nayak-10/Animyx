@@ -35,18 +35,29 @@ export const CARD_STATUS_BADGE_CONFIG: Record<
 
 export function CardStatusBadge({
   status,
+  iconOnly = false,
   className,
 }: {
   status: CardBadgeStatus;
+  iconOnly?: boolean;
   className?: string;
 }) {
   const cfg = CARD_STATUS_BADGE_CONFIG[status];
   const Icon = cfg.icon;
 
   return (
-    <span className={cn(CARD_STATUS_BADGE_CLASS, className)}>
+    <span
+      role={iconOnly ? 'img' : undefined}
+      aria-label={iconOnly ? cfg.label : undefined}
+      title={iconOnly ? cfg.label : undefined}
+      className={cn(
+        CARD_STATUS_BADGE_CLASS,
+        iconOnly && 'w-6 justify-center px-0',
+        className,
+      )}
+    >
       <Icon className={cn('h-3 w-3 shrink-0', cfg.iconClass)} aria-hidden="true" />
-      <span>{cfg.label}</span>
+      {!iconOnly && <span>{cfg.label}</span>}
     </span>
   );
 }

@@ -61,6 +61,7 @@ export interface AnimeRelation {
 
 export interface AnimeRecommendation {
   id: number;
+  malId?: number | null;
   title: string;
   image: string;
   score: number | null;
