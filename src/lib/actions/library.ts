@@ -292,9 +292,17 @@ export async function backfillMissingSnapshotsAction(anilistIds: number[]) {
 export async function getBatchedAnimeCardsAction(
   anilistIds: number[],
 ): Promise<Record<number, Anime>> {
-  const unique = Array.from(new Set(anilistIds.filter((id) => Number.isInteger(id) && id > 0)));
+  const unique = Array.from(
+    new Set(anilistIds.filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 100);
   if (unique.length === 0) return {};
   try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return {};
+
     const list = await getAnimeByIds(unique);
     const map: Record<number, Anime> = {};
     for (const item of list) {
@@ -303,11 +311,7 @@ export async function getBatchedAnimeCardsAction(
 
     // Non-fatal lazy backfill of synopsis, genres, format, year for rows missing synopsis
     try {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user && list.length > 0) {
+      if (list.length > 0) {
         await Promise.all(
           list.map((item) => {
             const patch = {

@@ -208,7 +208,11 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
     if (!entry) continue;
     const epLabel = ws.next_episode ? `Ep ${ws.next_episode}` : 'Next episode';
     const dt = new Date(ws.next_airing_at * 1000);
-    const timeLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const timeLabel = dt.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
     comingUp.push({
       anilistId: ws.anilist_id,
       title: entry.title || `Anime #${ws.anilist_id}`,
