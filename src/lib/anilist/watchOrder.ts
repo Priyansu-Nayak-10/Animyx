@@ -21,6 +21,8 @@ function mapStatus(raw: string | null | undefined): AnimeStatus {
 
 export interface WatchOrderItem {
   id: number;
+  malId?: number | null;
+  score?: number | null;
   title: string;
   format: string | null;
   status: AnimeStatus;
@@ -46,6 +48,8 @@ const WATCH_ORDER_REVALIDATE = 86400; // 24h
 
 interface RawWatchNode {
   id: number;
+  idMal?: number | null;
+  averageScore?: number | null;
   type: string | null;
   format: string | null;
   status: string | null;
@@ -66,6 +70,8 @@ const WATCH_NODE_QUERY = `
   query WatchOrderNode($id: Int) {
     Media(id: $id, type: ANIME, isAdult: false) {
       id
+      idMal
+      averageScore
       type
       format
       status
@@ -88,6 +94,8 @@ const WATCH_NODE_QUERY = `
           relationType
           node {
             id
+            idMal
+            averageScore
             type
             format
             status
@@ -152,6 +160,8 @@ async function buildWatchOrder(rootAnime: AnimeDetail): Promise<WatchOrderItem[]
   // Seed root anime immediately
   collected.set(rootAnime.id, {
     id: rootAnime.id,
+    malId: rootAnime.malId ?? null,
+    score: rootAnime.score ?? null,
     title: rootAnime.title || rootAnime.titleRomaji,
     format: rootAnime.format,
     status: rootAnime.status,
@@ -187,6 +197,11 @@ async function buildWatchOrder(rootAnime: AnimeDetail): Promise<WatchOrderItem[]
       if (!collected.has(target.id)) {
         collected.set(target.id, {
           id: target.id,
+          malId: target.idMal ?? null,
+          score:
+            typeof target.averageScore === 'number' && target.averageScore > 0
+              ? Math.round((target.averageScore / 10) * 10) / 10
+              : null,
           title:
             target.title?.english ||
             target.title?.romaji ||

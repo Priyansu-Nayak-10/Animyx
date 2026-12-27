@@ -4,6 +4,9 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, CalendarDays, Play } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
+import { useLibrary } from '@/components/providers/LibraryProvider';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionError } from '@/components/ui/SectionError';
 import { cn, getAnimeTitle } from '@/lib/utils';
@@ -36,6 +39,15 @@ const TimelineRow = memo(function TimelineRow({
   isFollowed,
   setRowRef,
 }: TimelineRowProps) {
+  const { entries } = useLibrary();
+  const libEntry = entries.get(item.anime.id);
+  const dubStatus = useDubStatus(item.anime.malId);
+  const hasSub = hasAnimeReleasedEpisode({
+    rawStatus: item.anime.rawStatus,
+    status: item.anime.status,
+    nextEpisode: item.anime.nextEpisode,
+  });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
   const title = getAnimeTitle(item.anime);
   const statusLabel = !isToday ? 'UPCOMING' : isAired ? 'AIRED' : 'UPCOMING';
   const dimmed = isToday && isAired && !isHighlighted;
@@ -112,22 +124,31 @@ const TimelineRow = memo(function TimelineRow({
           >
             {title}
           </p>
-          <p className="mt-0.5 text-[10px] font-semibold tracking-wider text-muted/85 uppercase">
-            {statusLabel}
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold tracking-wider text-muted/85 uppercase">
+            <span>{statusLabel}</span>
+            {typeof item.anime.score === 'number' && item.anime.score > 0 && (
+              <span className="text-[#f5f3ff] tabular-nums normal-case">
+                <span className="text-[#fbbf24]">★</span> {item.anime.score.toFixed(1)}
+              </span>
+            )}
+            <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />
           </p>
         </div>
 
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-all sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs motion-reduce:transition-none',
-            isHighlighted
-              ? 'bg-gradient-to-r from-[#7c3aed] to-[#a855f7] text-white shadow-[0_2px_14px_rgba(168,85,247,0.45)] motion-reduce:shadow-none'
-              : 'border border-purple-500/20 bg-purple-500/10 text-purple-200/80 group-hover:border-purple-400/40 group-hover:text-white',
-          )}
-        >
-          <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-          Episode {item.episode}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {libEntry && <CardStatusBadge status={libEntry.status} iconOnly />}
+          <span
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-all sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs motion-reduce:transition-none',
+              isHighlighted
+                ? 'bg-gradient-to-r from-[#7c3aed] to-[#a855f7] text-white shadow-[0_2px_14px_rgba(168,85,247,0.45)] motion-reduce:shadow-none'
+                : 'border border-purple-500/20 bg-purple-500/10 text-purple-200/80 group-hover:border-purple-400/40 group-hover:text-white',
+            )}
+          >
+            <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+            Episode {item.episode}
+          </span>
+        </div>
       </Link>
     </div>
   );

@@ -44,6 +44,9 @@ interface AnimeCardProps {
   onRemoveDubWatch?: () => void;
   initialDubStatus?: DubStatus;
   showHoverSynopsis?: boolean;
+  compactStatusControls?: boolean;
+  showTagButton?: boolean;
+  titleLines?: 1 | 2;
   footerSlot?: ReactNode;
 }
 
@@ -62,6 +65,9 @@ export function AnimeCard({
   onRemoveDubWatch,
   initialDubStatus,
   showHoverSynopsis = true,
+  compactStatusControls = false,
+  showTagButton = true,
+  titleLines = 1,
   footerSlot,
 }: AnimeCardProps) {
   const { entries, allTags, follows, toggleFollow, updateSeriesTags } = useLibrary();
@@ -146,6 +152,7 @@ export function AnimeCard({
     duration_minutes: anime.duration ?? null,
     score: anime.score ?? null,
     genres: anime.genres ?? [],
+    studios: anime.studios ?? [],
     airing_status: anime.status ?? null,
     synopsis: anime.synopsis || null,
     year: anime.year ?? null,
@@ -317,7 +324,7 @@ export function AnimeCard({
               });
             }}
             className={cn(
-              'absolute top-2 right-2 z-30 inline-flex min-h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
+              'absolute top-2 right-2 z-30 inline-flex min-h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] after:absolute after:-inset-2 after:content-[""]',
               isFollowing
                 ? 'border-accent bg-accent-tint text-accent'
                 : 'border-white/15 bg-bg/85 text-text transition-colors hover:border-accent hover:text-accent motion-reduce:transition-none',
@@ -335,6 +342,7 @@ export function AnimeCard({
                   airingStatus={airingStatus}
                   snapshot={snapshot}
                   variant="badge"
+                  badgeIconOnly={compactStatusControls}
                   onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
                   onOpenChange={setMenuOpen}
                 />
@@ -343,6 +351,7 @@ export function AnimeCard({
             {entry && (
               <CardStatusBadge
                 status={entry.status}
+                iconOnly={compactStatusControls}
                 className={cn(
                   'pointer-events-none absolute top-2 right-2 z-30 hidden transition-opacity duration-200 md:inline-flex motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0',
                   (menuOpen || tagOpen) && 'opacity-0',
@@ -437,11 +446,14 @@ export function AnimeCard({
                     airingStatus={airingStatus}
                     snapshot={snapshot}
                     variant={resolvedVariant === 'library' && entry ? 'library' : 'card'}
+                    useStatusIcon={compactStatusControls}
+                    shortPlannedLabel={compactStatusControls}
+                    triggerClassName={compactStatusControls ? 'px-2.5' : undefined}
                     onEdit={resolvedVariant === 'library' && entry && onEdit ? () => onEdit(entry) : undefined}
                     onOpenChange={setMenuOpen}
                   />
                 </div>
-                {entry && (
+                {entry && showTagButton && (
                   <button
                     type="button"
                     aria-label={`Manage tags for ${title}`}
@@ -464,7 +476,7 @@ export function AnimeCard({
               </div>
             ) : null}
 
-            {entry && tagOpen && (
+            {entry && showTagButton && tagOpen && (
               <div
                 onClick={(e) => {
                   e.preventDefault();
@@ -497,7 +509,8 @@ export function AnimeCard({
         <h3
           title={title}
           className={cn(
-            'truncate font-semibold leading-[1.25] text-[#f5f3ff] transition-colors [@media(hover:hover)]:group-hover:text-[#c4b5fd] motion-reduce:transition-none',
+            'font-semibold leading-[1.25] text-[#f5f3ff] transition-colors [@media(hover:hover)]:group-hover:text-[#c4b5fd] motion-reduce:transition-none',
+            titleLines === 2 ? 'line-clamp-2 min-h-[2.5em]' : 'truncate',
             compact ? 'text-[0.88rem]' : 'text-[0.95rem]',
           )}
         >
@@ -505,8 +518,8 @@ export function AnimeCard({
         </h3>
         <p className="mt-[3px] truncate text-[0.78rem] text-[#7a76a0] tabular-nums">
           {metaMode === 'genre'
-            ? anime.genres[0] || anime.format || 'Anime'
-            : anime.format || 'TV'}
+            ? anime.genres[0] || (anime.format === 'TV_SHORT' ? 'TV Short' : anime.format) || 'Anime'
+            : (anime.format === 'TV_SHORT' ? 'TV Short' : anime.format) || 'TV'}
           {anime.episodes ? ` · ${anime.episodes} eps` : ''}
         </p>
       </Link>

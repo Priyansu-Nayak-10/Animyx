@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import { getAnimeExtrasByIds } from '@/lib/anilist/client';
 import {
   buildAndPersistSeriesBatch,
@@ -230,14 +231,18 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
   }
 
   // Only allow refreshing anime that belong to this user's own completed library
-  const { data: userCompleted } = await supabase
-    .from('library_entries')
-    .select('anilist_id')
-    .eq('user_id', user.id)
-    .eq('status', 'completed');
+  const { data: userCompleted } = await fetchAllSupabaseRows<{ anilist_id: number }>((from, to) =>
+    supabase
+      .from('library_entries')
+      .select('anilist_id')
+      .eq('user_id', user.id)
+      .eq('status', 'completed')
+      .order('anilist_id', { ascending: true })
+      .range(from, to),
+  );
 
   const ownedCompletedIds = new Set(
-    (userCompleted ?? []).map((r) => r.anilist_id as number),
+    userCompleted.map((r) => r.anilist_id),
   );
   if (ownedCompletedIds.size === 0) {
     return { ok: true, ready: true, cooldownRemainingSec: 0, refreshed: 0, series: [] };

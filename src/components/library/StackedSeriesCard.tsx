@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import Image from 'next/image';
-import { Layers, Tag } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
-import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
+import type { LibraryEntry } from '@/components/providers/LibraryProvider';
 import type { LibraryCardGroup } from '@/lib/series/types';
-import { collectUniqueUserTags } from '@/lib/tagUtils';
-import { TagEditor } from '@/components/tracking/TagEditor';
+import { useAnyDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges } from '@/components/ui/CardStatusBadge';
 import { cn } from '@/lib/utils';
 import { getFallbackGradient } from './libraryUtils';
 
@@ -29,30 +29,12 @@ export function StackedSeriesCard({
   onOpen,
 }: StackedSeriesCardProps) {
   const [imgError, setImgError] = useState(false);
-  const [tagOpen, setTagOpen] = useState(false);
-  const tagBoxRef = useRef<HTMLDivElement>(null);
-  const { allTags, updateSeriesTags } = useLibrary();
-
-  useEffect(() => {
-    if (!tagOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (tagBoxRef.current && !tagBoxRef.current.contains(e.target as Node)) {
-        setTagOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTagOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [tagOpen]);
-
-  const stackTags = useMemo(() => collectUniqueUserTags(group.entries), [group.entries]);
-  const stackIds = useMemo(() => group.entries.map((e) => e.anilist_id), [group.entries]);
+  const stackMalIds = useMemo(
+    () => group.entries.map((e) => enrichedMap[e.anilist_id]?.malId ?? e.mal_id),
+    [group.entries, enrichedMap],
+  );
+  const stackDubStatus = useAnyDubStatus(stackMalIds);
+  const hasDub = stackDubStatus === 'full' || stackDubStatus === 'partial';
 
   // Poster: latest completed season in the chronological stack
   const latestEntry = group.entries[group.entries.length - 1];
@@ -147,11 +129,21 @@ export function StackedSeriesCard({
               </span>
             )}
 
-            {/* Top-right seasons count pill */}
-            <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-[rgba(192,38,211,0.5)] bg-[rgba(17,13,30,0.86)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f0abfc] backdrop-blur-[6px] tabular-nums">
-              <Layers className="h-3 w-3 text-[#e879f9]" aria-hidden="true" />
-              <span>{watchedCount} seasons</span>
-            </span>
+            {/* Top-right seasons count pill + compact completed status */}
+            <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(192,38,211,0.5)] bg-[rgba(17,13,30,0.86)] px-[9px] py-1 text-[0.72rem] font-semibold text-[#f0abfc] backdrop-blur-[6px] tabular-nums">
+                <Layers className="h-3 w-3 text-[#e879f9]" aria-hidden="true" />
+                <span>{watchedCount} seasons</span>
+              </span>
+              <CardStatusBadge status="completed" iconOnly />
+            </div>
+
+            {/* Bottom-left SUB/DUB */}
+            <SubDubBadges
+              hasSub
+              hasDub={hasDub}
+              className="pointer-events-none absolute bottom-2 left-2 z-10"
+            />
           </div>
         </div>
 
@@ -191,58 +183,6 @@ export function StackedSeriesCard({
           </div>
         </div>
       </button>
-
-      {/* Hover / Focus tag button & popover (sibling of main button to avoid nested buttons) */}
-      <div
-        ref={tagBoxRef}
-        className={cn(
-          'pointer-events-none absolute right-2.5 bottom-14 z-30 transition-opacity duration-200 motion-reduce:transition-none',
-          tagOpen
-            ? 'pointer-events-auto opacity-100'
-            : 'opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100',
-        )}
-      >
-        <button
-          type="button"
-          aria-label={`Manage tags for ${group.title} series`}
-          aria-expanded={tagOpen}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setTagOpen((v) => !v);
-          }}
-          className={cn(
-            'flex h-9 w-9 items-center justify-center rounded-lg border shadow-lg backdrop-blur-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
-            tagOpen || stackTags.length > 0
-              ? 'border-[#a855f7] bg-[#1f1636]/95 text-[#e9d5ff]'
-              : 'border-white/20 bg-[#12101a]/90 text-[#c4b5fd] hover:border-[#a855f7] hover:text-white',
-          )}
-        >
-          <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-
-        {tagOpen && (
-          <div
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            className="absolute right-0 bottom-11 z-40 w-56 rounded-xl border border-[#3a2a63] bg-[#12101a]/95 p-2.5 shadow-2xl backdrop-blur-xl"
-          >
-            <TagEditor
-              variant="popover"
-              tags={stackTags}
-              existingTags={allTags}
-              onAddTag={async (tag) => {
-                await updateSeriesTags(stackIds, { type: 'add', tag });
-              }}
-              onRemoveTag={async (tag) => {
-                await updateSeriesTags(stackIds, { type: 'remove', tag });
-              }}
-            />
-          </div>
-        )}
-      </div>
     </article>
   );
 }

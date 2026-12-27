@@ -12,12 +12,11 @@ import {
   Loader2,
   Play,
   Share2,
-  Star,
   Trash2,
   Trophy,
   X,
 } from 'lucide-react';
-import type { AnimeDetail, FuzzyDate } from '@/lib/anilist/types';
+import type { Anime, AnimeDetail, AnimeRecommendation, FuzzyDate } from '@/lib/anilist/types';
 import type { WatchOrderItem } from '@/lib/anilist/watchOrder';
 import type { DubStatus } from '@/lib/dubs/mydublist';
 import { getAudioLabels } from '@/lib/dubs/audioLabels';
@@ -25,6 +24,7 @@ import type { AnimeSnapshot } from '@/lib/actions/snapshot';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import { useToast } from '@/components/ui/Toast';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
+import { AnimeCard } from '@/components/anime/AnimeCard';
 import { isUnreleasedAiringStatus } from '@/lib/libraryStatus';
 import { WatchOrderSection } from '@/components/anime/WatchOrderSection';
 import { TagEditor } from '@/components/tracking/TagEditor';
@@ -38,6 +38,30 @@ import {
   getAnimeTitle,
   getPosterUrl,
 } from '@/lib/utils';
+
+function recommendationToAnime(rec: AnimeRecommendation): Anime {
+  return {
+    id: rec.id,
+    malId: rec.malId ?? null,
+    title: rec.title,
+    titleRomaji: rec.title,
+    image: rec.image,
+    banner: null,
+    synopsis: '',
+    score: rec.score,
+    episodes: null,
+    duration: null,
+    status: rec.status ?? 'Finished',
+    rawStatus: rec.rawStatus ?? null,
+    format: rec.format,
+    genres: [],
+    season: null,
+    year: null,
+    startDate: null,
+    nextEpisode: null,
+    studios: [],
+  };
+}
 
 type DetailTab = 'overview' | 'characters' | 'relations' | 'recommended';
 
@@ -100,10 +124,12 @@ export function AnimeDetailClient({
   anime,
   dubStatus = 'none',
   watchOrder = [],
+  recDubStatuses,
 }: {
   anime: AnimeDetail;
   dubStatus?: DubStatus;
   watchOrder?: WatchOrderItem[];
+  recDubStatuses?: Record<number, DubStatus>;
 }) {
   const {
     entries,
@@ -155,6 +181,7 @@ export function AnimeDetailClient({
     duration_minutes: anime.duration ?? null,
     score: anime.score ?? null,
     genres: anime.genres ?? [],
+    studios: anime.studios ?? [],
     airing_status: anime.status ?? null,
   };
 
@@ -758,59 +785,22 @@ export function AnimeDetailClient({
                 <section className={cardSurfaceClass}>
                   <div className="mb-4 flex items-center justify-between gap-2.5">
                     <h2 className={headingClass}>Recommended</h2>
-                    <button
-                      type="button"
-                      onClick={() => switchTab('recommended')}
-                      className="text-[0.84rem] font-semibold text-[#c4b5fd] hover:text-white hover:underline cursor-pointer"
-                    >
-                      View all ({anime.recommendations.length})
-                    </button>
                   </div>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-6">
-                    {anime.recommendations.slice(0, 6).map((rec) => (
-                      <Link
+                    {anime.recommendations.slice(0, 6).map((rec, idx) => (
+                      <AnimeCard
                         key={rec.id}
-                        href={`/anime/${rec.id}`}
-                        className="group block transition-all duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:transform-none"
-                      >
-                        <div
-                          className="relative aspect-[2/3] w-full overflow-hidden bg-[#191927]"
-                          style={{
-                            clipPath:
-                              'polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)',
-                          }}
-                        >
-                          {rec.image ? (
-                            <Image
-                              src={rec.image}
-                              alt={rec.title}
-                              fill
-                              unoptimized
-                              sizes="(max-width: 768px) 33vw, 18vw"
-                              className="object-cover transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:transform-none"
-                            />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center font-[family-name:var(--font-display)] text-5xl text-white/15">
-                              {rec.title.slice(0, 1)}
-                            </span>
-                          )}
-                          {rec.score !== null && (
-                            <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.72)] px-2 py-0.5 text-[0.7rem] font-semibold text-[#f5f3ff]">
-                              <Star
-                                className="h-3 w-3 fill-[#fbbf24] text-[#fbbf24]"
-                                aria-hidden="true"
-                              />
-                              {rec.score.toFixed(1)}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-2.5 line-clamp-2 text-[0.86rem] font-semibold leading-snug text-[#f5f3ff] group-hover:text-[#c4b5fd]">
-                          {rec.title}
-                        </h3>
-                        {rec.format && (
-                          <p className="mt-0.5 text-[0.74rem] text-[#7a76a0]">{rec.format}</p>
-                        )}
-                      </Link>
+                        anime={recommendationToAnime(rec)}
+                        index={idx}
+                        compact
+                        showHoverSynopsis={false}
+                        compactStatusControls
+                        showTagButton={false}
+                        titleLines={2}
+                        initialDubStatus={
+                          rec.malId && recDubStatuses ? recDubStatuses[rec.malId] : undefined
+                        }
+                      />
                     ))}
                   </div>
                 </section>
@@ -939,50 +929,20 @@ export function AnimeDetailClient({
                 </p>
               ) : (
                 <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-5">
-                  {anime.recommendations.map((rec) => (
-                    <Link
+                  {anime.recommendations.map((rec, idx) => (
+                    <AnimeCard
                       key={rec.id}
-                      href={`/anime/${rec.id}`}
-                      className="group block transition-all duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:transform-none"
-                    >
-                      <div
-                        className="relative aspect-[2/3] w-full overflow-hidden bg-[#191927]"
-                        style={{
-                          clipPath:
-                            'polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%)',
-                        }}
-                      >
-                        {rec.image ? (
-                          <Image
-                            src={rec.image}
-                            alt={rec.title}
-                            fill
-                            unoptimized
-                            sizes="(max-width: 768px) 33vw, 20vw"
-                            className="object-cover transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:transform-none"
-                          />
-                        ) : (
-                          <span className="flex h-full w-full items-center justify-center font-[family-name:var(--font-display)] text-5xl text-white/15">
-                            {rec.title.slice(0, 1)}
-                          </span>
-                        )}
-                        {rec.score !== null && (
-                          <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border border-[rgba(196,181,253,0.12)] bg-[rgba(10,10,15,0.72)] px-2 py-0.5 text-[0.7rem] font-semibold text-[#f5f3ff]">
-                            <Star
-                              className="h-3 w-3 fill-[#fbbf24] text-[#fbbf24]"
-                              aria-hidden="true"
-                            />
-                            {rec.score.toFixed(1)}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="mt-2.5 line-clamp-2 text-[0.86rem] font-semibold leading-snug text-[#f5f3ff] group-hover:text-[#c4b5fd]">
-                        {rec.title}
-                      </h3>
-                      {rec.format && (
-                        <p className="mt-0.5 text-[0.74rem] text-[#7a76a0]">{rec.format}</p>
-                      )}
-                    </Link>
+                      anime={recommendationToAnime(rec)}
+                      index={idx}
+                      compact
+                      showHoverSynopsis={false}
+                      compactStatusControls
+                      showTagButton={false}
+                      titleLines={2}
+                      initialDubStatus={
+                        rec.malId && recDubStatuses ? recDubStatuses[rec.malId] : undefined
+                      }
+                    />
                   ))}
                 </div>
               )}

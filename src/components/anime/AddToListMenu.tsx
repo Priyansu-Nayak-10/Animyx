@@ -37,6 +37,9 @@ interface AddToListMenuProps {
   onEdit?: () => void;
   onOpenChange?: (open: boolean) => void;
   triggerClassName?: string;
+  badgeIconOnly?: boolean;
+  useStatusIcon?: boolean;
+  shortPlannedLabel?: boolean;
 }
 
 export function AddToListMenu({
@@ -47,6 +50,9 @@ export function AddToListMenu({
   onEdit,
   onOpenChange,
   triggerClassName,
+  badgeIconOnly = false,
+  useStatusIcon = false,
+  shortPlannedLabel = false,
 }: AddToListMenuProps) {
   const { entries, saveLibraryStatus, removeLibraryEntry } = useLibrary();
   const { showToast } = useToast();
@@ -145,10 +151,15 @@ export function AddToListMenu({
     variant === 'icon' || isBadge
       ? isIconUnlinked
         ? 'flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#0a0a0f]/82 text-white backdrop-blur-md transition-colors hover:border-purple-400 hover:bg-purple-600/80'
-        : cn(
-            CARD_STATUS_BADGE_CLASS,
-            'h-7 gap-1 px-2 sm:gap-1.5 sm:px-2.5 transition-opacity hover:opacity-90 cursor-pointer',
-          )
+        : badgeIconOnly
+          ? cn(
+              CARD_STATUS_BADGE_CLASS,
+              'h-7 w-7 justify-center px-0 transition-opacity hover:opacity-90 cursor-pointer',
+            )
+          : cn(
+              CARD_STATUS_BADGE_CLASS,
+              'h-7 gap-1 px-2 sm:gap-1.5 sm:px-2.5 transition-opacity hover:opacity-90 cursor-pointer',
+            )
       : variant === 'compact'
         ? current
           ? 'inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1.5 font-mono text-[10px] font-bold text-emerald-300 transition-colors hover:bg-emerald-500/30'
@@ -187,6 +198,16 @@ export function AddToListMenu({
 
           if (isIconLinked && badgeCfg) {
             const StatusIcon = badgeCfg.icon;
+            if (badgeIconOnly) {
+              return pending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <StatusIcon
+                  className={cn('h-3.5 w-3.5 shrink-0', badgeCfg.iconClass)}
+                  aria-hidden="true"
+                />
+              );
+            }
             return (
               <>
                 <StatusIcon
@@ -226,18 +247,32 @@ export function AddToListMenu({
             );
           }
 
+          const triggerStatusLabel =
+            shortPlannedLabel && current?.status === 'plan_to_watch' ? 'Planned' : currentLabel;
+          const TriggerStatusIcon = useStatusIcon && badgeCfg ? badgeCfg.icon : Check;
+          const triggerStatusIconClass =
+            useStatusIcon && badgeCfg ? badgeCfg.iconClass : 'text-emerald-400';
+
           return (
             <>
-              <span className="flex items-center gap-1.5 truncate">
+              <span
+                className={cn(
+                  'flex items-center gap-1.5',
+                  shortPlannedLabel ? 'whitespace-nowrap' : 'truncate',
+                )}
+              >
                 {pending ? (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
                 ) : current ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <TriggerStatusIcon
+                    className={cn('h-3.5 w-3.5 shrink-0', triggerStatusIconClass)}
+                    aria-hidden="true"
+                  />
                 ) : (
                   <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 )}
-                <span className="truncate">
-                  {pending ? 'Saving…' : currentLabel || 'Add to List'}
+                <span className={shortPlannedLabel ? 'whitespace-nowrap' : 'truncate'}>
+                  {pending ? 'Saving…' : triggerStatusLabel || 'Add to List'}
                 </span>
               </span>
               <ChevronDown

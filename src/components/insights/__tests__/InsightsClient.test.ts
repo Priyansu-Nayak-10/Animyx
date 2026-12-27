@@ -21,6 +21,7 @@ const SAMPLE_DATA: InsightsDashboardData = {
     { name: 'TV', count: 8 },
     { name: 'MOVIE', count: 2 },
   ],
+  topStudiosFromRows: [],
   topStudios: [
     { name: 'MAPPA', count: 4 },
     { name: 'ufotable', count: 2 },

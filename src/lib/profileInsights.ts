@@ -5,6 +5,7 @@ export interface InsightLibraryRow {
   episodes_total: number | null;
   duration_minutes: number | null;
   genres: string[] | null;
+  studios?: string[] | null;
   year: number | null;
   title: string | null;
   image_url: string | null;
@@ -42,6 +43,7 @@ export interface InsightsComputed {
   };
   topGenres: Array<{ name: string; count: number; percent: number }>;
   topFormats: Array<{ name: string; count: number }>;
+  topStudiosFromRows: Array<{ name: string; count: number }>;
   releaseYears: Array<{ year: number; count: number }>;
   earlierReleaseYearCount: number;
   episodeLengths: Array<{ label: string; count: number }>;
@@ -63,6 +65,7 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
   let moviesWatched = 0;
   const statusCounts = { watching: 0, plan_to_watch: 0, completed: 0 };
   const genreCountsMap: Record<string, number> = {};
+  const studioCountsMap: Record<string, number> = {};
   const formatCountsMap: Record<string, number> = {};
   const yearCountsMap: Record<number, number> = {};
   const lengthBuckets = {
@@ -137,6 +140,13 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
       seenGenres.add(g);
       genreCountsMap[g] = (genreCountsMap[g] || 0) + 1;
     }
+
+    const seenStudios = new Set<string>();
+    for (const s of r.studios ?? []) {
+      if (!s || seenStudios.has(s)) continue;
+      seenStudios.add(s);
+      studioCountsMap[s] = (studioCountsMap[s] || 0) + 1;
+    }
   }
 
   const completionPercent =
@@ -151,6 +161,11 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
       count,
       percent: totalEntries > 0 ? Math.round((count / totalEntries) * 100) : 0,
     }));
+
+  const topStudiosFromRows = Object.entries(studioCountsMap)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([name, count]) => ({ name, count }));
 
   const topFormats = Object.entries(formatCountsMap)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -180,6 +195,7 @@ export function computeLibraryInsights(libRows: InsightLibraryRow[]): InsightsCo
     statusCounts,
     topGenres,
     topFormats,
+    topStudiosFromRows,
     releaseYears,
     earlierReleaseYearCount,
     episodeLengths,

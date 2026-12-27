@@ -440,7 +440,9 @@ interface RawAniListMediaDetail extends RawAniListMedia {
     nodes?: Array<{
       mediaRecommendation?: {
         id: number;
+        idMal?: number | null;
         format?: string | null;
+        status?: AniListMediaStatus | null;
         averageScore?: number | null;
         title?: { english?: string | null; romaji?: string | null } | null;
         coverImage?: { extraLarge?: string | null; large?: string | null } | null;
@@ -868,14 +870,23 @@ export async function getShufflePoolAnime(
 
   const seen = new Set<number>();
   const pool: Anime[] = [];
+  let firstError: unknown = null;
+  let anyFulfilled = false;
   for (const res of poolPages) {
-    if (res.status !== 'fulfilled') continue;
+    if (res.status !== 'fulfilled') {
+      if (firstError === null) firstError = res.reason;
+      continue;
+    }
+    anyFulfilled = true;
     for (const item of res.value.data) {
       if (!seen.has(item.id)) {
         seen.add(item.id);
         pool.push(item);
       }
     }
+  }
+  if (!anyFulfilled && firstError !== null) {
+    throw firstError;
   }
 
   for (let i = pool.length - 1; i > 0; i--) {
@@ -1241,7 +1252,9 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
           nodes {
             mediaRecommendation {
               id
+              idMal
               format
+              status
               averageScore
               title {
                 english
@@ -1324,6 +1337,7 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
       .filter((m): m is NonNullable<typeof m> => Boolean(m))
       .map((m) => ({
         id: m.id,
+        malId: m.idMal ?? null,
         title: m.title?.english || m.title?.romaji || 'Unknown',
         image: m.coverImage?.extraLarge || m.coverImage?.large || '',
         score:
@@ -1331,6 +1345,8 @@ export async function getAnimeDetail(id: number): Promise<AnimeDetail> {
             ? Math.round((m.averageScore / 10) * 10) / 10
             : null,
         format: m.format ?? null,
+        status: m.status ? mapAniListStatus(m.status) : undefined,
+        rawStatus: m.status ?? null,
       })),
   };
 }

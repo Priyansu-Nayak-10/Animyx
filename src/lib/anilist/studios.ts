@@ -28,6 +28,7 @@ export interface StudioOrCreatorItem {
 
 export interface RawEntityMediaNode {
   id: number;
+  idMal?: number | null;
   type?: string | null;
   isAdult?: boolean | null;
   title?: { english?: string | null; romaji?: string | null } | null;
@@ -90,7 +91,7 @@ export function toEntityWorkItem(
 
   return {
     id: m.id,
-    malId: null,
+    malId: m.idMal ?? null,
     title,
     titleRomaji: m.title?.romaji || title,
     image: m.coverImage?.large || m.coverImage?.extraLarge || '',
@@ -223,6 +224,7 @@ const STUDIO_MEDIA_QUERY = `
         }
         nodes {
           id
+          idMal
           isAdult
           title { english romaji }
           coverImage { large }
@@ -260,6 +262,7 @@ const STAFF_CHARACTER_MEDIA_QUERY = `
           }
           node {
             id
+            idMal
             type
             isAdult
             title { english romaji }
@@ -293,6 +296,7 @@ const STAFF_MEDIA_QUERY = `
         }
         nodes {
           id
+          idMal
           type
           isAdult
           title { english romaji }

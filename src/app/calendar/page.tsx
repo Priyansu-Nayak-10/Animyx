@@ -4,8 +4,8 @@ import { getUpcomingAnimePage, getWeeklyAiringScheduleWithFallback } from '@/lib
 import { getCharacterBirthdays } from '@/lib/anilist/features';
 import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 import { CalendarClient } from '@/components/calendar/CalendarClient';
-import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
+import CalendarLoading from './loading';
 
 export const metadata: Metadata = {
   title: 'Calendar',
@@ -19,9 +19,11 @@ function getNowSec() {
 
 async function CalendarSection() {
   const nowSec = getNowSec();
+  // Bucket schedule window to 15-minute boundaries so unstable_cache hits across requests
+  const bucketNowSec = Math.floor(nowSec / 900) * 900;
   // 1-day back buffer covers any user timezone; +7 days covers TODAY + next 6 days
-  const startUnix = nowSec - 86400;
-  const endUnix = nowSec + 7 * 86400;
+  const startUnix = bucketNowSec - 86400;
+  const endUnix = bucketNowSec + 7 * 86400;
 
   const [scheduleRes, upcomingRes, birthdaysRes] = await Promise.allSettled([
     getWeeklyAiringScheduleWithFallback(startUnix, endUnix),
@@ -62,7 +64,7 @@ async function CalendarSection() {
 
 export default function CalendarPage() {
   return (
-    <Suspense fallback={<AnimeRowSkeleton count={6} />}>
+    <Suspense fallback={<CalendarLoading />}>
       <CalendarSection />
     </Suspense>
   );

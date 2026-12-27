@@ -167,4 +167,50 @@ describe('computeLibraryInsights', () => {
     ]);
     expect(res.earlierReleaseYearCount).toBe(2);
   });
+
+  it('computes topStudiosFromRows when studios are present on library rows', () => {
+    const res = computeLibraryInsights([
+      {
+        anilist_id: 1,
+        status: 'completed',
+        format: 'TV',
+        episodes_total: 12,
+        duration_minutes: 24,
+        genres: ['Action'],
+        studios: ['MAPPA', 'MAPPA'],
+        year: 2024,
+        title: 'Show 1',
+        image_url: null,
+      },
+      {
+        anilist_id: 2,
+        status: 'completed',
+        format: 'TV',
+        episodes_total: 24,
+        duration_minutes: 24,
+        genres: ['Action'],
+        studios: ['MAPPA'],
+        year: 2024,
+        title: 'Show 2',
+        image_url: null,
+      },
+      {
+        anilist_id: 3,
+        status: 'watching',
+        format: 'TV',
+        episodes_total: 12,
+        duration_minutes: 24,
+        genres: ['Drama'],
+        studios: ['ufotable'],
+        year: 2025,
+        title: 'Show 3',
+        image_url: null,
+      },
+    ]);
+
+    expect(res.topStudiosFromRows).toEqual([
+      { name: 'MAPPA', count: 2 },
+      { name: 'ufotable', count: 1 },
+    ]);
+  });
 });

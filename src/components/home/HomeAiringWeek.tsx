@@ -4,9 +4,106 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { AiringScheduleEntry } from '@/lib/anilist/types';
-import { useLibrary } from '@/components/providers/LibraryProvider';
+import { useLibrary, type LibraryEntry } from '@/components/providers/LibraryProvider';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { cn, getAnimeTitle, getPosterUrl } from '@/lib/utils';
 import { SectionHeader } from './SectionHeader';
+
+function AiringWeekCard({
+  entry,
+  time,
+  nowSec,
+  isToday,
+  isNextHighlight,
+  libEntry,
+}: {
+  entry: AiringScheduleEntry;
+  time: string;
+  nowSec: number | null;
+  isToday: boolean;
+  isNextHighlight: boolean;
+  libEntry: LibraryEntry | undefined;
+}) {
+  const title = getAnimeTitle(entry.media);
+  const poster = getPosterUrl(entry.media);
+  const isFuture = nowSec !== null && entry.airingAt > nowSec;
+  const dubStatus = useDubStatus(entry.media.malId);
+  const hasSub = hasAnimeReleasedEpisode({
+    rawStatus: entry.media.rawStatus,
+    status: entry.media.status,
+    nextEpisode: entry.media.nextEpisode,
+    nowSec,
+  });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
+
+  return (
+    <Link
+      href={`/anime/${entry.media.id}`}
+      className={cn(
+        'flex min-h-[92px] items-center gap-3.5 rounded-2xl border bg-card p-3.5 transition-all focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none',
+        isToday
+          ? 'border-[#7c3aed]/55 shadow-[0_0_16px_rgba(124,58,237,0.2)] hover:border-[#a855f7] hover:shadow-[0_0_24px_rgba(168,85,247,0.38)] focus-visible:shadow-[0_0_24px_rgba(168,85,247,0.38)] motion-reduce:shadow-none'
+          : 'border-border hover:border-accent/60',
+      )}
+    >
+      <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl bg-elevated">
+        {poster ? (
+          <Image
+            src={poster}
+            alt={title}
+            fill
+            unoptimized
+            sizes="48px"
+            className="object-cover"
+          />
+        ) : (
+          <div className="accent-gradient flex h-full w-full items-center justify-center font-heading text-base font-bold text-white">
+            {title.slice(0, 1)}
+          </div>
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-center justify-between gap-1.5">
+          <p className="line-clamp-1 font-heading text-sm font-semibold text-text">
+            {title}
+          </p>
+          {libEntry && <CardStatusBadge status={libEntry.status} iconOnly className="shrink-0" />}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted tabular-nums">
+          <span>
+            Ep {entry.episode} · {time}
+          </span>
+          {typeof entry.media.score === 'number' && entry.media.score > 0 && (
+            <span className="font-semibold text-text">
+              <span className="text-[#fbbf24]">★</span> {entry.media.score.toFixed(1)}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isFuture && nowSec !== null ? (
+            <span
+              className={cn(
+                'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                isNextHighlight
+                  ? 'accent-gradient text-white'
+                  : 'border border-border bg-elevated text-accent',
+              )}
+            >
+              {isNextHighlight ? `Next · ${formatCountdown(entry.airingAt - nowSec)}` : formatCountdown(entry.airingAt - nowSec)}
+            </span>
+          ) : (
+            <span className="inline-block text-[11px] font-medium text-muted">
+              Aired
+            </span>
+          )}
+          <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 const WEEKDAYS = [
   { key: 'monday', short: 'Mon' },
@@ -314,64 +411,19 @@ export function HomeAiringWeek({ schedule }: { schedule: AiringScheduleEntry[] }
           </div>
         ) : (
           dayItems.map(({ entry, time }, idx) => {
-            const title = getAnimeTitle(entry.media);
-            const poster = getPosterUrl(entry.media);
             const isFuture = nowSec !== null && entry.airingAt > nowSec;
             const isNextHighlight = Boolean(activeDayMeta?.isToday && isFuture && idx === 0);
 
             return (
-              <Link
+              <AiringWeekCard
                 key={entry.id}
-                href={`/anime/${entry.media.id}`}
-                className={cn(
-                  'flex min-h-[92px] items-center gap-3.5 rounded-2xl border bg-card p-3.5 transition-all focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none',
-                  activeDayMeta?.isToday
-                    ? 'border-[#7c3aed]/55 shadow-[0_0_16px_rgba(124,58,237,0.2)] hover:border-[#a855f7] hover:shadow-[0_0_24px_rgba(168,85,247,0.38)] focus-visible:shadow-[0_0_24px_rgba(168,85,247,0.38)] motion-reduce:shadow-none'
-                    : 'border-border hover:border-accent/60',
-                )}
-              >
-                <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl bg-elevated">
-                  {poster ? (
-                    <Image
-                      src={poster}
-                      alt={title}
-                      fill
-                      unoptimized
-                      sizes="48px"
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="accent-gradient flex h-full w-full items-center justify-center font-heading text-base font-bold text-white">
-                      {title.slice(0, 1)}
-                    </div>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="line-clamp-1 font-heading text-sm font-semibold text-text">
-                    {title}
-                  </p>
-                  <p className="text-xs text-muted tabular-nums">
-                    Ep {entry.episode} · {time}
-                  </p>
-                  {isFuture && nowSec !== null ? (
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums',
-                        isNextHighlight
-                          ? 'accent-gradient text-white'
-                          : 'border border-border bg-elevated text-accent',
-                      )}
-                    >
-                      {isNextHighlight ? `Next · ${formatCountdown(entry.airingAt - nowSec)}` : formatCountdown(entry.airingAt - nowSec)}
-                    </span>
-                  ) : (
-                    <span className="inline-block text-[11px] font-medium text-muted">
-                      Aired
-                    </span>
-                  )}
-                </div>
-              </Link>
+                entry={entry}
+                time={time}
+                nowSec={nowSec}
+                isToday={Boolean(activeDayMeta?.isToday)}
+                isNextHighlight={isNextHighlight}
+                libEntry={entries.get(entry.media.id)}
+              />
             );
           })
         )}

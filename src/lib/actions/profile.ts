@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import { isAdminUser } from '@/lib/auth/roles';
 import { isAllowedAvatarUrl } from '@/config/characterAvatars';
 import { extractOwnedAvatarStoragePath } from './avatarUtils';
@@ -111,24 +112,58 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Not authenticated' };
 
-  const [libRes, followsRes, dubRes] = await Promise.all([
-    supabase
-      .from('library_entries')
-      .select('anilist_id, status, genres, format, episodes_total, duration_minutes, year, title, image_url')
-      .eq('user_id', user.id),
-    supabase
-      .from('release_follows')
-      .select('anilist_id, title, image_url, start_date')
-      .eq('user_id', user.id),
-    supabase
-      .from('dub_watches')
-      .select('anilist_id, title, image_url, last_dub_status')
-      .eq('user_id', user.id),
+  const [libWithStudiosRes, followsRes, dubRes] = await Promise.all([
+    fetchAllSupabaseRows<InsightLibraryRow>((from, to) =>
+      supabase
+        .from('library_entries')
+        .select('anilist_id, status, genres, studios, format, episodes_total, duration_minutes, year, title, image_url')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllSupabaseRows<{
+      anilist_id: number;
+      title: string | null;
+      image_url: string | null;
+      start_date: string | null;
+    }>((from, to) =>
+      supabase
+        .from('release_follows')
+        .select('anilist_id, title, image_url, start_date')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllSupabaseRows<{
+      anilist_id: number;
+      title: string | null;
+      image_url: string | null;
+      last_dub_status: string;
+    }>((from, to) =>
+      supabase
+        .from('dub_watches')
+        .select('anilist_id, title, image_url, last_dub_status')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
+
+  let libRes = libWithStudiosRes;
+  if (libRes.error && libRes.error.message.toLowerCase().includes('studios')) {
+    libRes = await fetchAllSupabaseRows<InsightLibraryRow>((from, to) =>
+      supabase
+        .from('library_entries')
+        .select('anilist_id, status, genres, format, episodes_total, duration_minutes, year, title, image_url')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    );
+  }
 
   if (libRes.error) return { error: libRes.error.message };
 
-  const libRows = (libRes.data ?? []) as InsightLibraryRow[];
+  const libRows = libRes.data;
 
   // Lazy batch backfill for missing genres (capped at 25 per call; skip already-attempted empty [])
   const needsBackfill = libRows
@@ -185,12 +220,16 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
           .in('anilist_id', startedIds)
       : Promise.resolve({ data: [] as Array<{ series_root_id: number }> }),
     userAnimeIds.size > 0
-      ? admin
-          .from('entity_works_cache')
-          .select('entity_id, works')
-          .eq('entity_type', 'studio')
-          .eq('is_finished', true)
-      : Promise.resolve({ data: [] as Array<{ entity_id: number; works: Array<{ id?: number }> }> }),
+      ? fetchAllSupabaseRows<{ entity_id: number; works: Array<{ id?: number }> }>((from, to) =>
+          admin
+            .from('entity_works_cache')
+            .select('entity_id, works')
+            .eq('entity_type', 'studio')
+            .eq('is_finished', true)
+            .order('entity_id', { ascending: true })
+            .range(from, to),
+        )
+      : Promise.resolve({ data: [] as Array<{ entity_id: number; works: Array<{ id?: number }> }>, error: null }),
     userAnimeIds.size > 0
       ? getStudiosAndCreators().catch(() => ({ studios: [], creators: [] }))
       : Promise.resolve({ studios: [], creators: [] }),
@@ -208,7 +247,11 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
     if (!entry) continue;
     const epLabel = ws.next_episode ? `Ep ${ws.next_episode}` : 'Next episode';
     const dt = new Date(ws.next_airing_at * 1000);
-    const timeLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const timeLabel = dt.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
     comingUp.push({
       anilistId: ws.anilist_id,
       title: entry.title || `Anime #${ws.anilist_id}`,
@@ -254,27 +297,30 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
   }
   comingUp.sort((a, b) => a.sortKey - b.sortKey);
 
-  // 2. Most watched studios (from cached studio works + studio directory)
-  const studioNameById = new Map(directoryRes.studios.map((s) => [s.id, s.name]));
-  const studioCounts: Array<{ name: string; count: number }> = [];
-  for (const row of (studioCacheRes.data ?? []) as Array<{
-    entity_id: number;
-    works: Array<{ id?: number }>;
-  }>) {
-    const name = studioNameById.get(row.entity_id);
-    if (!name || !Array.isArray(row.works)) continue;
-    const seenIds = new Set<number>();
-    for (const w of row.works) {
-      if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) {
-        seenIds.add(w.id);
+  // 2. Most watched studios (prefer per-entry studios column when populated, else fallback to entity_works_cache)
+  let topStudios = insights.topStudiosFromRows;
+  if (topStudios.length === 0) {
+    const studioNameById = new Map(directoryRes.studios.map((s) => [s.id, s.name]));
+    const studioCounts: Array<{ name: string; count: number }> = [];
+    for (const row of (studioCacheRes.data ?? []) as Array<{
+      entity_id: number;
+      works: Array<{ id?: number }>;
+    }>) {
+      const name = studioNameById.get(row.entity_id);
+      if (!name || !Array.isArray(row.works)) continue;
+      const seenIds = new Set<number>();
+      for (const w of row.works) {
+        if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) {
+          seenIds.add(w.id);
+        }
+      }
+      if (seenIds.size > 0) {
+        studioCounts.push({ name, count: seenIds.size });
       }
     }
-    if (seenIds.size > 0) {
-      studioCounts.push({ name, count: seenIds.size });
-    }
+    studioCounts.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    topStudios = studioCounts.slice(0, 3);
   }
-  studioCounts.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const topStudios = studioCounts.slice(0, 3);
 
   // 3. Missing from your series (unwatched released seasons/movies from started series)
   const missingFromSeries: MissingSeriesItem[] = [];
@@ -291,11 +337,25 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
         .from('anime_series')
         .select('root_anilist_id, title')
         .in('root_anilist_id', rootIds),
-      supabase
-        .from('anime_series_members')
-        .select('anilist_id, series_root_id, title, format, raw_status, year, image_url, position, is_main_season')
-        .in('series_root_id', rootIds)
-        .order('position', { ascending: true }),
+      fetchAllSupabaseRows<{
+        anilist_id: number;
+        series_root_id: number;
+        title: string;
+        format: string | null;
+        raw_status: string | null;
+        year: number | null;
+        image_url: string | null;
+        is_main_season: boolean;
+      }>((from, to) =>
+        supabase
+          .from('anime_series_members')
+          .select('anilist_id, series_root_id, title, format, raw_status, year, image_url, position, is_main_season')
+          .in('series_root_id', rootIds)
+          .order('series_root_id', { ascending: true })
+          .order('position', { ascending: true })
+          .order('anilist_id', { ascending: true })
+          .range(from, to),
+      ),
     ]);
 
     const seriesTitleMap = new Map(

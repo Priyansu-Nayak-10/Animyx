@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AniListError, getAnimeDetail } from '@/lib/anilist/client';
 import { getAnimeWatchOrder } from '@/lib/anilist/watchOrder';
-import { getDubStatus } from '@/lib/dubs/mydublist';
+import { getDubStatus, getDubStatusMap } from '@/lib/dubs/mydublist';
 import { AnimeDetailClient } from '@/components/anime/AnimeDetailClient';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
@@ -41,15 +41,21 @@ async function AnimeDetailCore({ anilistId }: { anilistId: number }) {
     }
     return <SectionError message="Can't reach the anime service right now" />;
   }
-  const [dubStatus, watchOrder] = await Promise.all([
+  const recMalIds = anime.recommendations
+    .slice(0, 6)
+    .map((r) => r.malId)
+    .filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0);
+  const [dubStatus, watchOrder, recDubStatuses] = await Promise.all([
     getDubStatus(anime.malId),
     getAnimeWatchOrder(anime),
+    getDubStatusMap(recMalIds),
   ]);
   return (
     <AnimeDetailClient
       anime={anime}
       dubStatus={dubStatus}
       watchOrder={watchOrder}
+      recDubStatuses={recDubStatuses}
     />
   );
 }

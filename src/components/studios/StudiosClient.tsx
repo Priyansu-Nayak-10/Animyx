@@ -17,7 +17,27 @@ import {
   X,
 } from 'lucide-react';
 import { AddToListMenu } from '@/components/anime/AddToListMenu';
-import { CardStatusBadge } from '@/components/ui/CardStatusBadge';
+import { CardStatusBadge, SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+
+function WorkAudioBadges({
+  malId,
+  rawStatus,
+  status,
+  compact = false,
+  className,
+}: {
+  malId?: number | null;
+  rawStatus?: string | null;
+  status?: string | null;
+  compact?: boolean;
+  className?: string;
+}) {
+  const dubStatus = useDubStatus(malId);
+  const hasSub = hasAnimeReleasedEpisode({ rawStatus, status });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
+  return <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact={compact} className={className} />;
+}
 import { Paginator } from '@/components/discover/Paginator';
 import {
   getEntityFollowsAction,
@@ -37,7 +57,7 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { PageHero } from '@/components/ui/PageHero';
 import { useToast } from '@/components/ui/Toast';
 import { getReleaseBadgeMeta, STATUS_META } from '@/components/library/libraryUtils';
-import { formatStartDateString, getAnimeSynopsis } from '@/lib/utils';
+import { formatStartDateString, getAnimeSynopsis, getPreferredScrollBehavior } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 
 const LEADERBOARD_LIMIT = 16;
@@ -1231,6 +1251,12 @@ export function StudiosClient({
                         duration_minutes: w.duration,
                         score: w.score,
                         genres: w.genres,
+                        studios:
+                          w.studios.length > 0
+                            ? w.studios
+                            : kind === 'studios' && activeItem?.name
+                              ? [activeItem.name]
+                              : [],
                         airing_status: w.status,
                         synopsis: w.synopsis || null,
                         year: w.year,
@@ -1347,10 +1373,13 @@ export function StudiosClient({
                                 />
                               ) : null}
 
-                              {/* Bottom-Left Format Pill */}
-                              <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/15 bg-[#08060F]/85 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-200 backdrop-blur-md">
-                                {formatMediaFormat(w.format)}
-                              </span>
+                              {/* Bottom-Left Format Pill + SUB/DUB */}
+                              <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-1">
+                                <span className="rounded-md border border-white/15 bg-[#08060F]/85 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-200 backdrop-blur-md">
+                                  {formatMediaFormat(w.format)}
+                                </span>
+                                <WorkAudioBadges malId={w.malId} rawStatus={w.rawStatus} status={w.status} compact />
+                              </div>
 
                               {/* Bottom-Right Airing Badge */}
                               {releaseBadge?.label === 'Airing' && (
@@ -1556,6 +1585,7 @@ export function StudiosClient({
                                     {roleLine}
                                   </span>
                                 )}
+                                <WorkAudioBadges malId={w.malId} rawStatus={w.rawStatus} status={w.status} compact />
                               </div>
                             </div>
                           </button>
@@ -1587,20 +1617,14 @@ export function StudiosClient({
                           ) : (
                             <div className="shrink-0">
                               {/* Desktop: badge by default, replaced by interactive menu on hover/focus */}
-                              {statusMeta && (
-                                <span
+                              {entry && (
+                                <CardStatusBadge
+                                  status={entry.status}
                                   className={cn(
-                                    'hidden rounded-full px-2.5 py-1 text-[11px] font-semibold [@media(hover:hover)]:inline-flex [@media(hover:hover)]:group-hover:hidden group-has-[:focus-visible]:hidden',
+                                    'hidden [@media(hover:hover)]:inline-flex [@media(hover:hover)]:group-hover:hidden group-has-[:focus-visible]:hidden',
                                     isMenuOpen && '[@media(hover:hover)]:hidden',
                                   )}
-                                  style={{
-                                    color: statusMeta.color,
-                                    backgroundColor: statusMeta.bg,
-                                    border: `1px solid ${statusMeta.border}`,
-                                  }}
-                                >
-                                  {statusMeta.label}
-                                </span>
+                                />
                               )}
                               <div
                                 className={cn(
@@ -1630,7 +1654,7 @@ export function StudiosClient({
                     hasNextPage={safePage < totalPages || isInitialIncomplete}
                     onPageChange={(nextPage) => {
                       setCurrentPage(Math.max(1, nextPage));
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
                     }}
                   />
                 </div>
@@ -1696,6 +1720,15 @@ export function StudiosClient({
                   <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-200">
                     {isUpcomingWork(modalWork) ? 'Upcoming' : modalWork.year}
                   </span>
+                  <WorkAudioBadges
+                    malId={modalWork.malId}
+                    rawStatus={modalWork.rawStatus}
+                    status={modalWork.status}
+                    compact
+                  />
+                  {entries.get(modalWork.id) && (
+                    <CardStatusBadge status={entries.get(modalWork.id)!.status} />
+                  )}
                 </div>
                 <span className="font-mono text-xs font-bold text-amber-300">
                   {modalWork.score ? `★ ${modalWork.score.toFixed(1)}` : 'NR'}

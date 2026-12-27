@@ -5,9 +5,106 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { WatchOrderItem } from '@/lib/anilist/watchOrder';
 import type { FuzzyDate } from '@/lib/anilist/types';
-import { useLibrary } from '@/components/providers/LibraryProvider';
-import { CardStatusBadge } from '@/components/ui/CardStatusBadge';
+import { useLibrary, type DubWatchEntry, type LibraryEntry } from '@/components/providers/LibraryProvider';
+import { useDubStatus } from '@/lib/dubs/useDubStatus';
+import { CardStatusBadge, SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { cn } from '@/lib/utils';
+
+function WatchOrderItemRow({
+  item,
+  idx,
+  isCurrent,
+  releaseLabel,
+  entry,
+  dubWatch,
+}: {
+  item: WatchOrderItem;
+  idx: number;
+  isCurrent: boolean;
+  releaseLabel: string;
+  entry: LibraryEntry | undefined;
+  dubWatch: DubWatchEntry | undefined;
+}) {
+  const dubStatus = useDubStatus(item.malId);
+  const hasSub = hasAnimeReleasedEpisode({ status: item.status });
+  const hasDub = dubStatus === 'full' || dubStatus === 'partial';
+
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-3 rounded-[14px] border p-2.5 transition-all',
+        isCurrent
+          ? 'border-[#a855f7] bg-[#17102b] shadow-[0_0_18px_rgba(192,38,211,0.28)]'
+          : 'border-[rgba(196,181,253,0.12)] bg-[#0f0f18] hover:translate-x-1 hover:border-[rgba(124,58,237,0.5)]',
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
+          isCurrent
+            ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white'
+            : 'bg-[#191927] text-[#a9a5c4]',
+        )}
+      >
+        {idx + 1}
+      </span>
+      <div
+        className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden bg-[#191927]"
+        style={{
+          clipPath:
+            'polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%)',
+        }}
+      >
+        {item.image && (
+          <Image
+            src={item.image}
+            alt=""
+            fill
+            unoptimized
+            sizes="40px"
+            className="object-cover"
+          />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-[#f5f3ff]">
+            {item.title}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#a9a5c4]">
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                isCurrent
+                  ? 'bg-[#a855f7]/25 text-[#e9d5ff]'
+                  : 'border border-[rgba(124,58,237,0.36)] bg-[rgba(124,58,237,0.16)] text-[#c4b5fd]',
+              )}
+            >
+              {isCurrent ? 'Current' : item.relationLabel}
+            </span>
+            {typeof item.score === 'number' && item.score > 0 && (
+              <span className="font-semibold text-[#f5f3ff] tabular-nums">
+                <span className="text-[#fbbf24]">★</span> {item.score.toFixed(1)}
+              </span>
+            )}
+            {item.format && <span>{item.format === 'TV_SHORT' ? 'TV Short' : item.format}</span>}
+            {item.episodes && (
+              <span className="tabular-nums">· {item.episodes} eps</span>
+            )}
+            <span className="tabular-nums">· {releaseLabel}</span>
+          </div>
+        </div>
+        {(entry || dubWatch || hasSub || hasDub) && (
+          <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 sm:justify-end">
+            <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />
+            {entry && <CardStatusBadge status={entry.status} />}
+            {dubWatch && <CardStatusBadge status="waiting_for_dub" />}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 const DESKTOP_SCROLL_THRESHOLD = 4;
 const MOBILE_WINDOW_SIZE = 4;
@@ -186,73 +283,14 @@ export function WatchOrderSection({
             const dubWatch = user ? dubWatches.get(item.id) : undefined;
 
             const rowContent = (
-              <div
-                className={cn(
-                  'flex items-center gap-3 rounded-[14px] border p-2.5 transition-all',
-                  isCurrent
-                    ? 'border-[#a855f7] bg-[#17102b] shadow-[0_0_18px_rgba(192,38,211,0.28)]'
-                    : 'border-[rgba(196,181,253,0.12)] bg-[#0f0f18] hover:translate-x-1 hover:border-[rgba(124,58,237,0.5)]',
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
-                    isCurrent
-                      ? 'bg-[linear-gradient(135deg,#7c3aed,#c026d3)] text-white'
-                      : 'bg-[#191927] text-[#a9a5c4]',
-                  )}
-                >
-                  {idx + 1}
-                </span>
-                <div
-                  className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden bg-[#191927]"
-                  style={{
-                    clipPath:
-                      'polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%)',
-                  }}
-                >
-                  {item.image && (
-                    <Image
-                      src={item.image}
-                      alt=""
-                      fill
-                      unoptimized
-                      sizes="40px"
-                      className="object-cover"
-                    />
-                  )}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#f5f3ff]">
-                      {item.title}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#a9a5c4]">
-                      <span
-                        className={cn(
-                          'rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                          isCurrent
-                            ? 'bg-[#a855f7]/25 text-[#e9d5ff]'
-                            : 'border border-[rgba(124,58,237,0.36)] bg-[rgba(124,58,237,0.16)] text-[#c4b5fd]',
-                        )}
-                      >
-                        {isCurrent ? 'Current' : item.relationLabel}
-                      </span>
-                      {item.format && <span>{item.format}</span>}
-                      {item.episodes && (
-                        <span className="tabular-nums">· {item.episodes} eps</span>
-                      )}
-                      <span className="tabular-nums">· {releaseLabel}</span>
-                    </div>
-                  </div>
-                  {(entry || dubWatch) && (
-                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 sm:justify-end">
-                      {entry && <CardStatusBadge status={entry.status} />}
-                      {dubWatch && <CardStatusBadge status="waiting_for_dub" />}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <WatchOrderItemRow
+                item={item}
+                idx={idx}
+                isCurrent={isCurrent}
+                releaseLabel={releaseLabel}
+                entry={entry}
+                dubWatch={dubWatch}
+              />
             );
 
             return (

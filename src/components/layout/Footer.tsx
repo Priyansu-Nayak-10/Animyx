@@ -5,8 +5,9 @@ const MAIN_LINKS = [
   { href: '/', label: 'Home' },
   { href: '/explore', label: 'Explore' },
   { href: '/calendar', label: 'Calendar' },
-  { href: '/library', label: 'Library' },
   { href: '/updates', label: 'Updates' },
+  { href: '/library', label: 'Library' },
+  { href: '/insights', label: 'Insights' },
   { href: '/profile', label: 'Profile' },
 ];
 

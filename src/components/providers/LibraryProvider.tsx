@@ -16,6 +16,7 @@ import type { User } from '@supabase/supabase-js';
 import { LogIn, X } from 'lucide-react';
 import { safeNext } from '@/lib/auth/safeNext';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import type { LibraryStatus } from '@/components/ui/StatusBadge';
 import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import { useToast } from '@/components/ui/Toast';
@@ -166,9 +167,30 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setDataError(null);
       try {
         const [libRes, followRes, dubRes, profileRes] = await Promise.all([
-          supabase.from('library_entries').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
-          supabase.from('release_follows').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
-          supabase.from('dub_watches').select('*').eq('user_id', uid).order('updated_at', { ascending: false }),
+          fetchAllSupabaseRows<LibraryEntry>((from, to) =>
+            supabase
+              .from('library_entries')
+              .select('*')
+              .eq('user_id', uid)
+              .order('anilist_id', { ascending: true })
+              .range(from, to),
+          ),
+          fetchAllSupabaseRows<ReleaseFollowEntry>((from, to) =>
+            supabase
+              .from('release_follows')
+              .select('*')
+              .eq('user_id', uid)
+              .order('anilist_id', { ascending: true })
+              .range(from, to),
+          ),
+          fetchAllSupabaseRows<DubWatchEntry>((from, to) =>
+            supabase
+              .from('dub_watches')
+              .select('*')
+              .eq('user_id', uid)
+              .order('anilist_id', { ascending: true })
+              .range(from, to),
+          ),
           supabase.from('profiles').select('username, avatar_url, timezone').eq('id', uid).maybeSingle(),
         ]);
 
@@ -176,13 +198,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setDataError('Could not load your library right now. Please try again.');
         }
 
-        const libRows = (!libRes.error && libRes.data ? libRes.data : []) as LibraryEntry[];
-        const followRows = (!followRes.error && followRes.data ? followRes.data : []) as ReleaseFollowEntry[];
-        const dubRows = (!dubRes.error && dubRes.data ? dubRes.data : []) as DubWatchEntry[];
+        const libRows = libRes.error ? null : libRes.data;
+        const followRows = followRes.error ? null : followRes.data;
+        const dubRows = dubRes.error ? null : dubRes.data;
 
-        setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
-        setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
-        setDubWatches(new Map(dubRows.map((r) => [r.anilist_id, { ...r, genres: r.genres ?? [] }])));
+        if (libRows) {
+          setEntries(new Map(libRows.map((r) => [r.anilist_id, { ...r, tags: r.tags ?? [] }])));
+        }
+        if (followRows) {
+          setFollows(new Map(followRows.map((r) => [r.anilist_id, r])));
+        }
+        if (dubRows) {
+          setDubWatches(new Map(dubRows.map((r) => [r.anilist_id, { ...r, genres: r.genres ?? [] }])));
+        }
         let resolvedProfile = profileRes.data as {
           username?: string | null;
           avatar_url?: string | null;
@@ -203,8 +231,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
         // Lazy backfill for rows missing snapshots
         const missingIds = [
-          ...libRows.filter((r) => !r.title).map((r) => r.anilist_id),
-          ...followRows.filter((r) => !r.title).map((r) => r.anilist_id),
+          ...(libRows ?? []).filter((r) => !r.title).map((r) => r.anilist_id),
+          ...(followRows ?? []).filter((r) => !r.title).map((r) => r.anilist_id),
         ];
         if (missingIds.length > 0) {
           void backfillMissingSnapshotsAction(missingIds).then(({ updated }) => {
@@ -380,7 +408,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         return next;
       });
 
-      const res = await removeLibraryEntryAction(malId);
+      let res: Awaited<ReturnType<typeof removeLibraryEntryAction>>;
+      try {
+        res = await removeLibraryEntryAction(malId);
+      } catch {
+        if (prev) setEntries((cur) => new Map(cur).set(malId, prev));
+        showToast('Could not remove from library. Please try again.', 'error');
+        return;
+      }
       if (res.error) {
         if (prev) setEntries((cur) => new Map(cur).set(malId, prev));
         showToast(res.error, 'error');
@@ -402,7 +437,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const nextVal = !(prev.notify_episodes ?? true);
       setEntries((cur) => new Map(cur).set(anilistId, { ...prev, notify_episodes: nextVal }));
 
-      const res = await toggleLibraryBellAction(anilistId, nextVal);
+      let res: Awaited<ReturnType<typeof toggleLibraryBellAction>>;
+      try {
+        res = await toggleLibraryBellAction(anilistId, nextVal);
+      } catch {
+        setEntries((cur) => new Map(cur).set(anilistId, prev));
+        showToast('Could not update episode alerts. Please try again.', 'error');
+        return;
+      }
       if (res.error) {
         setEntries((cur) => new Map(cur).set(anilistId, prev));
         showToast(res.error, 'error');
@@ -452,7 +494,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         );
       }
 
-      const res = await toggleFollowAction(anilistId, snapshot);
+      let res: Awaited<ReturnType<typeof toggleFollowAction>>;
+      try {
+        res = await toggleFollowAction(anilistId, snapshot);
+      } catch {
+        setFollows((cur) => {
+          const rollback = new Map(cur);
+          if (prev) rollback.set(anilistId, prev);
+          else rollback.delete(anilistId);
+          return rollback;
+        });
+        showToast('Could not update follow status. Please try again.', 'error');
+        return;
+      }
       if (res.error) {
         setFollows((cur) => {
           const rollback = new Map(cur);
@@ -511,7 +565,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setDubWatches((cur) => new Map(cur).set(anilistId, optimistic));
       }
 
-      const res = await toggleDubWatchAction(anilistId, snapshot, knownDubStatus);
+      let res: Awaited<ReturnType<typeof toggleDubWatchAction>>;
+      try {
+        res = await toggleDubWatchAction(anilistId, snapshot, knownDubStatus);
+      } catch {
+        setDubWatches((cur) => {
+          const next = new Map(cur);
+          if (prev) next.set(anilistId, prev);
+          else next.delete(anilistId);
+          return next;
+        });
+        showToast('Could not update Dub Watch. Please try again.', 'error');
+        return;
+      }
       if (res.error) {
         setDubWatches((cur) => {
           const next = new Map(cur);
@@ -546,7 +612,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         next.delete(anilistId);
         return next;
       });
-      const res = await removeDubWatchAction(anilistId);
+      let res: Awaited<ReturnType<typeof removeDubWatchAction>>;
+      try {
+        res = await removeDubWatchAction(anilistId);
+      } catch {
+        if (prev) setDubWatches((cur) => new Map(cur).set(anilistId, prev));
+        showToast('Could not remove from Dub Watch. Please try again.', 'error');
+        return;
+      }
       if (res.error) {
         if (prev) setDubWatches((cur) => new Map(cur).set(anilistId, prev));
         showToast(res.error, 'error');
@@ -664,7 +737,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         return next;
       });
 
-      const res = await updateLibraryTagsBatchAction(anilistIds, op);
+      let res: Awaited<ReturnType<typeof updateLibraryTagsBatchAction>>;
+      try {
+        res = await updateLibraryTagsBatchAction(anilistIds, op);
+      } catch {
+        setEntries((cur) => {
+          const reconciled = new Map(cur);
+          for (const [id, prev] of prevSnapshots) {
+            reconciled.set(id, prev);
+          }
+          return reconciled;
+        });
+        showToast('Could not update tags. Please try again.', 'error');
+        return false;
+      }
       if (res.error) {
         setEntries((cur) => {
           const reconciled = new Map(cur);

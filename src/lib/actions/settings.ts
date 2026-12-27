@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
 import { isAdminUser, type BotEnv } from '@/lib/auth/roles';
 import { getAnimeByMalIds } from '@/lib/anilist/client';
 import { seedWatchBaselineForImportedAnime } from '@/lib/notifications/watchState';
@@ -288,17 +289,17 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
   const unmatched = cleanRows.length - matchedRows.length;
   const anilistIds = matchedRows.map((m) => m.anime.id);
 
-  const existingMap = new Map<number, { anilist_id: number; tags: string[] | null }>();
+  const existingMap = new Map<number, { anilist_id: number; tags: string[] | null; studios: string[] | null }>();
   if (anilistIds.length > 0) {
     const { data: existingRows, error: fetchErr } = await supabase
       .from('library_entries')
-      .select('anilist_id, tags')
+      .select('anilist_id, tags, studios')
       .eq('user_id', user.id)
       .in('anilist_id', anilistIds);
 
     if (fetchErr) return { error: fetchErr.message };
     for (const e of existingRows ?? []) {
-      existingMap.set(e.anilist_id as number, e as { anilist_id: number; tags: string[] | null });
+      existingMap.set(e.anilist_id as number, e as { anilist_id: number; tags: string[] | null; studios: string[] | null });
     }
   }
 
@@ -310,7 +311,14 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
 
   for (const { row, anime } of matchedRows) {
     const existing = existingMap.get(anime.id);
-    const snap = animeToSnapshot(anime);
+    const { studios: snapStudios, ...baseSnap } = animeToSnapshot(anime);
+    const resolvedStudios =
+      Array.isArray(snapStudios) && snapStudios.length > 0
+        ? snapStudios
+        : Array.isArray(existing?.studios) && existing.studios.length > 0
+          ? existing.studios
+          : null;
+    const snap = resolvedStudios ? { ...baseSnap, studios: resolvedStudios } : baseSnap;
     if (existing) {
       updated += 1;
       const mergedTags = Array.from(new Set([...(existing.tags ?? []), ...row.tags]));
@@ -364,9 +372,30 @@ export async function exportUserDataAction(format: 'json' | 'csv') {
   if (!user) return { error: 'Not authenticated' };
 
   const [libRes, followsRes, entityFollowsRes] = await Promise.all([
-    supabase.from('library_entries').select('*').eq('user_id', user.id),
-    supabase.from('release_follows').select('*').eq('user_id', user.id),
-    supabase.from('entity_follows').select('*').eq('user_id', user.id),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      supabase
+        .from('library_entries')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      supabase
+        .from('release_follows')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('anilist_id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllSupabaseRows<Record<string, unknown>>((from, to) =>
+      supabase
+        .from('entity_follows')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('entity_id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
   const dateStr = new Date().toISOString().slice(0, 10);

@@ -376,4 +376,23 @@ describe('groupCompletedEntries filtering, exclusions, and sorting', () => {
     expect(stack?.entries.map((e) => e.anilist_id)).toEqual([1, 2]);
     expect(seriesOnly.groups.some((g) => g.entries[0].anilist_id === 99)).toBe(true);
   });
+
+  it('shows a stack under All tags when any season has a tag, and filters by tag cleanly', () => {
+    const entries = [
+      makeEntry(1, 'Alpha S1', { format: 'TV', tags: ['Peak'] }),
+      makeEntry(2, 'Alpha S2', { format: 'TV', tags: [] }),
+      makeEntry(99, 'Other Show', { format: 'TV', tags: ['Chill'] }),
+    ];
+
+    const allTags = groupCompletedEntries(entries, seriesMap, { tagFilter: '' });
+    const stack = allTags.groups.find((g) => g.kind === 'stack');
+    expect(stack?.entries.map((e) => e.anilist_id)).toEqual([1, 2]);
+
+    const filtered = groupCompletedEntries(entries, seriesMap, { tagFilter: 'Peak' });
+    expect(filtered.groups).toHaveLength(1);
+    expect(filtered.groups[0].entries.map((e) => e.anilist_id)).toEqual([1]);
+
+    const unmatched = groupCompletedEntries(entries, seriesMap, { tagFilter: 'Missing' });
+    expect(unmatched.groups).toHaveLength(0);
+  });
 });

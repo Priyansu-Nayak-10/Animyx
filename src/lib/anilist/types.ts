@@ -61,10 +61,13 @@ export interface AnimeRelation {
 
 export interface AnimeRecommendation {
   id: number;
+  malId?: number | null;
   title: string;
   image: string;
   score: number | null;
   format: string | null;
+  status?: AnimeStatus;
+  rawStatus?: AniListMediaStatus | null;
 }
 
 export interface AnimeCharacter {

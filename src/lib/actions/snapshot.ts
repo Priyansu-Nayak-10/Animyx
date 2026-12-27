@@ -10,6 +10,7 @@ export interface AnimeSnapshot {
   duration_minutes?: number | null;
   score: number | null;
   genres?: string[];
+  studios?: string[];
   airing_status: string | null;
   synopsis?: string | null;
   year?: number | null;
@@ -25,6 +26,7 @@ export function animeToSnapshot(anime: Anime): AnimeSnapshot {
     duration_minutes: anime.duration ?? null,
     score: anime.score ?? null,
     genres: anime.genres ?? [],
+    studios: anime.studios ?? [],
     airing_status: anime.status ?? null,
     synopsis: anime.synopsis || null,
     year: anime.year ?? null,
@@ -45,6 +47,7 @@ export async function fetchAnimeSnapshot(anilistId: number): Promise<AnimeSnapsh
       duration_minutes: null,
       score: null,
       genres: [],
+      studios: [],
       airing_status: null,
       synopsis: null,
       year: null,
