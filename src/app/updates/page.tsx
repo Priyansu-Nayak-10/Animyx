@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import { getAnimeUpdatesWithFallback } from '@/lib/anilist/features';
 import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 import { UpdatesClient } from '@/components/updates/UpdatesClient';
-import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
+import UpdatesLoading from './loading';
 
 export const metadata: Metadata = {
   title: 'Updates',
@@ -49,7 +49,7 @@ async function UpdatesSection() {
 
 export default function UpdatesPage() {
   return (
-    <Suspense fallback={<AnimeRowSkeleton count={6} />}>
+    <Suspense fallback={<UpdatesLoading />}>
       <UpdatesSection />
     </Suspense>
   );

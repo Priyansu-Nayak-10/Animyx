@@ -4,8 +4,8 @@ import { getUpcomingAnimePage, getWeeklyAiringScheduleWithFallback } from '@/lib
 import { getCharacterBirthdays } from '@/lib/anilist/features';
 import { formatLastUpdatedNote } from '@/lib/anilist/persistentCache';
 import { CalendarClient } from '@/components/calendar/CalendarClient';
-import { AnimeRowSkeleton } from '@/components/ui/Skeletons';
 import { SectionError } from '@/components/ui/SectionError';
+import CalendarLoading from './loading';
 
 export const metadata: Metadata = {
   title: 'Calendar',
@@ -62,7 +62,7 @@ async function CalendarSection() {
 
 export default function CalendarPage() {
   return (
-    <Suspense fallback={<AnimeRowSkeleton count={6} />}>
+    <Suspense fallback={<CalendarLoading />}>
       <CalendarSection />
     </Suspense>
   );
