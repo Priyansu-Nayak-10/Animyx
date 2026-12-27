@@ -263,16 +263,18 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
   }>) {
     const name = studioNameById.get(row.entity_id);
     if (!name || !Array.isArray(row.works)) continue;
-    let matched = 0;
+    const seenIds = new Set<number>();
     for (const w of row.works) {
-      if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) matched += 1;
+      if (typeof w?.id === 'number' && userAnimeIds.has(w.id)) {
+        seenIds.add(w.id);
+      }
     }
-    if (matched > 0) {
-      studioCounts.push({ name, count: matched });
+    if (seenIds.size > 0) {
+      studioCounts.push({ name, count: seenIds.size });
     }
   }
   studioCounts.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const topStudios = studioCounts.slice(0, 5);
+  const topStudios = studioCounts.slice(0, 3);
 
   // 3. Missing from your series (unwatched released seasons/movies from started series)
   const missingFromSeries: MissingSeriesItem[] = [];
