@@ -219,13 +219,17 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
                   aria-selected={isActive}
                   aria-label={`Slide ${idx + 1}: ${getAnimeTitle(item)}`}
                   onClick={() => setActive(idx)}
-                  className={cn(
-                    'h-2 rounded-full transition-all cursor-pointer',
-                    isActive
-                      ? 'accent-gradient w-7'
-                      : 'w-2 bg-white/30 hover:bg-white/60',
-                  )}
-                />
+                  className="flex min-h-11 min-w-6 items-center justify-center px-1 cursor-pointer"
+                >
+                  <span
+                    className={cn(
+                      'block h-2 rounded-full transition-all',
+                      isActive
+                        ? 'accent-gradient w-7'
+                        : 'w-2 bg-white/30 hover:bg-white/60',
+                    )}
+                  />
+                </button>
               );
             })}
           </div>

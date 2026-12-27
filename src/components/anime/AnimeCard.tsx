@@ -323,7 +323,7 @@ export function AnimeCard({
               });
             }}
             className={cn(
-              'absolute top-2 right-2 z-30 inline-flex min-h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]',
+              'absolute top-2 right-2 z-30 inline-flex min-h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold backdrop-blur-md cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] after:absolute after:-inset-2 after:content-[""]',
               isFollowing
                 ? 'border-accent bg-accent-tint text-accent'
                 : 'border-white/15 bg-bg/85 text-text transition-colors hover:border-accent hover:text-accent motion-reduce:transition-none',

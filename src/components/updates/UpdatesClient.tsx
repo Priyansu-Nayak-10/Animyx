@@ -403,7 +403,7 @@ export function UpdatesClient({
                   disabled={isRefreshing}
                   title="Refresh AniList feed"
                   aria-label="Refresh AniList feed"
-                  className="flex h-5 w-5 items-center justify-center rounded-full text-[#C084FC] transition-colors hover:bg-purple-500/25 hover:text-white disabled:opacity-50 cursor-pointer"
+                  className="relative flex h-5 w-5 items-center justify-center rounded-full text-[#C084FC] transition-colors hover:bg-purple-500/25 hover:text-white disabled:opacity-50 cursor-pointer after:absolute after:-inset-3 after:content-['']"
                 >
                   <RefreshCw
                     className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')}

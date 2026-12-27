@@ -8,6 +8,7 @@ import InsightsLoading from './loading';
 
 export const metadata: Metadata = {
   title: 'Insights',
+  description: 'Your anime library breakdown, watch stats, genres, and studios.',
 };
 
 export const dynamic = 'force-dynamic';

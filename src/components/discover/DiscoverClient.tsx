@@ -13,7 +13,7 @@ import { StudiosClient } from '@/components/studios/StudiosClient';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { AnimeCardSkeleton } from '@/components/ui/Skeletons';
-import { cn } from '@/lib/utils';
+import { cn, getPreferredScrollBehavior } from '@/lib/utils';
 import {
   doneTopLoader,
   failTopLoader,
@@ -526,7 +526,7 @@ export function DiscoverClient({
   const handlePageChange = (nextPage: number) => {
     if (nextPage === page) return;
     runFetch(values, nextPage, seed, { debounceMs: 0 });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
   };
 
   const clearQuery = () => {

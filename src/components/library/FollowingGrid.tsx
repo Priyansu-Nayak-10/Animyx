@@ -124,7 +124,7 @@ function FollowingCard({
             type="button"
             aria-label={`Unfollow ${title}`}
             onClick={() => onUnfollow(follow)}
-            className="inline-flex min-h-7 items-center gap-1 rounded-full border border-white/15 bg-[#0a0a0f]/85 px-2.5 py-0.5 text-[10px] font-semibold text-[#f5f3ff] backdrop-blur-md transition-colors hover:border-[#7f2a2a] hover:bg-[#1a1114] hover:text-[#fca5a5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer"
+            className="relative inline-flex min-h-7 items-center gap-1 rounded-full border border-white/15 bg-[#0a0a0f]/85 px-2.5 py-0.5 text-[10px] font-semibold text-[#f5f3ff] backdrop-blur-md transition-colors hover:border-[#7f2a2a] hover:bg-[#1a1114] hover:text-[#fca5a5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd] cursor-pointer after:absolute after:-inset-2 after:content-['']"
           >
             <BellOff className="h-3 w-3" aria-hidden="true" />
             <span>Unfollow</span>

@@ -3,6 +3,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
+import { getPreferredScrollBehavior } from '@/lib/utils';
 import { AnimeCard } from '@/components/anime/AnimeCard';
 
 interface HorizontalAnimeRowProps {
@@ -21,7 +22,7 @@ export function HorizontalAnimeRow({
   const scrollByAmount = (dir: -1 | 1) => {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollBy({ left: dir * 560, behavior: 'smooth' });
+    el.scrollBy({ left: dir * 560, behavior: getPreferredScrollBehavior() });
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

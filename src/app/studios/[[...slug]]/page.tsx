@@ -1,4 +1,10 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+
+export const metadata: Metadata = {
+  title: 'Studios & Creators',
+  description: 'Browse anime studios and creators on Animyx.',
+};
 
 export default async function StudiosRedirectPage({
   params,

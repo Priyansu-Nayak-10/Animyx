@@ -57,7 +57,7 @@ import { useLibrary } from '@/components/providers/LibraryProvider';
 import { PageHero } from '@/components/ui/PageHero';
 import { useToast } from '@/components/ui/Toast';
 import { getReleaseBadgeMeta, STATUS_META } from '@/components/library/libraryUtils';
-import { formatStartDateString, getAnimeSynopsis } from '@/lib/utils';
+import { formatStartDateString, getAnimeSynopsis, getPreferredScrollBehavior } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 
 const LEADERBOARD_LIMIT = 16;
@@ -1648,7 +1648,7 @@ export function StudiosClient({
                     hasNextPage={safePage < totalPages || isInitialIncomplete}
                     onPageChange={(nextPage) => {
                       setCurrentPage(Math.max(1, nextPage));
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
                     }}
                   />
                 </div>
