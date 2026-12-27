@@ -181,6 +181,7 @@ export function AnimeDetailClient({
     duration_minutes: anime.duration ?? null,
     score: anime.score ?? null,
     genres: anime.genres ?? [],
+    studios: anime.studios ?? [],
     airing_status: anime.status ?? null,
   };
 

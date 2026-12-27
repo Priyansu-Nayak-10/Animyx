@@ -289,17 +289,17 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
   const unmatched = cleanRows.length - matchedRows.length;
   const anilistIds = matchedRows.map((m) => m.anime.id);
 
-  const existingMap = new Map<number, { anilist_id: number; tags: string[] | null }>();
+  const existingMap = new Map<number, { anilist_id: number; tags: string[] | null; studios: string[] | null }>();
   if (anilistIds.length > 0) {
     const { data: existingRows, error: fetchErr } = await supabase
       .from('library_entries')
-      .select('anilist_id, tags')
+      .select('anilist_id, tags, studios')
       .eq('user_id', user.id)
       .in('anilist_id', anilistIds);
 
     if (fetchErr) return { error: fetchErr.message };
     for (const e of existingRows ?? []) {
-      existingMap.set(e.anilist_id as number, e as { anilist_id: number; tags: string[] | null });
+      existingMap.set(e.anilist_id as number, e as { anilist_id: number; tags: string[] | null; studios: string[] | null });
     }
   }
 
@@ -311,7 +311,14 @@ export async function importMalBatchAction(rows: MalImportRowInput[]) {
 
   for (const { row, anime } of matchedRows) {
     const existing = existingMap.get(anime.id);
-    const snap = animeToSnapshot(anime);
+    const { studios: snapStudios, ...baseSnap } = animeToSnapshot(anime);
+    const resolvedStudios =
+      Array.isArray(snapStudios) && snapStudios.length > 0
+        ? snapStudios
+        : Array.isArray(existing?.studios) && existing.studios.length > 0
+          ? existing.studios
+          : null;
+    const snap = resolvedStudios ? { ...baseSnap, studios: resolvedStudios } : baseSnap;
     if (existing) {
       updated += 1;
       const mergedTags = Array.from(new Set([...(existing.tags ?? []), ...row.tags]));

@@ -166,6 +166,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
                 duration_minutes: current.duration ?? null,
                 score: current.score ?? null,
                 genres: current.genres ?? [],
+                studios: current.studios ?? [],
                 airing_status: current.status ?? null,
               }}
               variant="primary"

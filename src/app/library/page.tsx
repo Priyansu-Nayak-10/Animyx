@@ -455,6 +455,7 @@ function LibraryContent() {
   const handleMarkSeasonCompleted = useCallback(
     async (member: SeriesMemberRecord) => {
       const prev = entries.get(member.anilist_id);
+      const enriched = enrichedMap[member.anilist_id];
       const snapshot = {
         title: member.title,
         image_url: member.image_url,
@@ -462,6 +463,7 @@ function LibraryContent() {
         episodes_total: member.episodes,
         airing_status: member.raw_status ?? 'Finished',
         year: member.year,
+        ...(enriched?.studios?.length ? { studios: enriched.studios } : {}),
       };
 
       const ok = await updateLibraryEntry(
@@ -491,7 +493,7 @@ function LibraryContent() {
         },
       });
     },
-    [entries, updateLibraryEntry, removeLibraryEntry, showToast],
+    [entries, enrichedMap, updateLibraryEntry, removeLibraryEntry, showToast],
   );
 
   const excludedCompletedEntries = useMemo(

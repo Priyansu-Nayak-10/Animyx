@@ -1251,6 +1251,12 @@ export function StudiosClient({
                         duration_minutes: w.duration,
                         score: w.score,
                         genres: w.genres,
+                        studios:
+                          w.studios.length > 0
+                            ? w.studios
+                            : kind === 'studios' && activeItem?.name
+                              ? [activeItem.name]
+                              : [],
                         airing_status: w.status,
                         synopsis: w.synopsis || null,
                         year: w.year,

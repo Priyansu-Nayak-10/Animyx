@@ -152,6 +152,7 @@ export function AnimeCard({
     duration_minutes: anime.duration ?? null,
     score: anime.score ?? null,
     genres: anime.genres ?? [],
+    studios: anime.studios ?? [],
     airing_status: anime.status ?? null,
     synopsis: anime.synopsis || null,
     year: anime.year ?? null,

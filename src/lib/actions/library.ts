@@ -37,7 +37,7 @@ export async function upsertLibraryEntryAction(input: {
   const { data: existing } = await supabase
     .from('library_entries')
     .select(
-      'mal_id, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, airing_status, synopsis, year',
+      'mal_id, rating, tags, notes, notify_episodes, started_at, completed_at, title, image_url, format, episodes_total, duration_minutes, score, genres, studios, airing_status, synopsis, year',
     )
     .eq('user_id', user.id)
     .eq('anilist_id', input.anilist_id)
@@ -69,6 +69,18 @@ export async function upsertLibraryEntryAction(input: {
     ? mergeSubmittedTags(input.tags, existing?.tags ?? [])
     : sanitizeExistingTags(existing?.tags ?? []);
 
+  const incomingStudios =
+    Array.isArray(input.snapshot?.studios) && input.snapshot.studios.length > 0
+      ? input.snapshot.studios
+      : Array.isArray(resolved?.studios) && resolved.studios.length > 0
+        ? resolved.studios
+        : null;
+  const existingStudios =
+    Array.isArray(existing?.studios) && existing.studios.length > 0
+      ? existing.studios
+      : null;
+  const nextStudios = incomingStudios ?? existingStudios;
+
   const payload = {
     user_id: user.id,
     anilist_id: input.anilist_id,
@@ -96,6 +108,7 @@ export async function upsertLibraryEntryAction(input: {
       : resolved?.genres
         ? { genres: resolved.genres }
         : {}),
+    ...(nextStudios ? { studios: nextStudios } : {}),
     ...(input.snapshot?.duration_minutes !== undefined
       ? { duration_minutes: input.snapshot.duration_minutes }
       : resolved?.duration_minutes !== undefined
@@ -269,16 +282,21 @@ export async function backfillMissingSnapshotsAction(anilistIds: number[]) {
   for (const anilistId of uniqueIds) {
     const snap = snapMap.get(anilistId);
     if (!snap?.title) continue;
+    const { studios: snapStudios, ...baseSnap } = snap;
+    const libSnap =
+      Array.isArray(snapStudios) && snapStudios.length > 0
+        ? { ...baseSnap, studios: snapStudios }
+        : baseSnap;
     await Promise.all([
       supabase
         .from('library_entries')
-        .update(snap)
+        .update(libSnap)
         .eq('user_id', user.id)
         .eq('anilist_id', anilistId)
         .is('title', null),
       supabase
         .from('release_follows')
-        .update(snap)
+        .update(baseSnap)
         .eq('user_id', user.id)
         .eq('anilist_id', anilistId)
         .is('title', null),
@@ -319,6 +337,9 @@ export async function getBatchedAnimeCardsAction(
               genres: item.genres ?? [],
               format: item.format ?? null,
               year: item.year ?? null,
+              ...(Array.isArray(item.studios) && item.studios.length > 0
+                ? { studios: item.studios }
+                : {}),
             };
             return supabase
               .from('library_entries')
