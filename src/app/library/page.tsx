@@ -46,6 +46,62 @@ import {
   type SortKey,
 } from '@/components/library/libraryUtils';
 
+const SERIES_CACHE_PREFIX = 'animyx:series-cache:v1:';
+const REFRESH_BATCH_SIZE = 15;
+const REFRESH_BATCH_DELAY_MS = 350;
+
+interface SeriesBrowserCache {
+  updatedAt: number;
+  series: ClientSeriesInfo[];
+  stackSeasons: boolean | null;
+  excludedIds: number[];
+}
+
+function seriesListToMap(items: ClientSeriesInfo[]): Map<number, ClientSeriesInfo> {
+  const next = new Map<number, ClientSeriesInfo>();
+  for (const s of items) {
+    for (const m of s.members) {
+      next.set(m.anilist_id, s);
+    }
+  }
+  return next;
+}
+
+function mapToUniqueSeriesList(map: Map<number, ClientSeriesInfo>): ClientSeriesInfo[] {
+  const byRoot = new Map<number, ClientSeriesInfo>();
+  for (const s of map.values()) {
+    byRoot.set(s.rootAnilistId, s);
+  }
+  return Array.from(byRoot.values());
+}
+
+function readSeriesBrowserCache(userId: string): SeriesBrowserCache | null {
+  try {
+    const raw = window.localStorage.getItem(`${SERIES_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SeriesBrowserCache>;
+    if (!parsed || !Array.isArray(parsed.series)) return null;
+    return {
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+      series: parsed.series,
+      stackSeasons: typeof parsed.stackSeasons === 'boolean' ? parsed.stackSeasons : null,
+      excludedIds: Array.isArray(parsed.excludedIds)
+        ? parsed.excludedIds.filter((id): id is number => Number.isInteger(id) && id > 0)
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSeriesBrowserCache(userId: string, payload: SeriesBrowserCache): void {
+  try {
+    window.localStorage.setItem(`${SERIES_CACHE_PREFIX}${userId}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or access errors
+  }
+}
+
 const EMPTY_MESSAGES: Record<Exclude<LibraryTab, 'dub_watch' | 'following'>, { title: string; message: string }> = {
   watching: {
     title: 'Nothing in Watching yet',
@@ -167,8 +223,22 @@ function LibraryContent() {
   const [excludedIds, setExcludedIds] = useState<Set<number>>(() => new Set());
   const [openStackKey, setOpenStackKey] = useState<string | null>(null);
   const [refreshingSeries, setRefreshingSeries] = useState(false);
+  const [refreshProgress, setRefreshProgress] = useState<{ done: number; total: number } | null>(null);
   const [refreshCooldownSec, setRefreshCooldownSec] = useState(0);
   const requestedSeriesBuildRef = useRef<Set<number>>(new Set());
+  const seriesByAnimeIdRef = useRef(seriesByAnimeId);
+  const stackSeasonsRef = useRef(stackSeasons);
+  const excludedIdsRef = useRef(excludedIds);
+
+  useEffect(() => {
+    seriesByAnimeIdRef.current = seriesByAnimeId;
+  }, [seriesByAnimeId]);
+  useEffect(() => {
+    stackSeasonsRef.current = stackSeasons;
+  }, [stackSeasons]);
+  useEffect(() => {
+    excludedIdsRef.current = excludedIds;
+  }, [excludedIds]);
 
   useEffect(() => {
     let saved: string | null = null;
@@ -181,39 +251,41 @@ function LibraryContent() {
     } catch {
       // Ignore storage access errors
     }
+    const cached = user ? readSeriesBrowserCache(user.id) : null;
     const validSort = isValidSortKey(savedSort) ? savedSort : null;
-    if (saved === 'grid' || saved === 'list' || savedStack === '0' || savedStack === '1' || validSort) {
+    if (
+      saved === 'grid' ||
+      saved === 'list' ||
+      savedStack === '0' ||
+      savedStack === '1' ||
+      validSort ||
+      cached ||
+      !user
+    ) {
       const raf = window.requestAnimationFrame(() => {
         if (saved === 'grid' || saved === 'list') setView(saved);
-        if (savedStack === '0') setStackSeasons(false);
-        if (savedStack === '1') setStackSeasons(true);
         if (validSort) setSortBy(validSort);
+        if (!user) {
+          setSeriesByAnimeId(new Map());
+          setExcludedIds(new Set());
+          if (savedStack === '0') setStackSeasons(false);
+          if (savedStack === '1') setStackSeasons(true);
+          return;
+        }
+        if (cached) {
+          setSeriesByAnimeId(seriesListToMap(cached.series));
+          setExcludedIds(new Set(cached.excludedIds));
+          if (typeof cached.stackSeasons === 'boolean') {
+            setStackSeasons(cached.stackSeasons);
+          } else if (savedStack === '0' || savedStack === '1') {
+            setStackSeasons(savedStack === '1');
+          }
+        } else if (savedStack === '0' || savedStack === '1') {
+          setStackSeasons(savedStack === '1');
+        }
       });
       return () => window.cancelAnimationFrame(raf);
     }
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    void getUserStackStateAction()
-      .then((res) => {
-        if (cancelled || !res.ready) return;
-        if (typeof res.stackSeasons === 'boolean') {
-          setStackSeasons(res.stackSeasons);
-          window.localStorage.setItem('animyx:stack-seasons', res.stackSeasons ? '1' : '0');
-        }
-        setExcludedIds(new Set(res.excludedIds));
-        if (res.cooldownRemainingSec > 0) {
-          setRefreshCooldownSec(res.cooldownRemainingSec);
-        }
-      })
-      .catch(() => {
-        // Keep localStorage fallback silently
-      });
-    return () => {
-      cancelled = true;
-    };
   }, [user]);
 
   useEffect(() => {
@@ -319,30 +391,78 @@ function LibraryContent() {
   );
 
   useEffect(() => {
-    if (!user || activeTab !== 'completed' || !completedIdsKey) return;
+    if (!user) return;
     let cancelled = false;
-    const ids = completedIdsKey.split(',').map(Number).filter(Boolean);
+    const ids =
+      activeTab === 'completed' && completedIdsKey
+        ? completedIdsKey.split(',').map(Number).filter(Boolean)
+        : [];
 
-    const mergeSeries = (items: ClientSeriesInfo[]) => {
-      if (items.length === 0) return;
-      setSeriesByAnimeId((prev) => {
-        const next = new Map(prev);
-        for (const s of items) {
-          for (const m of s.members) {
-            next.set(m.anilist_id, s);
+    const stackStatePromise = getUserStackStateAction();
+    const groupsPromise =
+      ids.length > 0
+        ? getCompletedSeriesGroupsAction(ids)
+        : Promise.resolve({ ready: false, series: [] as ClientSeriesInfo[], deferredIds: [] as number[] });
+
+    void Promise.all([stackStatePromise, groupsPromise])
+      .then(async ([stackRes, groupsRes]) => {
+        if (cancelled) return;
+
+        let nextStackSeasons = stackSeasonsRef.current;
+        let nextExcludedIds = Array.from(excludedIdsRef.current);
+
+        if (stackRes.ready) {
+          if (typeof stackRes.stackSeasons === 'boolean') {
+            nextStackSeasons = stackRes.stackSeasons;
+            setStackSeasons(stackRes.stackSeasons);
+            try {
+              window.localStorage.setItem(
+                'animyx:stack-seasons',
+                stackRes.stackSeasons ? '1' : '0',
+              );
+            } catch {
+              // Ignore storage errors
+            }
+          }
+          nextExcludedIds = stackRes.excludedIds;
+          setExcludedIds(new Set(stackRes.excludedIds));
+          if (stackRes.cooldownRemainingSec > 0) {
+            setRefreshCooldownSec(stackRes.cooldownRemainingSec);
           }
         }
-        return next;
-      });
-    };
 
-    void getCompletedSeriesGroupsAction(ids)
-      .then(async (res) => {
-        if (cancelled || !res.ready) return;
-        mergeSeries(res.series);
+        if (ids.length === 0 || !groupsRes.ready) {
+          if (stackRes.ready) {
+            writeSeriesBrowserCache(user.id, {
+              updatedAt: Date.now(),
+              series: mapToUniqueSeriesList(seriesByAnimeIdRef.current),
+              stackSeasons: nextStackSeasons,
+              excludedIds: nextExcludedIds,
+            });
+          }
+          return;
+        }
 
-        const knownIds = new Set<number>(res.deferredIds);
-        for (const s of res.series) {
+        // Apply saved DB series together with stack state in one update
+        let mergedSeriesMap = new Map(seriesByAnimeIdRef.current);
+        if (groupsRes.series.length > 0) {
+          for (const s of groupsRes.series) {
+            for (const m of s.members) {
+              mergedSeriesMap.set(m.anilist_id, s);
+            }
+          }
+          setSeriesByAnimeId(mergedSeriesMap);
+        }
+
+        writeSeriesBrowserCache(user.id, {
+          updatedAt: Date.now(),
+          series: mapToUniqueSeriesList(mergedSeriesMap),
+          stackSeasons: nextStackSeasons,
+          excludedIds: nextExcludedIds,
+        });
+
+        const knownIds = new Set<number>(groupsRes.deferredIds);
+        for (const s of groupsRes.series) {
           for (const m of s.members) knownIds.add(m.anilist_id);
         }
 
@@ -351,18 +471,35 @@ function LibraryContent() {
         );
         if (missingIds.length === 0) return;
 
-        // Build missing groups in small background batches (12 seeds/call)
+        // Build missing groups in background batches, then merge into the grid once
+        const newlyBuilt: ClientSeriesInfo[] = [];
         for (let i = 0; i < missingIds.length; i += 12) {
           if (cancelled) break;
           const batch = missingIds.slice(i, i + 12);
           for (const id of batch) requestedSeriesBuildRef.current.add(id);
           const built = await buildMissingSeriesBatchAction(batch);
           if (cancelled || !built.ready) break;
-          mergeSeries(built.series);
+          newlyBuilt.push(...built.series);
+        }
+
+        if (!cancelled && newlyBuilt.length > 0) {
+          mergedSeriesMap = new Map(seriesByAnimeIdRef.current);
+          for (const s of newlyBuilt) {
+            for (const m of s.members) {
+              mergedSeriesMap.set(m.anilist_id, s);
+            }
+          }
+          setSeriesByAnimeId(mergedSeriesMap);
+          writeSeriesBrowserCache(user.id, {
+            updatedAt: Date.now(),
+            series: mapToUniqueSeriesList(mergedSeriesMap),
+            stackSeasons: stackSeasonsRef.current,
+            excludedIds: Array.from(excludedIdsRef.current),
+          });
         }
       })
       .catch(() => {
-        // Non-fatal: always keep showing normal cards
+        // Non-fatal: always keep showing cached/normal cards
       });
 
     return () => {
@@ -400,13 +537,30 @@ function LibraryContent() {
     } catch {
       // Ignore storage errors
     }
+    if (user) {
+      writeSeriesBrowserCache(user.id, {
+        updatedAt: Date.now(),
+        series: mapToUniqueSeriesList(seriesByAnimeIdRef.current),
+        stackSeasons: next,
+        excludedIds: Array.from(excludedIdsRef.current),
+      });
+    }
     void setStackSeasonsPreferenceAction(next);
-  }, [stackSeasons]);
+  }, [stackSeasons, user]);
 
   const handleRemoveFromStack = useCallback(
     async (entry: LibraryEntry) => {
       const title = entry.title || `Anime #${entry.anilist_id}`;
-      setExcludedIds((prev) => new Set(prev).add(entry.anilist_id));
+      const nextExcluded = new Set(excludedIdsRef.current).add(entry.anilist_id);
+      setExcludedIds(nextExcluded);
+      if (user) {
+        writeSeriesBrowserCache(user.id, {
+          updatedAt: Date.now(),
+          series: mapToUniqueSeriesList(seriesByAnimeIdRef.current),
+          stackSeasons: stackSeasonsRef.current,
+          excludedIds: Array.from(nextExcluded),
+        });
+      }
 
       const res = await setSeriesOverrideAction(entry.anilist_id, true);
       if (!res.ok) {
@@ -431,16 +585,22 @@ function LibraryContent() {
         },
       });
     },
-    [showToast],
+    [showToast, user],
   );
 
   const handleAddBackToStack = useCallback(
     async (anilistId: number) => {
-      setExcludedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(anilistId);
-        return next;
-      });
+      const nextExcluded = new Set(excludedIdsRef.current);
+      nextExcluded.delete(anilistId);
+      setExcludedIds(nextExcluded);
+      if (user) {
+        writeSeriesBrowserCache(user.id, {
+          updatedAt: Date.now(),
+          series: mapToUniqueSeriesList(seriesByAnimeIdRef.current),
+          stackSeasons: stackSeasonsRef.current,
+          excludedIds: Array.from(nextExcluded),
+        });
+      }
       const res = await setSeriesOverrideAction(anilistId, false);
       if (!res.ok) {
         setExcludedIds((prev) => new Set(prev).add(anilistId));
@@ -449,7 +609,7 @@ function LibraryContent() {
       }
       showToast('Added back to stack', 'success');
     },
-    [showToast],
+    [showToast, user],
   );
 
   const handleMarkSeasonCompleted = useCallback(
@@ -505,44 +665,103 @@ function LibraryContent() {
     if (refreshingSeries || refreshCooldownSec > 0 || completedEntries.length === 0) return;
     setRefreshingSeries(true);
 
-    // Pick one seed per known series root + any ungrouped completed IDs (up to 20 seeds)
+    // Pick one seed per known series root + any ungrouped completed IDs
     const seeds = new Set<number>();
     for (const e of completedEntries) {
       const s = seriesByAnimeId.get(e.anilist_id);
       seeds.add(s ? s.rootAnilistId : e.anilist_id);
     }
 
+    const seedList = Array.from(seeds);
+    setRefreshProgress({ done: 0, total: seedList.length });
+
+    let continuationToken: string | undefined;
+    let totalRefreshed = 0;
+    let totalFailed = 0;
+    let cooldownBlocked = false;
+    const collectedSeries: ClientSeriesInfo[] = [];
+
     try {
-      const res = await refreshUserCompletedSeriesAction(Array.from(seeds));
-      if (res.cooldownRemainingSec > 0) {
-        setRefreshCooldownSec(res.cooldownRemainingSec);
-      }
-      if (!res.ok) {
-        if (res.cooldownRemainingSec > 0 && res.refreshed === 0) {
-          showToast('Series refresh is on cooldown. Try again shortly.', 'info');
-        } else {
-          showToast('AniList is busy right now. Showing saved stacks.', 'info');
+      for (let i = 0; i < seedList.length; i += REFRESH_BATCH_SIZE) {
+        const batch = seedList.slice(i, i + REFRESH_BATCH_SIZE);
+        const res = await refreshUserCompletedSeriesAction(batch, { continuationToken });
+        if (res.cooldownRemainingSec > 0) {
+          setRefreshCooldownSec(res.cooldownRemainingSec);
         }
+        if (res.continuationToken) {
+          continuationToken = res.continuationToken;
+        }
+
+        if (!res.ok && res.cooldownRemainingSec > 0 && res.refreshed === 0 && res.failed === 0) {
+          cooldownBlocked = true;
+          break;
+        }
+
+        totalRefreshed += res.refreshed;
+        totalFailed += res.failed;
+        if (res.series.length > 0) {
+          collectedSeries.push(...res.series);
+        }
+
+        setRefreshProgress({
+          done: Math.min(seedList.length, i + batch.length),
+          total: seedList.length,
+        });
+
+        if (i + REFRESH_BATCH_SIZE < seedList.length) {
+          await new Promise((resolve) => window.setTimeout(resolve, REFRESH_BATCH_DELAY_MS));
+        }
+      }
+
+      if (cooldownBlocked && totalRefreshed === 0) {
+        showToast('Series refresh is on cooldown. Try again shortly.', 'info');
         return;
       }
-      if (res.series.length > 0) {
-        setSeriesByAnimeId((prev) => {
-          const next = new Map(prev);
-          for (const s of res.series) {
-            for (const m of s.members) {
-              next.set(m.anilist_id, s);
-            }
+
+      if (collectedSeries.length > 0) {
+        const nextMap = new Map(seriesByAnimeIdRef.current);
+        for (const s of collectedSeries) {
+          for (const m of s.members) {
+            nextMap.set(m.anilist_id, s);
           }
-          return next;
-        });
+        }
+        setSeriesByAnimeId(nextMap);
+        if (user) {
+          writeSeriesBrowserCache(user.id, {
+            updatedAt: Date.now(),
+            series: mapToUniqueSeriesList(nextMap),
+            stackSeasons: stackSeasonsRef.current,
+            excludedIds: Array.from(excludedIdsRef.current),
+          });
+        }
       }
-      showToast('Series stacks refreshed', 'success');
+
+      if (totalFailed > 0 && totalRefreshed > 0) {
+        showToast(
+          `Refreshed ${totalRefreshed} series; ${totalFailed} could not be updated right now.`,
+          'info',
+        );
+      } else if (totalFailed > 0 && totalRefreshed === 0) {
+        showToast('AniList is busy right now. Showing saved stacks.', 'info');
+      } else {
+        showToast('Series stacks refreshed', 'success');
+      }
     } catch {
+      if (collectedSeries.length > 0) {
+        const nextMap = new Map(seriesByAnimeIdRef.current);
+        for (const s of collectedSeries) {
+          for (const m of s.members) {
+            nextMap.set(m.anilist_id, s);
+          }
+        }
+        setSeriesByAnimeId(nextMap);
+      }
       showToast('AniList is busy right now. Showing saved stacks.', 'info');
     } finally {
       setRefreshingSeries(false);
+      setRefreshProgress(null);
     }
-  }, [refreshingSeries, refreshCooldownSec, completedEntries, seriesByAnimeId, showToast]);
+  }, [refreshingSeries, refreshCooldownSec, completedEntries, seriesByAnimeId, showToast, user]);
 
   const gridEntries = useMemo(
     () =>
@@ -829,7 +1048,9 @@ function LibraryContent() {
                   )}
                   <span>
                     {refreshingSeries
-                      ? 'Refreshing…'
+                      ? refreshProgress && refreshProgress.total > 0
+                        ? `Refreshing ${refreshProgress.done}/${refreshProgress.total}…`
+                        : 'Refreshing…'
                       : refreshCooldownSec > 0
                         ? `Refresh (${Math.ceil(refreshCooldownSec / 60)}m)`
                         : 'Refresh'}

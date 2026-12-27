@@ -42,7 +42,16 @@ const SAMPLE_DATA: InsightsDashboardData = {
     totalMinutes: 1200,
     imageUrl: null,
   },
-  comingUp: [],
+  comingUp: [
+    { anilistId: 101, title: 'Show A', imageUrl: null, kind: 'episode', label: 'Ep 1 · Jan 1', sortKey: 1 },
+    { anilistId: 102, title: 'Show B', imageUrl: null, kind: 'episode', label: 'Ep 2 · Jan 2', sortKey: 2 },
+    { anilistId: 103, title: 'Show C', imageUrl: null, kind: 'episode', label: 'Ep 3 · Jan 3', sortKey: 3 },
+    { anilistId: 104, title: 'Show D', imageUrl: null, kind: 'episode', label: 'Ep 4 · Jan 4', sortKey: 4 },
+    { anilistId: 105, title: 'Show E', imageUrl: null, kind: 'release', label: 'Premieres 2027-01-05', sortKey: 5 },
+    { anilistId: 106, title: 'Show F', imageUrl: null, kind: 'dub', label: 'Waiting for dub', sortKey: 6 },
+    { anilistId: 107, title: 'Show G', imageUrl: null, kind: 'dub', label: 'Waiting for dub', sortKey: 7 },
+  ],
+  waitingForDubCount: 3,
   missingFromSeries: [
     {
       anilistId: 99,
@@ -64,6 +73,13 @@ describe('InsightsClient SSR', () => {
     );
     expect(html).toContain('80%');
     expect(html).toContain('8 of 10 completed');
+    expect(html).toContain('2 left · 1 watching · 1 planned');
+    expect(html).not.toContain('8/10');
+    expect(html).toContain('Watching + Plan to Watch + Completed');
+    expect(html).toContain('≈ 2 days');
+    expect(html).toContain('Waiting for dub');
+    expect(html).toContain('Show G');
+    expect(html).toContain('href="/studios/mappa"');
     expect(html).toContain('Earlier: 6 titles');
     expect(html).toContain('Unknown episode count: 1 title');
     expect(html).toContain('MAPPA');
@@ -86,6 +102,8 @@ describe('InsightsClient SSR', () => {
           episodeLengths: [],
           unknownEpisodeLengthCount: 0,
           longestCompleted: null,
+          comingUp: [],
+          waitingForDubCount: 0,
           missingFromSeries: [],
         },
       }),

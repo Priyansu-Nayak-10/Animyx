@@ -66,11 +66,13 @@ export function SubDubBadges({
   hasSub,
   hasDub,
   compact = false,
+  blur = true,
   className,
 }: {
   hasSub: boolean;
   hasDub: boolean;
   compact?: boolean;
+  blur?: boolean;
   className?: string;
 }) {
   if (!hasSub && !hasDub) return null;
@@ -80,7 +82,8 @@ export function SubDubBadges({
       {hasSub && (
         <span
           className={cn(
-            'rounded bg-[#0a0a0f]/82 font-bold tracking-wider text-[#e9d5ff] ring-1 ring-white/15 backdrop-blur-xs',
+            'rounded bg-[#0a0a0f]/82 font-bold tracking-wider text-[#e9d5ff] ring-1 ring-white/15',
+            blur && 'backdrop-blur-xs',
             compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]',
           )}
         >
@@ -90,7 +93,8 @@ export function SubDubBadges({
       {hasDub && (
         <span
           className={cn(
-            'rounded bg-[#7c3aed]/88 font-bold tracking-wider text-white ring-1 ring-[#c4b5fd]/35 backdrop-blur-xs',
+            'rounded bg-[#7c3aed]/88 font-bold tracking-wider text-white ring-1 ring-[#c4b5fd]/35',
+            blur && 'backdrop-blur-xs',
             compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]',
           )}
         >

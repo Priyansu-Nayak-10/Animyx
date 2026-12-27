@@ -1,18 +1,55 @@
 'use server';
 
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchAllSupabaseRows } from '@/lib/supabase/pagination';
-import { getAnimeExtrasByIds } from '@/lib/anilist/client';
 import {
   buildAndPersistSeriesBatch,
   readSeriesForAnimeIds,
   refreshSeriesChainsBySeedIds,
 } from '@/lib/series/repository';
-import type { ClientSeriesInfo, SeriesExtraItem } from '@/lib/series/types';
+import type { ClientSeriesInfo } from '@/lib/series/types';
 
 const MANUAL_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
+const MANUAL_REFRESH_CONTINUATION_TTL_MS = 4 * 60 * 1000;
 const manualRefreshTimestamps = new Map<string, number>();
+
+function getRefreshTokenSecret(): string {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    'animyx-series-refresh-fallback-secret'
+  );
+}
+
+function createRefreshContinuationToken(userId: string, nowMs: number): string {
+  const expiresAt = nowMs + MANUAL_REFRESH_CONTINUATION_TTL_MS;
+  const payload = `${userId}.${expiresAt}`;
+  const sig = createHmac('sha256', getRefreshTokenSecret())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyRefreshContinuationToken(
+  token: string,
+  userId: string,
+  nowMs: number,
+): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [tokenUserId, expiresRaw, sig] = parts;
+  if (tokenUserId !== userId) return false;
+  const expiresAt = Number(expiresRaw);
+  if (!Number.isFinite(expiresAt) || nowMs > expiresAt) return false;
+
+  const expectedSig = createHmac('sha256', getRefreshTokenSecret())
+    .update(`${tokenUserId}.${expiresRaw}`)
+    .digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
  * Verifies that every requested anilist_id belongs to the authenticated user's
@@ -215,19 +252,31 @@ export async function setSeriesOverrideAction(
   }
 }
 
-export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promise<{
+export async function refreshUserCompletedSeriesAction(
+  seedIds: number[],
+  options?: { continuationToken?: string },
+): Promise<{
   ok: boolean;
   ready: boolean;
   cooldownRemainingSec: number;
   refreshed: number;
+  failed: number;
   series: ClientSeriesInfo[];
+  continuationToken?: string;
 }> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { ok: false, ready: false, cooldownRemainingSec: 0, refreshed: 0, series: [] };
+    return {
+      ok: false,
+      ready: false,
+      cooldownRemainingSec: 0,
+      refreshed: 0,
+      failed: 0,
+      series: [],
+    };
   }
 
   // Only allow refreshing anime that belong to this user's own completed library
@@ -245,7 +294,14 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
     userCompleted.map((r) => r.anilist_id),
   );
   if (ownedCompletedIds.size === 0) {
-    return { ok: true, ready: true, cooldownRemainingSec: 0, refreshed: 0, series: [] };
+    return {
+      ok: true,
+      ready: true,
+      cooldownRemainingSec: 0,
+      refreshed: 0,
+      failed: 0,
+      series: [],
+    };
   }
 
   // Also map any requested root IDs back to an anime ID owned by this user
@@ -257,54 +313,72 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
   }
   const verifiedSeeds = seedIds.filter((id) => allowedSeeds.has(id));
   if (verifiedSeeds.length === 0) {
-    return { ok: true, ready: true, cooldownRemainingSec: 0, refreshed: 0, series: [] };
-  }
-
-  // Server-enforced cooldown: check DB column first (0017), fall back to process map
-  const now = Date.now();
-  let dbCooldownActive = false;
-  let dbCooldownRemainingSec = 0;
-
-  const { data: prefRow, error: prefErr } = await supabase
-    .from('user_library_preferences')
-    .select('last_manual_series_refresh_at')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (!prefErr && prefRow?.last_manual_series_refresh_at) {
-    const elapsed = now - Date.parse(prefRow.last_manual_series_refresh_at as string);
-    if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
-      dbCooldownActive = true;
-      dbCooldownRemainingSec = Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
-    }
-  }
-
-  const memElapsed = now - (manualRefreshTimestamps.get(user.id) ?? 0);
-  if (dbCooldownActive || memElapsed < MANUAL_REFRESH_COOLDOWN_MS) {
-    const remainingSec = dbCooldownActive
-      ? dbCooldownRemainingSec
-      : Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - memElapsed) / 1000);
     return {
-      ok: false,
+      ok: true,
       ready: true,
-      cooldownRemainingSec: remainingSec,
+      cooldownRemainingSec: 0,
       refreshed: 0,
+      failed: 0,
       series: [],
     };
   }
 
-  manualRefreshTimestamps.set(user.id, now);
-  if (!prefErr) {
-    await supabase
+  const now = Date.now();
+  const hasValidContinuation =
+    typeof options?.continuationToken === 'string' &&
+    verifyRefreshContinuationToken(options.continuationToken, user.id, now);
+
+  let continuationToken = options?.continuationToken;
+
+  if (!hasValidContinuation) {
+    // Server-enforced cooldown: check DB column first (0017), fall back to process map
+    let dbCooldownActive = false;
+    let dbCooldownRemainingSec = 0;
+
+    const { data: prefRow, error: prefErr } = await supabase
       .from('user_library_preferences')
-      .upsert(
-        {
-          user_id: user.id,
-          last_manual_series_refresh_at: new Date(now).toISOString(),
-          updated_at: new Date(now).toISOString(),
-        },
-        { onConflict: 'user_id' },
-      );
+      .select('last_manual_series_refresh_at')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (!prefErr && prefRow?.last_manual_series_refresh_at) {
+      const elapsed = now - Date.parse(prefRow.last_manual_series_refresh_at as string);
+      if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+        dbCooldownActive = true;
+        dbCooldownRemainingSec = Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+      }
+    }
+
+    const memElapsed = now - (manualRefreshTimestamps.get(user.id) ?? 0);
+    if (dbCooldownActive || memElapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+      const remainingSec = dbCooldownActive
+        ? dbCooldownRemainingSec
+        : Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - memElapsed) / 1000);
+      return {
+        ok: false,
+        ready: true,
+        cooldownRemainingSec: remainingSec,
+        refreshed: 0,
+        failed: 0,
+        series: [],
+      };
+    }
+
+    manualRefreshTimestamps.set(user.id, now);
+    if (!prefErr) {
+      await supabase
+        .from('user_library_preferences')
+        .upsert(
+          {
+            user_id: user.id,
+            last_manual_series_refresh_at: new Date(now).toISOString(),
+            updated_at: new Date(now).toISOString(),
+          },
+          { onConflict: 'user_id' },
+        );
+    }
+
+    continuationToken = createRefreshContinuationToken(user.id, now);
   }
 
   try {
@@ -314,7 +388,9 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
       ready: res.ready,
       cooldownRemainingSec: Math.ceil(MANUAL_REFRESH_COOLDOWN_MS / 1000),
       refreshed: res.refreshed,
+      failed: res.failed,
       series: res.series,
+      continuationToken,
     };
   } catch {
     return {
@@ -322,54 +398,9 @@ export async function refreshUserCompletedSeriesAction(seedIds: number[]): Promi
       ready: true,
       cooldownRemainingSec: Math.ceil(MANUAL_REFRESH_COOLDOWN_MS / 1000),
       refreshed: 0,
+      failed: verifiedSeeds.length,
       series: [],
+      continuationToken,
     };
-  }
-}
-
-export async function getSeriesExtrasAction(rootAnilistId: number): Promise<{
-  ok: boolean;
-  items: SeriesExtraItem[];
-}> {
-  if (!Number.isInteger(rootAnilistId) || rootAnilistId <= 0) {
-    return { ok: false, items: [] };
-  }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, items: [] };
-
-  try {
-    const admin = createAdminClient();
-    const { data: members, error: memErr } = await admin
-      .from('anime_series_members')
-      .select('anilist_id, is_main_season')
-      .eq('series_root_id', rootAnilistId);
-
-    if (memErr || !members || members.length === 0) {
-      return { ok: false, items: [] };
-    }
-
-    const memberIds = members.map((m) => m.anilist_id as number);
-    // Verify the user actually owns at least one anime in this series
-    const owned = await filterUserOwnedAnimeIds(supabase, user.id, memberIds);
-    if (owned.length === 0) {
-      return { ok: false, items: [] };
-    }
-
-    const mainSeasonIds = members
-      .filter((m) => m.is_main_season)
-      .map((m) => m.anilist_id as number);
-
-    const items = await getAnimeExtrasByIds(
-      mainSeasonIds.length > 0 ? mainSeasonIds : memberIds,
-      mainSeasonIds,
-    );
-
-    return { ok: true, items };
-  } catch {
-    return { ok: false, items: [] };
   }
 }

@@ -264,59 +264,87 @@ export async function buildAndPersistSeriesBatch(
   return { ok: true, ready: true, built: builtCount, series: savedSeries };
 }
 
-export async function refreshSeriesChainsBySeedIds(seedIds: number[]): Promise<{
+export async function refreshSeriesChainsBySeedIds(
+  seedIds: number[],
+  options: { batchSize?: number } = {},
+): Promise<{
   ok: boolean;
   ready: boolean;
   refreshed: number;
+  failed: number;
   series: ClientSeriesInfo[];
 }> {
   const unique = Array.from(
     new Set(seedIds.filter((id) => Number.isInteger(id) && id > 0)),
-  ).slice(0, 20);
+  );
 
   if (unique.length === 0) {
-    return { ok: true, ready: true, refreshed: 0, series: [] };
+    return { ok: true, ready: true, refreshed: 0, failed: 0, series: [] };
   }
 
   const existing = await readSeriesForAnimeIds(unique);
   if (!existing.ready) {
-    return { ok: false, ready: false, refreshed: 0, series: [] };
-  }
-
-  let chains: BuiltSeriesChain[];
-  try {
-    chains = await buildSeriesChains(unique, (ids) =>
-      getAnimeChainRelationsByIds(ids, 0),
-    );
-  } catch {
-    return { ok: false, ready: true, refreshed: 0, series: existing.series };
+    return { ok: false, ready: false, refreshed: 0, failed: unique.length, series: [] };
   }
 
   const mergedByRoot = new Map<number, ClientSeriesInfo>();
+  const existingAnimeIds = new Set<number>();
   for (const s of existing.series) {
     mergedByRoot.set(s.rootAnilistId, s);
+    for (const m of s.members) existingAnimeIds.add(m.anilist_id);
   }
 
+  const batchSize = Math.max(1, Math.min(20, options.batchSize ?? 20));
   let refreshed = 0;
-  for (const chain of chains) {
-    const res = await saveBuiltSeriesChain(chain);
-    if (!res.saved) continue;
-    refreshed += 1;
-    if (chain.chainStatus === 'complete') {
-      mergedByRoot.set(chain.rootAnilistId, {
-        rootAnilistId: chain.rootAnilistId,
-        title: chain.title,
-        hasOngoing: chain.hasOngoing,
-        releasedSeasonCount: chain.releasedSeasonCount,
-        members: chain.members,
-      });
+  let failed = 0;
+
+  for (let i = 0; i < unique.length; i += batchSize) {
+    const chunk = unique.slice(i, i + batchSize);
+    let chains: BuiltSeriesChain[];
+    try {
+      chains = await buildSeriesChains(chunk, (ids) =>
+        getAnimeChainRelationsByIds(ids, 0),
+      );
+    } catch {
+      failed += chunk.length;
+      continue;
+    }
+
+    for (const chain of chains) {
+      if (chain.chainStatus === 'error' || chain.chainStatus === 'incomplete') {
+        failed += 1;
+        // Preserve existing complete chains rather than overwriting them on transient errors
+        const touchesComplete = chain.seedIds.some((id) => existingAnimeIds.has(id));
+        if (chain.chainStatus === 'incomplete' && !touchesComplete) {
+          await saveBuiltSeriesChain(chain);
+        }
+        continue;
+      }
+
+      const res = await saveBuiltSeriesChain(chain);
+      if (!res.saved) {
+        failed += 1;
+        continue;
+      }
+
+      refreshed += 1;
+      if (chain.chainStatus === 'complete') {
+        mergedByRoot.set(chain.rootAnilistId, {
+          rootAnilistId: chain.rootAnilistId,
+          title: chain.title,
+          hasOngoing: chain.hasOngoing,
+          releasedSeasonCount: chain.releasedSeasonCount,
+          members: chain.members,
+        });
+      }
     }
   }
 
   return {
-    ok: true,
+    ok: failed === 0,
     ready: true,
     refreshed,
+    failed,
     series: Array.from(mergedByRoot.values()),
   };
 }

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { InsightsDashboardData } from '@/lib/actions/profile';
+import { toStudioSlug } from '@/lib/anilist/studioSlug';
 import { PageHero } from '@/components/ui/PageHero';
 import { cn } from '@/lib/utils';
 
@@ -101,6 +102,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
     unknownEpisodeLengthCount,
     longestCompleted,
     missingFromSeries,
+    waitingForDubCount,
   } = data;
 
   const [hoveredFormat, setHoveredFormat] = useState<string | null>(null);
@@ -115,8 +117,9 @@ export function InsightsClient({ data }: InsightsClientProps) {
     { key: 'completed', label: 'Completed', count: statusCounts.completed, color: '#34D399' },
   ];
   const statusSum = statusItems.reduce((sum, s) => sum + s.count, 0);
+  const approxWatchDays = Math.round(Math.max(0, watchTimeMinutes) / (60 * 24));
+  const remainingCount = Math.max(0, totalEntries - completedCount);
 
-  const visibleComingUp = comingUp.slice(0, 6);
   const visibleMissing = missingFromSeries.slice(0, 5);
   const visibleStudios = topStudios.slice(0, 3);
   const top3StudioTotal = visibleStudios.reduce((sum, s) => sum + s.count, 0);
@@ -202,7 +205,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
           <div className="text-[26px] leading-tight font-extrabold text-white tabular-nums sm:text-3xl">
             {totalEntries}
           </div>
-          <div className="text-[11px] text-slate-400">anime in your library</div>
+          <div className="text-[11px] text-slate-400">Watching + Plan to Watch + Completed</div>
         </div>
 
         <div className={cn(CARD_CLASS, 'space-y-1 p-4 sm:p-5')}>
@@ -218,7 +221,10 @@ export function InsightsClient({ data }: InsightsClientProps) {
           <div className="bg-gradient-to-r from-[#C084FC] to-[#D946EF] bg-clip-text text-[24px] leading-tight font-extrabold text-transparent tabular-nums sm:text-3xl">
             {formatWatchHoursMinutes(watchTimeMinutes)}
           </div>
-          <div className="text-[11px] text-slate-400">from completed episodes</div>
+          <div className="text-[11px] text-slate-400 tabular-nums">
+            ≈ {approxWatchDays.toLocaleString('en-US')}{' '}
+            {approxWatchDays === 1 ? 'day' : 'days'} · from completed episodes
+          </div>
         </div>
 
         <div className={cn(CARD_CLASS, 'space-y-1 p-4 sm:p-5')}>
@@ -278,11 +284,11 @@ export function InsightsClient({ data }: InsightsClientProps) {
             <>
               <div className="min-w-0 space-y-1">
                 <span className="text-xs font-medium text-slate-400">Completion rate</span>
-                <div className="text-[28px] leading-tight font-extrabold text-emerald-400 tabular-nums sm:text-3xl">
-                  {completionPercent}%
+                <div className="text-xl leading-tight font-extrabold text-white tabular-nums sm:text-2xl">
+                  {completedCount} of {totalEntries} completed
                 </div>
                 <p className="font-mono text-xs text-slate-400 tabular-nums">
-                  {completedCount} of {totalEntries} completed
+                  {remainingCount} left · {statusCounts.watching} watching · {statusCounts.plan_to_watch} planned
                 </p>
               </div>
               <div className="relative flex h-[74px] w-28 shrink-0 items-end justify-center sm:w-32">
@@ -316,8 +322,8 @@ export function InsightsClient({ data }: InsightsClientProps) {
                     />
                   )}
                 </svg>
-                <span className="absolute bottom-0 font-mono text-[10px] font-bold text-slate-300 tabular-nums">
-                  {completedCount}/{totalEntries}
+                <span className="absolute bottom-0 font-mono text-xs font-extrabold text-emerald-400 tabular-nums">
+                  {completionPercent}%
                 </span>
               </div>
             </>
@@ -401,6 +407,19 @@ export function InsightsClient({ data }: InsightsClientProps) {
                 </ul>
               </>
             )}
+
+            <div className="flex items-center justify-between border-t border-white/[0.08] pt-3 text-sm">
+              <span className="inline-flex items-center gap-2 text-slate-200">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#C084FC]"
+                />
+                <span>Waiting for dub</span>
+              </span>
+              <span className="font-mono font-bold text-[#C084FC] tabular-nums">
+                {waitingForDubCount}
+              </span>
+            </div>
           </div>
         </section>
 
@@ -415,13 +434,13 @@ export function InsightsClient({ data }: InsightsClientProps) {
             </Link>
           </div>
 
-          {visibleComingUp.length === 0 ? (
+          {comingUp.length === 0 ? (
             <p className="pt-2 text-sm text-slate-400">
               No upcoming episodes, followed premieres, or dub watches right now.
             </p>
           ) : (
-            <ul className="divide-y divide-white/[0.06]">
-              {visibleComingUp.map((item) => (
+            <ul className="ax-schedule-scroll h-[188px] divide-y divide-white/[0.06] overflow-y-auto pr-1">
+              {comingUp.map((item) => (
                 <li key={`${item.kind}-${item.anilistId}`}>
                   <Link
                     href={`/anime/${item.anilistId}`}
@@ -1046,10 +1065,13 @@ export function InsightsClient({ data }: InsightsClientProps) {
               const pct = top3StudioTotal > 0 ? Math.round((studio.count / top3StudioTotal) * 100) : 0;
               const len = (pct / 100) * c;
               const color = STUDIO_COLORS[idx % STUDIO_COLORS.length];
+              const studioSlug = toStudioSlug(studio.name);
+              const studioHref = studioSlug ? `/studios/${encodeURIComponent(studioSlug)}` : '/studios';
               return (
-                <div
+                <Link
                   key={studio.name}
-                  className="flex items-center gap-4 rounded-2xl border border-[#241E3A] bg-[#090811]/80 p-4 transition-colors hover:border-purple-400/40"
+                  href={studioHref}
+                  className="flex items-center gap-4 rounded-2xl border border-[#241E3A] bg-[#090811]/80 p-4 transition-colors hover:border-purple-400/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
                 >
                   <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
                     <svg
@@ -1088,7 +1110,7 @@ export function InsightsClient({ data }: InsightsClientProps) {
                       {studio.count === 1 ? 'title' : 'titles'}
                     </div>
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>

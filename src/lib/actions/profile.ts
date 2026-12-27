@@ -28,6 +28,7 @@ export interface InsightsDashboardData extends InsightsComputed {
   topStudios: Array<{ name: string; count: number }>;
   comingUp: ComingUpItem[];
   missingFromSeries: MissingSeriesItem[];
+  waitingForDubCount: number;
 }
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
@@ -392,8 +393,9 @@ export async function getInsightsDashboardAction(): Promise<{ data?: InsightsDas
     data: {
       ...insights,
       topStudios,
-      comingUp: comingUp.slice(0, 8),
+      comingUp,
       missingFromSeries: missingFromSeries.slice(0, 12),
+      waitingForDubCount: (dubRes.data ?? []).length,
     },
   };
 }

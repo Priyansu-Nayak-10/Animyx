@@ -5,12 +5,9 @@ import { useModalFocusTrap } from '@/hooks/useModalFocusTrap';
 import Link from 'next/link';
 import {
   Check,
-  ChevronDown,
   Edit3,
-  Film,
   Layers,
   Loader2,
-  Plus,
   RotateCcw,
   Star,
   Unlink,
@@ -18,14 +15,11 @@ import {
 } from 'lucide-react';
 import type { Anime } from '@/lib/anilist/types';
 import type { LibraryEntry } from '@/components/providers/LibraryProvider';
-import { getSeriesExtrasAction } from '@/lib/actions/series';
 import { getStatusLabel, isStatusAllowed } from '@/lib/libraryStatus';
 import type {
   LibraryCardGroup,
-  SeriesExtraItem,
   SeriesMemberRecord,
 } from '@/lib/series/types';
-import { cn } from '@/lib/utils';
 import { useDubStatus } from '@/lib/dubs/useDubStatus';
 import { SubDubBadges, hasAnimeReleasedEpisode } from '@/components/ui/CardStatusBadge';
 import { PosterVisual } from './PosterVisual';
@@ -41,7 +35,7 @@ function SeasonAudioBadges({
   const dubStatus = useDubStatus(malId);
   const hasSub = hasAnimeReleasedEpisode({ rawStatus });
   const hasDub = dubStatus === 'full' || dubStatus === 'partial';
-  return <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact />;
+  return <SubDubBadges hasSub={hasSub} hasDub={hasDub} compact blur={false} />;
 }
 
 interface StackDetailModalProps {
@@ -71,10 +65,6 @@ export function StackDetailModal({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const [markingId, setMarkingId] = useState<number | null>(null);
-  const [extrasOpen, setExtrasOpen] = useState(false);
-  const [extrasLoading, setExtrasLoading] = useState(false);
-  const [extrasError, setExtrasError] = useState(false);
-  const [extrasByRoot, setExtrasByRoot] = useState<Record<number, SeriesExtraItem[]>>({});
   useModalFocusTrap(Boolean(group), dialogRef, onClose);
 
   useEffect(() => {
@@ -91,12 +81,9 @@ export function StackDetailModal({
 
   const seriesRootId = group?.seriesRootId ?? null;
 
-  // Reset collapsible state when switching to a different series
+  // Reset marking state when switching to a different series
   useEffect(() => {
     const id = window.setTimeout(() => {
-      setExtrasOpen(false);
-      setExtrasError(false);
-      setExtrasLoading(false);
       setMarkingId(null);
     }, 0);
     return () => window.clearTimeout(id);
@@ -125,32 +112,6 @@ export function StackDetailModal({
     return lib?.status !== 'completed';
   });
 
-  const cachedExtras =
-    seriesRootId !== null ? extrasByRoot[seriesRootId] : undefined;
-
-  const handleToggleExtras = async () => {
-    const nextOpen = !extrasOpen;
-    setExtrasOpen(nextOpen);
-    if (!nextOpen || seriesRootId === null || cachedExtras !== undefined || extrasLoading) {
-      return;
-    }
-
-    setExtrasLoading(true);
-    setExtrasError(false);
-    try {
-      const res = await getSeriesExtrasAction(seriesRootId);
-      if (res.ok) {
-        setExtrasByRoot((prev) => ({ ...prev, [seriesRootId]: res.items }));
-      } else {
-        setExtrasError(true);
-      }
-    } catch {
-      setExtrasError(true);
-    } finally {
-      setExtrasLoading(false);
-    }
-  };
-
   const handleMarkClick = async (member: SeriesMemberRecord) => {
     if (markingId !== null) return;
     setMarkingId(member.anilist_id);
@@ -163,7 +124,7 @@ export function StackDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 sm:items-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -435,89 +396,6 @@ export function StackDetailModal({
               </div>
             </section>
           )}
-
-          {/* Extras (collapsed until clicked; loaded lazily via AniList limiter & cache) */}
-          <section className="rounded-2xl border border-[rgba(196,181,253,0.12)] bg-[#141320]">
-            <button
-              type="button"
-              aria-expanded={extrasOpen}
-              onClick={() => void handleToggleExtras()}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs font-semibold text-[#e9d5ff] hover:text-white cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Film className="h-3.5 w-3.5 text-[#c084fc]" aria-hidden="true" />
-                <span>Extras (Movies, OVAs, Specials &amp; Spin-offs)</span>
-              </span>
-              <ChevronDown
-                className={cn(
-                  'h-4 w-4 shrink-0 text-[#a9a5c4] transition-transform',
-                  extrasOpen && 'rotate-180',
-                )}
-                aria-hidden="true"
-              />
-            </button>
-
-            {extrasOpen && (
-              <div className="space-y-2 border-t border-[rgba(196,181,253,0.1)] p-3">
-                {extrasLoading ? (
-                  <div className="flex items-center justify-center gap-2 py-4 text-xs text-[#a9a5c4]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#c084fc]" aria-hidden="true" />
-                    <span>Loading extras…</span>
-                  </div>
-                ) : extrasError ? (
-                  <p className="py-3 text-center text-xs text-[#a9a5c4]">
-                    Could not load extras right now.
-                  </p>
-                ) : !cachedExtras || cachedExtras.length === 0 ? (
-                  <p className="py-3 text-center text-xs text-[#a9a5c4]">
-                    No related movies, OVAs, specials, or spin-offs found.
-                  </p>
-                ) : (
-                  cachedExtras.map((item) => {
-                    const existing = allEntries.get(item.id);
-                    return (
-                      <Link
-                        key={item.id}
-                        href={`/anime/${item.id}`}
-                        onClick={onClose}
-                        className="flex items-center gap-3 rounded-xl border border-transparent bg-[#191927] p-2.5 transition-colors hover:border-[rgba(124,58,237,0.45)]"
-                      >
-                        <div className="w-[38px] shrink-0">
-                          <PosterVisual
-                            title={item.title}
-                            imageUrl={item.imageUrl}
-                            sizes="38px"
-                            small
-                          />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <p title={item.title} className="truncate text-xs font-semibold text-[#f5f3ff]">
-                            {item.title}
-                          </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#a9a5c4] tabular-nums">
-                            <span className="rounded-full border border-[rgba(196,181,253,0.2)] bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#c4b5fd]">
-                              {item.relationLabel}
-                            </span>
-                            {item.year && <span>{item.year}</span>}
-                            {item.episodes && <span>{item.episodes} eps</span>}
-                          </div>
-                        </div>
-
-                        {existing ? (
-                          <span className="shrink-0 rounded-full border border-[rgba(74,222,128,0.4)] bg-[rgba(74,222,128,0.14)] px-2 py-0.5 text-[10px] font-semibold text-[#4ade80]">
-                            {getStatusLabel(existing.status)}
-                          </span>
-                        ) : (
-                          <Plus className="h-3.5 w-3.5 shrink-0 text-[#7a76a0]" aria-hidden="true" />
-                        )}
-                      </Link>
-                    );
-                  })
-                )}
-              </div>
-            )}
-          </section>
         </div>
       </div>
     </div>
